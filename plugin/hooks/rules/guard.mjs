@@ -58,7 +58,7 @@ function checkPush(args, cwd) {
   const [remote = 'origin', ...refspecs] = args.filter((a) => !a.startsWith('-'));
   const forced = args.some((a) => a === '--force' || a.startsWith('--force-with-lease')) || hasShortFlag(args, 'f') || refspecs.some((r) => r.startsWith('+'));
   if (!forced) return null;
-  if (args.includes('--all') || args.includes('--mirror')) return 'A forced push of every branch rewrites main. Push one feature branch by name instead.';
+  if (args.includes('--all') || args.includes('--branches') || args.includes('--mirror')) return 'A forced push of every branch rewrites main. Push one feature branch by name instead.';
   const protectedNames = [...PROTECTED, defaultBranch(cwd, remote)].filter(Boolean);
   const current = gitInfo(cwd)?.branch ?? ''; // what a bare push, HEAD or @ pushes
   const targets = refspecs.length

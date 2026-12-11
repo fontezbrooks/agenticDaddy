@@ -64,6 +64,8 @@ function recordEdit(input) {
 function recordBash(input, failed) {
   const command = input.tool_input?.command;
   if (typeof command !== 'string' || input.is_interrupt || !isCheck(command, input.cwd)) return;
+  // A background launch reports that the command started, not how it ended.
+  if (input.tool_input.run_in_background || input.tool_response?.backgroundTaskId) return;
   if (!failed && !successProvesCheck(command, input.cwd)) return;
   const exit = failed ? Number(String(input.error).match(/Exit code (\d+)/)?.[1] ?? 1) : 0;
   const lastCheck = { command, exit };

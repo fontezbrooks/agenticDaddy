@@ -148,6 +148,15 @@ test('a check run in the background does not clear unverified', () => {
   }
 });
 
+// Catches: a check started with the Bash tool's own background option. The event reports
+// the launch, not the result, so the test may still be running or may fail later.
+test('a check launched with run_in_background does not clear unverified', () => {
+  const home = tmp();
+  edit(home, join(repo, 'src', 'a.ts'));
+  dispatch('PostToolUse', { ...bashOk, session_id: SESSION, cwd: repo, tool_input: { command: 'npm test', run_in_background: true }, tool_response: { ...bashOk.tool_response, backgroundTaskId: 'b123' } }, home);
+  assert.deepEqual([readState(home).unverified, readState(home).lastCheck], [true, null]);
+});
+
 // Catches: a redirect such as 2>&1 being read as a background operator, so a plain check stops counting.
 test('a check with redirects still counts', () => {
   for (const command of ['npm test 2>&1', 'npm test &> out.log', 'npm test > out.log 2>&1 && echo ok']) {
