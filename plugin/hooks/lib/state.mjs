@@ -65,16 +65,27 @@ export function observe(entry) {
 // A linked worktree reports its own root and branch, and the main repo's name as the
 // project, so every worktree of one repo shares its records, plans and memory.
 export function gitInfo(dir) {
+  const found = findGit(dir);
+  return found && { root: found.root, project: basename(dirname(found.commonDir)), branch: branchOf(found.gitDir) };
+}
+
+// The git folder all worktrees of this repo share (refs for remotes live there), or null.
+export function commonGitDir(dir) {
+  return findGit(dir)?.commonDir ?? null;
+}
+
+// Walks up from `dir` to the repo. gitDir is this worktree's own git folder; commonDir is the main one.
+function findGit(dir) {
   if (typeof dir !== 'string' || dir === '') return null;
   for (let at = resolve(dir); ; at = dirname(at)) {
     const dotGit = join(at, '.git');
     const stat = statSync(dotGit, { throwIfNoEntry: false });
-    if (stat?.isDirectory()) return { root: at, project: basename(at), branch: branchOf(dotGit) };
+    if (stat?.isDirectory()) return { root: at, gitDir: dotGit, commonDir: dotGit };
     if (stat?.isFile()) {
       // "gitdir: /main/.git/worktrees/<name>"
       const gitDir = resolve(at, readFileSync(dotGit, 'utf8').replace(/^gitdir:\s*/, '').trim());
-      const common = gitDir.match(/^(.*)[\\/]\.git[\\/]worktrees[\\/][^\\/]+$/);
-      return { root: at, project: basename(common ? common[1] : at), branch: branchOf(gitDir) };
+      const linked = gitDir.match(/^(.*[\\/]\.git)[\\/]worktrees[\\/][^\\/]+$/);
+      return { root: at, gitDir, commonDir: linked ? linked[1] : gitDir };
     }
     if (dirname(at) === at) return null;
   }

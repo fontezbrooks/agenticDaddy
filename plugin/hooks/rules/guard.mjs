@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { resolve, join, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { isObserve } from '../lib/flags.mjs';
-import { gitInfo, observe } from '../lib/state.mjs';
+import { gitInfo, commonGitDir, observe } from '../lib/state.mjs';
 import { mask } from '../lib/mask.mjs';
 import { segments, words } from '../lib/shell.mjs';
 
@@ -41,11 +41,11 @@ function isDirty(cwd) {
 }
 
 function defaultBranch(cwd, remote) {
-  const info = gitInfo(cwd);
-  if (!info) return null;
+  const gitDir = commonGitDir(cwd);
+  if (!gitDir) return null;
   try {
     // ponytail: reads the loose ref only. If origin/HEAD is packed, main and master still protect.
-    const head = readFileSync(join(info.root, '.git', 'refs', 'remotes', remote, 'HEAD'), 'utf8').trim();
+    const head = readFileSync(join(gitDir, 'refs', 'remotes', remote, 'HEAD'), 'utf8').trim();
     const prefix = `ref: refs/remotes/${remote}/`;
     return head.startsWith(prefix) ? head.slice(prefix.length) : null;
   } catch {
@@ -60,9 +60,10 @@ function checkPush(args, cwd) {
   if (!forced) return null;
   if (args.includes('--all') || args.includes('--mirror')) return 'A forced push of every branch rewrites main. Push one feature branch by name instead.';
   const protectedNames = [...PROTECTED, defaultBranch(cwd, remote)].filter(Boolean);
+  const current = gitInfo(cwd)?.branch ?? ''; // what a bare push, HEAD or @ pushes
   const targets = refspecs.length
-    ? refspecs.map((r) => r.replace(/^\+/, '').split(':').pop().replace(/^refs\/heads\//, ''))
-    : [gitInfo(cwd)?.branch ?? ''];
+    ? refspecs.map((r) => r.replace(/^\+/, '').split(':').pop().replace(/^refs\/heads\//, '')).map((t) => (t === 'HEAD' || t === '@' ? current : t))
+    : [current];
   const hit = targets.find((t) => protectedNames.includes(t));
   return hit ? `A forced push to ${hit} rewrites shared history. Push to a feature branch and open a PR, or push to ${hit} without force.` : null;
 }

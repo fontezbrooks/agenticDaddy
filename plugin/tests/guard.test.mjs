@@ -115,6 +115,24 @@ test('a remote default branch with a slash in its name is protected by its full 
   assert.equal(guard('git push --force origin stable', own).allowed, true, 'another branch that shares the last part');
 });
 
+// Catches: "HEAD" being compared as a branch name, when it means the branch that is checked out.
+test('a forced push of HEAD is judged by the branch HEAD is on', () => {
+  assert.match(guard('git push --force origin HEAD', clean).reason, /main/);
+  assert.match(guard('git push -f origin @', clean).reason, /main/);
+  assert.equal(guard('git push --force origin HEAD', feature).allowed, true);
+  assert.match(guard('git push --force origin HEAD:main', feature).reason, /main/);
+});
+
+// Catches: a linked worktree losing the default-branch protection, because its .git is a file.
+test('the remote default branch is protected from a linked worktree too', () => {
+  const own = gitRepo();
+  git(own, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/release/stable');
+  const linked = join(tmp(), 'linked');
+  git(own, 'worktree', 'add', '-q', '-b', 'feat/y', linked);
+  assert.match(guard('git push --force origin release/stable', linked).reason, /release\/stable/);
+  assert.equal(guard('git push --force origin feat/y', linked).allowed, true);
+});
+
 // Catches: a retry-to-pass, which is what made GateGuard's gate pointless.
 test('the same denied command retried is denied again', () => {
   const home = tmp();
