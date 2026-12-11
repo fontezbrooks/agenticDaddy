@@ -50,7 +50,7 @@ function successProvesCheck(command, cwd) {
   const own = projectChecks(cwd);
   const isCheckPart = (part) => isCheckSegment(part.text) || own.some((pattern) => part.text.includes(pattern));
   const mustRun = (i) => i === 0 || all[i - 1].then !== '||';
-  const failsThrough = (i) => all.slice(i, -1).every((part) => part.then === '&&');
+  const failsThrough = (i) => all.slice(i).every((part) => part.then === '&&' || part.then === '');
   return all.some((part, i) => isCheckPart(part) && mustRun(i) && failsThrough(i));
 }
 

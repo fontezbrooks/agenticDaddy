@@ -3,7 +3,7 @@
 // retried unchanged is denied again. The threat is a careless model, not an attacker,
 // so this matches tokens and does not try to catch deliberate evasion.
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { resolve, join, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { isObserve } from '../lib/flags.mjs';
@@ -64,6 +64,7 @@ function checkPush(args, cwd) {
   const targets = refspecs.length
     ? refspecs.map((r) => r.replace(/^\+/, '').split(':').pop().replace(/^refs\/heads\//, '')).map((t) => (t === 'HEAD' || t === '@' ? current : t))
     : [current];
+  if (targets.some((t) => t.includes('*'))) return 'A forced push with a wildcard can rewrite main. Push to a feature branch by name instead.';
   const hit = targets.find((t) => protectedNames.includes(t));
   return hit ? `A forced push to ${hit} rewrites shared history. Push to a feature branch and open a PR, or push to ${hit} without force.` : null;
 }
@@ -121,7 +122,10 @@ function checkRm(tokens, cwd, env, project) {
 // Where a `cd` segment leaves the shell, or the same folder when the target can't be known.
 function afterCd(tokens, dir, env) {
   const target = (tokens[1] ?? '~').replace(/^~(?=$|\/)/, env.HOME ?? '').replace(/\$\{?HOME\}?/g, env.HOME ?? '');
-  return /[$*?`]/.test(target) || target === '-' || target === '' ? dir : resolve(dir, target);
+  if (/[$*?`]/.test(target) || target === '-' || target === '') return dir;
+  const next = resolve(dir, target);
+  // A cd that fails in the real shell leaves it where it was.
+  return statSync(next, { throwIfNoEntry: false })?.isDirectory() ? next : dir;
 }
 
 export function reasonToDeny(command, cwd, env) {

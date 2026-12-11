@@ -138,6 +138,26 @@ test('a check that may never have run does not clear unverified', () => {
   }
 });
 
+// Catches: a check sent to the background, whose exit code the command never reports.
+test('a check run in the background does not clear unverified', () => {
+  for (const command of ['npm test & wait', 'npm test &']) {
+    const home = tmp();
+    edit(home, join(repo, 'src', 'a.ts'));
+    bash(home, command);
+    assert.deepEqual([readState(home).unverified, readState(home).lastCheck], [true, null], command);
+  }
+});
+
+// Catches: a redirect such as 2>&1 being read as a background operator, so a plain check stops counting.
+test('a check with redirects still counts', () => {
+  for (const command of ['npm test 2>&1', 'npm test &> out.log', 'npm test > out.log 2>&1 && echo ok']) {
+    const home = tmp();
+    edit(home, join(repo, 'src', 'a.ts'));
+    bash(home, command);
+    assert.equal(readState(home).unverified, false, command);
+  }
+});
+
 // Catches: installing a test or lint tool being taken for running it.
 test('installing a check tool is not a check', () => {
   for (const command of ['npm install --save-dev eslint', 'npm i -D jest', 'pnpm add -D vitest', 'yarn add jest', 'pip install pytest',

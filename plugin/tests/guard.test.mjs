@@ -133,6 +133,19 @@ test('the remote default branch is protected from a linked worktree too', () => 
   assert.equal(guard('git push --force origin feat/y', linked).allowed, true);
 });
 
+// Catches: a forced push of every branch through a wildcard, which includes main.
+test('a forced push with a wildcard destination is denied', () => {
+  assert.equal(guard("git push --force origin 'refs/heads/*:refs/heads/*'", feature).allowed, false);
+  assert.equal(guard("git push origin '+refs/heads/*:refs/heads/*'", feature).allowed, false);
+  assert.equal(guard("git push origin 'refs/heads/*:refs/heads/*'", feature).allowed, true, 'without force it is a normal push');
+});
+
+// Catches: a cd that fails in the real shell still moving the folder the checks look at.
+test('a cd to a folder that does not exist leaves the checks where they were', () => {
+  assert.equal(guard('cd missing-directory; git reset --hard', dirty).allowed, false);
+  assert.equal(guard('cd missing-directory; git reset --hard', clean).allowed, true);
+});
+
 // Catches: a retry-to-pass, which is what made GateGuard's gate pointless.
 test('the same denied command retried is denied again', () => {
   const home = tmp();

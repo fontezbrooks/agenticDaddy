@@ -1,7 +1,10 @@
 // Just enough shell parsing for guard and edits: split a command line into segments,
 // and a segment into words. Lenient by design; it never throws.
 
-// Split on ; && || | and newlines, outside quotes: [{ text, then }], where `then` is the
+// An & that belongs to a redirect (2>&1, >&2, &>file), not a background or && operator.
+const isRedirect = (command, i) => command[i - 1] === '>' || command[i - 1] === '<' || command[i + 1] === '>';
+
+// Split on ; && || | & and newlines, outside quotes: [{ text, then }], where `then` is the
 // separator that follows the segment ('' for the last). Lenient: an unclosed quote runs to the end.
 export function parts(command) {
   const out = [];
@@ -15,7 +18,7 @@ export function parts(command) {
     } else if (ch === '"' || ch === "'") {
       quote = ch;
       current += ch;
-    } else if (ch === ';' || ch === '\n' || ch === '|' || (ch === '&' && command[i + 1] === '&')) {
+    } else if (ch === ';' || ch === '\n' || ch === '|' || (ch === '&' && !isRedirect(command, i))) {
       const doubled = (ch === '|' || ch === '&') && command[i + 1] === ch;
       out.push({ text: current.trim(), then: doubled ? ch + ch : ch });
       current = '';
