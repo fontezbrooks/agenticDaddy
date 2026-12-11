@@ -158,6 +158,16 @@ test('a check with redirects still counts', () => {
   }
 });
 
+// Catches: a negated check. "! npm test" exits 0 exactly when the tests fail.
+test('a negated check does not clear unverified', () => {
+  for (const command of ['! npm test', 'cd app && ! npm test']) {
+    const home = tmp();
+    edit(home, join(repo, 'src', 'a.ts'));
+    bash(home, command);
+    assert.deepEqual([readState(home).unverified, readState(home).lastCheck], [true, null], command);
+  }
+});
+
 // Catches: installing a test or lint tool being taken for running it.
 test('installing a check tool is not a check', () => {
   for (const command of ['npm install --save-dev eslint', 'npm i -D jest', 'pnpm add -D vitest', 'yarn add jest', 'pip install pytest',

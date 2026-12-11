@@ -146,6 +146,14 @@ test('a cd to a folder that does not exist leaves the checks where they were', (
   assert.equal(guard('cd missing-directory; git reset --hard', clean).allowed, true);
 });
 
+// Catches: trusting a cd the shell may skip. When it is not certain the cd ran, both folders are checked.
+test('a cd that may not run leaves the original folder in play', () => {
+  assert.equal(guard(`false && cd ${clean}; git reset --hard`, dirty).allowed, false);
+  assert.equal(guard(`true || cd ${clean} && git reset --hard`, dirty).allowed, false);
+  assert.equal(guard(`cd ${clean}; git reset --hard`, dirty).allowed, false, 'after ; the reset runs even if the cd failed');
+  assert.equal(guard(`cd ${clean} && git reset --hard`, dirty).allowed, true, 'joined by &&, the reset runs only inside the new folder');
+});
+
 // Catches: a retry-to-pass, which is what made GateGuard's gate pointless.
 test('the same denied command retried is denied again', () => {
   const home = tmp();

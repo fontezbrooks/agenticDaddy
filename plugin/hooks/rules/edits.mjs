@@ -32,6 +32,7 @@ const INSTALL_WORDS = new Set(['install', 'i', 'add', 'remove', 'rm', 'uninstall
 
 function isCheckSegment(text) {
   const [first, second] = words(text);
+  if (first === '!') return false; // negated: exit 0 means the check failed
   if (NOT_A_RUNNER.has(first) || (PACKAGE_MANAGERS.has(first) && INSTALL_WORDS.has(second))) return false;
   return CHECK.test(text);
 }

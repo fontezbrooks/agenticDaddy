@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { isObserve } from '../lib/flags.mjs';
 import { gitInfo, commonGitDir, observe } from '../lib/state.mjs';
 import { mask } from '../lib/mask.mjs';
-import { segments, words } from '../lib/shell.mjs';
+import { parts, words } from '../lib/shell.mjs';
 
 const ATTRIBUTION = [/co-authored-by:\s*claude/i, /generated with \[?claude code/i, /🤖/u];
 const PROTECTED = ['main', 'master'];
@@ -129,22 +129,30 @@ function afterCd(tokens, dir, env) {
 }
 
 export function reasonToDeny(command, cwd, env) {
-  const all = segments(command);
-  if (ATTRIBUTION.some((p) => p.test(command)) && all.some(isGitCommit)) {
+  const all = parts(command);
+  let reason = null;
+  if (ATTRIBUTION.some((p) => p.test(command)) && all.some((part) => isGitCommit(part.text))) {
     return 'The commit message carries AI attribution (Co-Authored-By: Claude, "Generated with Claude Code" or a robot trailer). Remove those lines and commit again.';
   }
   const project = gitInfo(cwd)?.root ?? cwd;
-  let dir = cwd; // follows cd from segment to segment
-  for (const part of all) {
-    const tokens = words(part);
+  // Every folder the shell could be in at this point. A cd replaces them only when it is
+  // certain to have run before what follows: joined to it by && and not skippable after ||.
+  // Otherwise the old folders stay in play and each command is checked in all of them.
+  let dirs = [cwd];
+  all.forEach((part, i) => {
+    if (reason) return;
+    const tokens = words(part.text);
     if (tokens[0] === 'cd') {
-      dir = afterCd(tokens, dir, env);
-      continue;
+      const moved = dirs.map((dir) => afterCd(tokens, dir, env));
+      const certain = part.then === '&&' && all[i - 1]?.then !== '||';
+      dirs = [...new Set(certain ? moved : [...dirs, ...moved])];
+      return;
     }
-    const reason = tokens[0] === 'git' ? checkGit(tokens, dir) : tokens[0] === 'rm' ? checkRm(tokens, dir, env, project) : null;
-    if (reason) return reason;
-  }
-  return null;
+    for (const dir of dirs) {
+      reason ??= tokens[0] === 'git' ? checkGit(tokens, dir) : tokens[0] === 'rm' ? checkRm(tokens, dir, env, project) : null;
+    }
+  });
+  return reason;
 }
 
 export default function guard(input, { env }) {
