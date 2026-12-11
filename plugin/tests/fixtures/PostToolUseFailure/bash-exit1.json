@@ -1,0 +1,20 @@
+{
+  "session_id": "307c2ffc-8c7a-4c22-8ca7-ac4f0c1fa883",
+  "transcript_path": "/Users/dev/.claude/projects/-Users-dev-proj/307c2ffc-8c7a-4c22-8ca7-ac4f0c1fa883.jsonl",
+  "cwd": "/Users/dev/proj",
+  "prompt_id": "df790be5-70e3-4ea7-b94a-60a5b5a818c7",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUseFailure",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "false",
+    "description": "Run false"
+  },
+  "tool_use_id": "toolu_01SbxTehgn86YiCagkiE6AUP",
+  "error": "Exit code 1",
+  "is_interrupt": false,
+  "duration_ms": 44
+}

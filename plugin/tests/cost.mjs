@@ -1,0 +1,56 @@
+#!/usr/bin/env node
+// The cost test (hooks spec 7): time the dispatcher per registered event and fail when a
+// tool-call event's median reaches the budget. Run it when this Mac is not under load.
+//   node plugin/tests/cost.mjs [--budget <ms>] [--runs <n>]
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
+import { parseArgs } from 'node:util';
+import { DISPATCH, fixture, gitRepo, tmp, write, env, SESSION } from './helpers.mjs';
+
+const { values } = parseArgs({ options: { budget: { type: 'string', default: '60' }, runs: { type: 'string', default: '200' } } });
+const budget = Number(values.budget);
+const runs = Number(values.runs);
+
+const repo = gitRepo();
+const home = tmp();
+write(join(repo, '.serena', 'memories', 'ad', 'handoff.md'), 'Next: nothing.\n');
+const transcript = join(import.meta.dirname, 'fixtures', 'transcript', 'session.jsonl');
+const at = { session_id: SESSION, cwd: repo, transcript_path: transcript };
+const edit = fixture('PostToolUse/edit.json');
+
+// [label, dispatcher arguments, event, counts against the per-call budget]
+const CASES = [
+  ['PreToolUse Bash (ls)', ['PreToolUse'], { ...fixture('PreToolUse/bash.json'), ...at, tool_input: { command: 'ls -la' } }, true],
+  ['PreToolUse Bash (git push)', ['PreToolUse'], { ...fixture('PreToolUse/bash.json'), ...at, tool_input: { command: 'git push origin feat/x' } }, true],
+  ['PostToolUse Edit', ['PostToolUse'], { ...edit, ...at, tool_input: { ...edit.tool_input, file_path: join(repo, 'src', 'a.ts') } }, true],
+  ['PostToolUse Bash (npm test)', ['PostToolUse'], { ...fixture('PostToolUse/bash-exit0.json'), ...at, tool_input: { command: 'npm test' } }, true],
+  ['PostToolUseFailure Bash', ['PostToolUseFailure'], { ...fixture('PostToolUseFailure/bash-exit1.json'), ...at, tool_input: { command: 'npm test' } }, true],
+  ['SessionStart startup', ['SessionStart'], { ...fixture('SessionStart/startup.json'), ...at }, false],
+  ['UserPromptExpansion', ['UserPromptExpansion'], { ...fixture('verb/user-prompt-expansion.json'), ...at }, false],
+  ['Stop verify', ['Stop', 'verify'], { ...fixture('Stop/stop.json'), ...at }, false],
+  ['Stop save', ['Stop', 'save'], { ...fixture('Stop/stop.json'), ...at }, false],
+  ['SessionEnd', ['SessionEnd'], { ...fixture('SessionEnd/end.json'), ...at }, false],
+];
+
+function median(nodeArgs, input) {
+  const times = [];
+  for (let i = 0; i < runs; i++) {
+    const started = performance.now();
+    const r = spawnSync(process.execPath, nodeArgs, { input, env: env(home) });
+    times.push(performance.now() - started);
+    if (r.status !== 0) throw new Error(`node ${nodeArgs.join(' ')} exited ${r.status}: ${r.stderr}`);
+  }
+  return times.sort((a, b) => a - b)[Math.floor(times.length / 2)];
+}
+
+let failed = false;
+console.log(`budget ${budget} ms per tool call, ${runs} runs each, node ${process.version}`);
+// A bare Node start, for reading the numbers below: it is the floor on this machine right now.
+console.log(`     ${median(['-e', '0'], '').toFixed(1).padStart(6)} ms  bare node start (no budget)`);
+for (const [label, args, input, budgeted] of CASES) {
+  const ms = median([DISPATCH, ...args], JSON.stringify(input));
+  const over = budgeted && ms >= budget;
+  failed ||= over;
+  console.log(`${over ? 'FAIL' : 'ok  '} ${ms.toFixed(1).padStart(6)} ms  ${label}${budgeted ? '' : '  (not a tool call, no budget)'}`);
+}
+process.exit(failed ? 1 : 0);

@@ -1,0 +1,40 @@
+// verify (Stop): don't finish a turn with unchecked edits (hooks spec 5.4).
+// It blocks once per turn: when stop_hook_active is true the stop goes through and one
+// note is left for the record. It runs no checks itself; that is the model's job.
+import { read, update, observe } from '../lib/state.mjs';
+import { isObserve } from '../lib/flags.mjs';
+import { projectChecks } from './edits.mjs';
+
+const MAX_FILES = 20;
+const DEFAULT_HINT = 'the project\'s test, typecheck or lint command';
+
+export default function verify(input, { env }) {
+  const state = read(input.session_id);
+  const failed = state.lastCheck && state.lastCheck.exit !== 0;
+  if (state.changed.length === 0 || !(state.unverified || failed)) return null;
+
+  if (input.stop_hook_active) {
+    update(input.session_id, (s) => ({ ...s, notes: [...s.notes, `verify: the turn stopped with unchecked edits (${s.changed.length} file(s)).`] }));
+    return null;
+  }
+
+  const known = [...new Set([...projectChecks(input.cwd), ...state.checks.map((c) => c.command)])];
+  const why = failed
+    ? `The last check failed: \`${state.lastCheck.command}\` exited ${state.lastCheck.exit}.`
+    : 'Files changed and no check has passed since.';
+  const reason = [
+    `agenticDaddy verify: ${why} Run a check, read its output, and fix what fails before finishing.`,
+    'Changed files:',
+    ...state.changed.slice(0, MAX_FILES).map((file) => `- ${file}`),
+    ...(state.changed.length > MAX_FILES ? [`- and ${state.changed.length - MAX_FILES} more`] : []),
+    `Checks: ${known.length ? known.map((c) => `\`${c}\``).join(', ') : DEFAULT_HINT}.`,
+    'Run the check as its own command, not piped and not followed by ; or ||, so its exit code is seen.',
+    'If no check applies to this change, say why in one line and stop again.',
+  ].join('\n');
+
+  if (isObserve(env)) {
+    observe({ session: input.session_id, rule: 'verify', would: 'block', reason, detail: `${state.changed.length} changed file(s)` });
+    return null;
+  }
+  return { decision: 'block', reason };
+}

@@ -1,0 +1,32 @@
+{
+  "name": "ad",
+  "version": "0.1.0",
+  "description": "agenticDaddy: one path of quality expectations for every Claude Code session. Phase 1 ships the hooks, session records and the memory adapter.",
+  "author": { "name": "Fontez Brooks" },
+  "userConfig": {
+    "enabled": {
+      "type": "boolean",
+      "title": "Enable agenticDaddy hooks",
+      "description": "Turn every rule off without uninstalling. The AGENTICDADDY=off environment variable does the same for one run.",
+      "default": true
+    },
+    "profile": {
+      "type": "string",
+      "title": "Hook profile",
+      "description": "minimal, standard or observe. An unknown value means standard. AGENTICDADDY_PROFILE overrides it.",
+      "default": "standard"
+    },
+    "disabled": {
+      "type": "string",
+      "title": "Rules to turn off",
+      "description": "Comma-separated rule names: load, guard, edits, verify, save, verb. AGENTICDADDY_DISABLED overrides it.",
+      "default": ""
+    },
+    "memory_backend": {
+      "type": "string",
+      "title": "Memory backend",
+      "description": "serena or files. An unknown value means serena. AGENTICDADDY_MEMORY overrides it.",
+      "default": "serena"
+    }
+  }
+}

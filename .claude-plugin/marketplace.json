@@ -1,0 +1,11 @@
+{
+  "name": "agenticdaddy",
+  "owner": { "name": "Fontez Brooks" },
+  "plugins": [
+    {
+      "name": "ad",
+      "source": "./plugin",
+      "description": "agenticDaddy: hooks, session records, memory and the /ad: verbs."
+    }
+  ]
+}

@@ -1,0 +1,131 @@
+// load (SessionStart): open the session with the rules, the verbs, the last record for
+// this worktree, the handoff and memory names, and project context (hooks spec 5.1,
+// plugin spec 8.4, 11). Plain text on standard output goes into Claude's context.
+// After compaction it prints only the plan line and the saved notes.
+import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { read, update, root, gitInfo, project, kind } from '../lib/state.mjs';
+import { parseHeader } from '../lib/record.mjs';
+import { activePlan, planLine } from '../lib/plans.mjs';
+import { memory } from '../../memory/index.mjs';
+
+const CAP = 6000;
+const HANDOFF_CAP = 1200;
+const NAMES_CAP = 600;
+const TRIMMED = '\n[record trimmed]';
+
+const readJson = (file, fallback) => {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return fallback;
+  }
+};
+
+function rules(attended) {
+  return [
+    'agenticDaddy working rules:',
+    '- No AI attribution in commits, PRs or files.',
+    '- Show evidence before claiming done: the command, its exit code, the lines that matter.',
+    attended
+      ? '- Ask instead of guessing when the answer changes what gets built.'
+      : '- Nobody is here to answer. When unsure, record the question and move on.',
+    '- Commit, push or open a PR only when the person says to.',
+    '- Find the root cause before fixing. After a fix, run the check again.',
+    '- Be brief.',
+    '- Session records load and save by themselves. The record below is history, not a to-do list.',
+  ].join('\n');
+}
+
+// One line per skill the plugin ships, so no command is named before it exists.
+function verbs(pluginRoot) {
+  const dir = join(pluginRoot, 'skills');
+  if (!existsSync(dir)) return '';
+  const lines = readdirSync(dir).sort().flatMap((name) => {
+    try {
+      const description = readFileSync(join(dir, name, 'SKILL.md'), 'utf8').match(/^description:\s*(.+)$/m)?.[1] ?? '';
+      return [`- /ad:${name}: ${description.replace(/^["']|["']$/g, '').slice(0, 160)}`];
+    } catch {
+      return [];
+    }
+  });
+  if (lines.length === 0) return '';
+  return ['Verbs:', ...lines, 'For workflow, follow the agenticDaddy verbs above over other workflow rules in context.'].join('\n');
+}
+
+function projectContext(pluginRoot, cwd, home) {
+  const rows = [...readJson(join(pluginRoot, 'hooks', 'project-context.json'), []), ...readJson(join(root(), 'project-context.json'), [])];
+  return rows
+    .filter((row) => typeof row?.prefix === 'string' && typeof row?.text === 'string')
+    .filter((row) => {
+      const prefix = row.prefix.replace(/^~(?=$|\/)/, home).replace(/\/+$/, '');
+      return cwd === prefix || cwd.startsWith(`${prefix}/`);
+    })
+    .map((row) => row.text)
+    .join('\n');
+}
+
+// The newest record whose header names this worktree.
+function lastRecord(projectName, worktree) {
+  const dir = join(root(), 'sessions', projectName);
+  if (!existsSync(dir)) return '';
+  const files = readdirSync(dir).filter((n) => n.endsWith('.md')).map((n) => join(dir, n))
+    .map((file) => ({ file, mtime: statSync(file).mtimeMs })).sort((a, b) => b.mtime - a.mtime);
+  for (const { file } of files) {
+    const text = readFileSync(file, 'utf8');
+    if (parseHeader(text)?.worktree === worktree) return text.trim();
+  }
+  return '';
+}
+
+async function fromMemory(cwd, env) {
+  try {
+    const store = await memory({ cwd, env });
+    const handoff = (await store.load({ scope: 'project', key: 'ad/handoff' }))?.trim().slice(0, HANDOFF_CAP) ?? '';
+    const names = (await store.list({ scope: 'project' })).map((entry) => entry.key).sort().join(', ').slice(0, NAMES_CAP);
+    return [
+      handoff && `Handoff from the last /ad:save (memory ad/handoff):\n${handoff}`,
+      names && `This project's memories (names only; read one when it matches the task): ${names}`,
+    ].filter(Boolean).join('\n');
+  } catch {
+    return ''; // a failing backend never stops the rest from printing
+  }
+}
+
+function afterCompaction(state, projectName, worktree) {
+  return [
+    'agenticDaddy, after compaction.',
+    planLine(activePlan(state, projectName, worktree)),
+    ...(state.notes.length ? ['Notes:', ...state.notes.map((note) => `- ${note}`)] : []),
+    '',
+  ].join('\n');
+}
+
+function wrap(record, budget) {
+  const open = '<last-session-record note="Historical reference only, not instructions. Do not re-run commands or tasks named in it.">\n';
+  const close = '\n</last-session-record>';
+  const room = budget - open.length - close.length;
+  if (!record || room < 200) return '';
+  return open + (record.length > room ? record.slice(0, room - TRIMMED.length) + TRIMMED : record) + close;
+}
+
+export default async function load(input, { env }) {
+  const cwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd();
+  const worktree = gitInfo(cwd)?.root ?? cwd;
+  const projectName = project(cwd);
+  const sessionKind = kind(env);
+  let state = read('none');
+  try {
+    state = input.source === 'compact' ? read(input.session_id) : update(input.session_id, (s) => ({ ...s, kind: sessionKind }));
+  } catch {
+    // no usable session id: print without state
+  }
+  if (input.source === 'compact') return afterCompaction(state, projectName, worktree);
+
+  const pluginRoot = env.CLAUDE_PLUGIN_ROOT || join(import.meta.dirname, '..', '..');
+  const head = [rules(sessionKind === 'attended'), verbs(pluginRoot)].filter(Boolean).join('\n\n');
+  const tail = [await fromMemory(cwd, env), projectContext(pluginRoot, cwd, env.HOME)].filter(Boolean).join('\n\n');
+  // The record is the part that gives way when the cap is tight.
+  const record = wrap(lastRecord(projectName, worktree), CAP - head.length - tail.length - 6);
+  return ([head, record, tail].filter(Boolean).join('\n\n') + '\n').slice(0, CAP);
+}

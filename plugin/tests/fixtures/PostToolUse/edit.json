@@ -1,0 +1,40 @@
+{
+  "session_id": "307c2ffc-8c7a-4c22-8ca7-ac4f0c1fa883",
+  "transcript_path": "/Users/dev/.claude/projects/-Users-dev-proj/307c2ffc-8c7a-4c22-8ca7-ac4f0c1fa883.jsonl",
+  "cwd": "/Users/dev/proj",
+  "prompt_id": "df790be5-70e3-4ea7-b94a-60a5b5a818c7",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Edit",
+  "tool_input": {
+    "file_path": "/Users/dev/proj/src/a.js",
+    "old_string": "export const a = 1;",
+    "new_string": "export const a = 2;",
+    "replace_all": false
+  },
+  "tool_response": {
+    "filePath": "/Users/dev/proj/src/a.js",
+    "oldString": "export const a = 1;",
+    "newString": "export const a = 2;",
+    "originalFile": "export const a = 1;\n",
+    "structuredPatch": [
+      {
+        "oldStart": 1,
+        "oldLines": 1,
+        "newStart": 1,
+        "newLines": 1,
+        "lines": [
+          "-export const a = 1;",
+          "+export const a = 2;"
+        ]
+      }
+    ],
+    "userModified": false,
+    "replaceAll": false
+  },
+  "tool_use_id": "toolu_015SKTpv9no2n2vfPgpWKjkX",
+  "duration_ms": 3
+}
