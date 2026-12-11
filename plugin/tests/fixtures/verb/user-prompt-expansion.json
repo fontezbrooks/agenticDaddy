@@ -1,0 +1,13 @@
+{
+  "session_id": "3b1277f7-9714-4023-8113-6075e458ba1d",
+  "transcript_path": "/Users/dev/.claude/projects/-Users-dev-proj/3b1277f7-9714-4023-8113-6075e458ba1d.jsonl",
+  "cwd": "/Users/dev/proj",
+  "prompt_id": "91af90e9-01b5-43e8-aab8-28c99c29868f",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptExpansion",
+  "expansion_type": "slash_command",
+  "command_name": "ad:ping",
+  "command_args": "hello",
+  "command_source": "plugin",
+  "prompt": "/ad:ping hello"
+}

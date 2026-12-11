@@ -1,0 +1,203 @@
+// Tests for the edits rule (PostToolUse, PostToolUseFailure) and the verify rule (Stop). Plan T5, T6, T17.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { readFileSync, existsSync } from 'node:fs';
+import { dispatch, fixture, gitRepo, tmp, write, readState, writeState, statePath, SESSION } from './helpers.mjs';
+
+const editEvent = fixture('PostToolUse/edit.json');
+const bashOk = fixture('PostToolUse/bash-exit0.json');
+const bashFail = fixture('PostToolUseFailure/bash-exit1.json');
+const stopEvent = fixture('Stop/stop.json');
+const repo = gitRepo();
+
+function edit(home, file, tool = 'Edit', extra = {}) {
+  const tool_input = tool === 'NotebookEdit' ? { notebook_path: file } : { ...editEvent.tool_input, file_path: file };
+  return dispatch('PostToolUse', { ...editEvent, session_id: SESSION, cwd: repo, tool_name: tool, tool_input }, home, extra);
+}
+function bash(home, command, exit = 0, cwd = repo) {
+  if (exit === 0) return dispatch('PostToolUse', { ...bashOk, session_id: SESSION, cwd, tool_input: { command } }, home);
+  return dispatch('PostToolUseFailure', { ...bashFail, session_id: SESSION, cwd, tool_input: { command }, error: `Exit code ${exit}` }, home);
+}
+function stop(home, extra = {}, input = {}) {
+  const r = dispatch(['Stop', 'verify'], { ...stopEvent, session_id: SESSION, cwd: repo, ...input }, home, extra);
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout === '' ? null : JSON.parse(r.stdout);
+}
+
+// --- edits ---
+
+test('Edit of src/a.ts in a git repo adds it to changed and sets unverified', () => {
+  const home = tmp();
+  const r = edit(home, join(repo, 'src', 'a.ts'));
+  assert.deepEqual([r.status, r.stdout], [0, '']);
+  const s = readState(home);
+  assert.deepEqual([s.changed, s.unverified], [[join(repo, 'src', 'a.ts')], true]);
+});
+
+test('the same file edited twice is listed once, and Write and NotebookEdit count too', () => {
+  const home = tmp();
+  edit(home, join(repo, 'src', 'a.ts'));
+  edit(home, join(repo, 'src', 'a.ts'));
+  edit(home, join(repo, 'src', 'b.ts'), 'Write');
+  edit(home, join(repo, 'nb.ipynb'), 'NotebookEdit');
+  assert.deepEqual(readState(home).changed, [join(repo, 'src', 'a.ts'), join(repo, 'src', 'b.ts'), join(repo, 'nb.ipynb')]);
+});
+
+// Catches: a Markdown edit forcing a test run.
+test('Edit of notes.md or a .txt file does not set unverified', () => {
+  const home = tmp();
+  edit(home, join(repo, 'docs', 'notes.md'));
+  edit(home, join(repo, 'todo.TXT'));
+  assert.equal(existsSync(statePath(home)), false);
+});
+
+test('Edit outside a git repo does not set unverified', () => {
+  const home = tmp();
+  edit(home, join(tmp(), 'vault', 'script.py'));
+  assert.equal(existsSync(statePath(home)), false);
+});
+
+test('Bash npm test exit 0 clears unverified and stores 0', () => {
+  const home = tmp();
+  edit(home, join(repo, 'src', 'a.ts'));
+  bash(home, 'npm test');
+  const s = readState(home);
+  assert.deepEqual([s.unverified, s.lastCheck], [false, { command: 'npm test', exit: 0 }]);
+  assert.deepEqual(s.changed, [join(repo, 'src', 'a.ts')], 'changed files stay listed for the record');
+});
+
+// Catches: a failing check clearing the flag as if it passed. A failing Bash call arrives as PostToolUseFailure (spike S4).
+test('Bash npm test exit 1 stores 1 and leaves unverified set', () => {
+  const home = tmp();
+  edit(home, join(repo, 'src', 'a.ts'));
+  bash(home, 'npm test', 1);
+  const s = readState(home);
+  assert.deepEqual([s.unverified, s.lastCheck], [true, { command: 'npm test', exit: 1 }]);
+});
+
+test('each default check pattern counts as a check', () => {
+  for (const command of ['npx vitest run', 'npx jest src', 'pytest -q', 'go test ./...', 'cargo test', 'npx tsc --noEmit', 'npm run lint',
+    'maestro test flows/login.yaml', 'npx playwright test', "node --test 'plugin/tests/*.test.mjs'", 'cd app && npm run test:unit']) {
+    const home = tmp();
+    bash(home, command, 2);
+    assert.deepEqual(readState(home)?.lastCheck, { command, exit: 2 }, command);
+  }
+});
+
+// Catches: a command that only mentions a test clearing the flag.
+test('Bash ls, and commands that only mention tests, change nothing', () => {
+  for (const command of ['ls', 'ls tests/', 'cat test.txt', 'git commit -m "add test for lint"', 'mkdir -p src/test', 'grep -rn pytest .', 'echo run npm test']) {
+    const home = tmp();
+    edit(home, join(repo, 'src', 'a.ts'));
+    bash(home, command);
+    assert.deepEqual([readState(home).unverified, readState(home).lastCheck], [true, null], command);
+  }
+});
+
+test('a pattern from .agenticdaddy.json checks counts as a check', () => {
+  const own = gitRepo();
+  write(join(own, '.agenticdaddy.json'), JSON.stringify({ checks: ['make verify-all'] }));
+  const home = tmp();
+  bash(home, 'make verify-all', 0, join(own, 'src'));
+  assert.deepEqual(readState(home).lastCheck, { command: 'make verify-all', exit: 0 });
+  const other = tmp();
+  bash(other, 'make verify-all', 0, repo);
+  assert.equal(readState(other), null, 'the pattern belongs to the repo that declares it');
+});
+
+test('an interrupted check is not recorded as a failure', () => {
+  const home = tmp();
+  dispatch('PostToolUseFailure', { ...bashFail, session_id: SESSION, cwd: repo, tool_input: { command: 'npm test' }, error: 'interrupted', is_interrupt: true }, home);
+  assert.equal(readState(home), null);
+});
+
+test('malformed input exits 0 with no output', () => {
+  for (const input of ['{bad', JSON.stringify({ ...editEvent, tool_input: null }), JSON.stringify({ ...editEvent, session_id: '../../x' })]) {
+    const r = dispatch('PostToolUse', input, tmp());
+    assert.deepEqual([r.status, r.stdout], [0, '']);
+  }
+});
+
+test('edits is off in the minimal profile', () => {
+  const home = tmp();
+  edit(home, join(repo, 'src', 'a.ts'), 'Edit', { AGENTICDADDY_PROFILE: 'minimal' });
+  assert.equal(readState(home), null);
+});
+
+// --- verify ---
+
+const A = join(repo, 'src', 'a.ts');
+
+test('blocks when unverified, reason lists changed files and checks', () => {
+  const own = gitRepo();
+  write(join(own, '.agenticdaddy.json'), JSON.stringify({ checks: ['make verify-all'] }));
+  const home = tmp();
+  writeState(home, { changed: [join(own, 'src', 'a.ts')], unverified: true, checks: [{ command: 'npm test', exit: 0 }] });
+  const out = stop(home, {}, { cwd: own });
+  assert.equal(out.decision, 'block');
+  for (const want of [join(own, 'src', 'a.ts'), 'make verify-all', 'npm test']) assert.ok(out.reason.includes(want), want);
+});
+
+// Catches: a failing check followed by "done".
+test('blocks when the last check exited 1', () => {
+  const home = tmp();
+  writeState(home, { changed: [A], unverified: false, lastCheck: { command: 'npm test', exit: 1 } });
+  const out = stop(home);
+  assert.equal(out.decision, 'block');
+  assert.match(out.reason, /npm test.*exit(ed)? 1/);
+});
+
+// Catches: a block loop.
+test('lets the stop through when stop_hook_active is true and adds one note', () => {
+  const home = tmp();
+  writeState(home, { changed: [A], unverified: true });
+  assert.equal(stop(home, {}, { stop_hook_active: true }), null);
+  const notes = readState(home).notes;
+  assert.equal(notes.length, 1);
+  assert.match(notes[0], /stopped with unchecked edits/);
+  assert.equal(readState(home).unverified, true);
+});
+
+// Catches: a block after a passing check.
+test('silent when verified', () => {
+  const home = tmp();
+  writeState(home, { changed: [A], unverified: false, lastCheck: { command: 'npm test', exit: 0 } });
+  assert.equal(stop(home), null);
+  assert.equal(stop(tmp()), null, 'a session with no state');
+});
+
+test('silent when only Markdown changed', () => {
+  const home = tmp();
+  edit(home, join(repo, 'README.md'));
+  assert.equal(stop(home), null);
+});
+
+test('silent in the minimal profile', () => {
+  const home = tmp();
+  writeState(home, { changed: [A], unverified: true });
+  assert.equal(stop(home, { AGENTICDADDY_PROFILE: 'minimal' }), null);
+});
+
+test('the Stop registration for save does not run verify', () => {
+  const home = tmp();
+  writeState(home, { changed: [A], unverified: true });
+  const r = dispatch(['Stop', 'save'], { ...stopEvent, session_id: SESSION, cwd: repo }, home);
+  assert.equal(r.stdout, '');
+});
+
+test('observe: verify with unverified state lets the stop through and logs it', () => {
+  const home = tmp();
+  writeState(home, { changed: [A], unverified: true });
+  assert.equal(stop(home, { AGENTICDADDY_PROFILE: 'observe' }), null);
+  const lines = readFileSync(join(home, '.claude', 'agenticdaddy', 'observe.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+  assert.equal(lines.length, 1);
+  assert.deepEqual([lines[0].rule, lines[0].would, lines[0].session], ['verify', 'block', SESSION]);
+});
+
+// Catches: observe changing what edits records.
+test('observe: edits still records changes', () => {
+  const home = tmp();
+  edit(home, A, 'Edit', { AGENTICDADDY_PROFILE: 'observe' });
+  assert.equal(readState(home).unverified, true);
+});

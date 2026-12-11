@@ -1,0 +1,132 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { readFileSync, existsSync } from 'node:fs';
+import { dispatch, fixture, gitRepo, git, tmp, write } from './helpers.mjs';
+
+const base = fixture('PreToolUse/bash.json');
+const clean = gitRepo();
+const dirty = gitRepo();
+write(join(dirty, 'src', 'a.ts'), 'export const a = 2;\n');
+write(join(dirty, 'scratch.txt'), 'untracked\n');
+const trunk = gitRepo();
+git(trunk, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/trunk');
+const feature = gitRepo();
+git(feature, 'switch', '-q', '-c', 'feat/x');
+
+function guard(command, cwd = clean, extra = {}, home = tmp()) {
+  const r = dispatch('PreToolUse', { ...base, cwd, tool_input: { command, description: 'test' } }, home, extra);
+  assert.equal(r.status, 0, r.stderr);
+  if (r.stdout === '') return { allowed: true, home };
+  const out = JSON.parse(r.stdout).hookSpecificOutput;
+  assert.equal(out.hookEventName, 'PreToolUse');
+  assert.equal(out.permissionDecision, 'deny', 'guard never uses ask');
+  return { allowed: false, reason: out.permissionDecisionReason, home };
+}
+
+const DENY = [
+  ['commit --no-verify', 'git commit --no-verify -m "x"', clean, /--no-verify/],
+  ['commit -n', 'git commit -nm "x"', clean, /--no-verify/],
+  ['push --no-verify', 'git push --no-verify origin feat/x', clean, /--no-verify/],
+  ['-c core.hooksPath=', 'git -c core.hooksPath=/dev/null commit -m "x"', clean, /hooksPath/],
+  ['config core.hooksPath', 'git config core.hooksPath /dev/null', clean, /hooksPath/],
+  ['push --force to main', 'git push --force origin main', clean, /main/],
+  ['push -f to master', 'git push -f origin master', clean, /master/],
+  ['push --force with no refspec while on main', 'git push --force', clean, /main/],
+  ['push --force-with-lease to main', 'git push --force-with-lease origin main', clean, /main/],
+  ['push +refspec to the remote default branch', 'git push origin +trunk', trunk, /trunk/],
+  ['push +refspec with a destination', 'git push origin +feat/x:main', clean, /main/],
+  ['push --force after another command', 'npm test && git push --force origin main', clean, /main/],
+  ['reset --hard with a dirty tree', 'git reset --hard HEAD~1', dirty, /uncommitted/],
+  ['clean -fd with a dirty tree', 'git clean -fd', dirty, /uncommitted/],
+  ['checkout -- . with a dirty tree', 'git checkout -- .', dirty, /uncommitted/],
+  ['rm -rf /', 'rm -rf /', clean, /rm/],
+  ['rm -rf ~', 'rm -rf ~', clean, /rm/],
+  ['rm -rf $HOME', 'rm -rf $HOME', clean, /rm/],
+  ['rm -rf "$HOME/"', 'rm -rf "$HOME/"', clean, /rm/],
+  ['rm -fr ..', 'rm -fr ..', clean, /rm/],
+  ['rm -r -f of a relative path that leaves the project', 'rm -r -f ../../../../../../../../../../opt/thing', clean, /outside/],
+  ['rm -rf a path outside the project and temp folders', 'rm -rf /usr/local/lib/thing', clean, /outside/],
+  ['rm -rf in a later segment', 'cd src; rm -rf /usr/local/lib/thing', clean, /outside/],
+  ['commit message with Co-Authored-By: Claude', 'git commit -m "feat: x\n\nCo-Authored-By: Claude <noreply@anthropic.com>"', clean, /attribution/],
+  ['commit message with Generated with Claude Code', 'git commit -m "x" -m "Generated with Claude Code"', clean, /attribution/],
+  ['commit message with a robot trailer in a heredoc', 'git commit -F - <<\'EOF\'\nfix: x\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\nEOF', clean, /attribution/],
+];
+
+// Catches: each listed command getting through.
+for (const [name, command, cwd, reason] of DENY) {
+  test(`denies: ${name}`, () => {
+    const r = guard(command, cwd);
+    assert.equal(r.allowed, false);
+    assert.match(r.reason, reason);
+  });
+}
+
+const ALLOW = [
+  ['--force-with-lease to a feature branch', 'git push --force-with-lease origin feat/x', clean],
+  ['--force to a feature branch', 'git push --force origin feat/x', clean],
+  ['--force with no refspec while on a feature branch', 'git push -f', feature],
+  ['a plain push to main', 'git push origin main', clean],
+  ['reset --hard on a clean tree', 'git reset --hard HEAD', clean],
+  ['clean -fd on a clean tree', 'git clean -fd', clean],
+  ['rm -rf ./build inside the project', 'rm -rf ./build', clean],
+  ['rm -rf of a nested project path', 'rm -rf src/generated node_modules', clean],
+  ['rm -rf in the temp folder', 'rm -rf /tmp/ad-scratch-1', clean],
+  ['rm of one file', 'rm ../notes.txt', clean],
+  ['ls', 'ls -la', clean],
+  ['a commit with a normal message', 'git commit -m "fix: handle the --no-verify flag in docs"', clean],
+  ['a commit with an apostrophe in a heredoc', 'git commit -F - <<\'EOF\'\nfix: don\'t crash\nEOF', clean],
+  ['text that only mentions a denied command', 'echo "never run git push --force origin main"', clean],
+  ['grep for no-verify', 'grep -rn "no-verify" docs', clean],
+];
+
+// Catches: over-blocking normal work.
+for (const [name, command, cwd] of ALLOW) {
+  test(`allows: ${name}`, () => assert.equal(guard(command, cwd).allowed, true));
+}
+
+// Catches: a retry-to-pass, which is what made GateGuard's gate pointless.
+test('the same denied command retried is denied again', () => {
+  const home = tmp();
+  for (let i = 0; i < 3; i++) assert.equal(guard('git commit --no-verify -m x', clean, {}, home).allowed, false);
+});
+
+// Catches: the safety rule failing open on input it can't read.
+test('unparseable input denies', () => {
+  for (const input of ['{not json', '', JSON.stringify({ ...base, tool_input: {} }), JSON.stringify({ ...base, tool_input: { command: 42 } })]) {
+    const r = dispatch('PreToolUse', input, tmp());
+    assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, 'deny', input.slice(0, 20));
+  }
+});
+
+test('AGENTICDADDY_DISABLED=guard lets a denied command through', () => {
+  assert.equal(guard('git commit --no-verify -m x', clean, { AGENTICDADDY_DISABLED: 'guard' }).allowed, true);
+  assert.equal(dispatch('PreToolUse', '{not json', tmp(), { AGENTICDADDY: 'off' }).stdout, '');
+});
+
+// Catches: the deny reason giving no way forward, so the model retries blind.
+test('the reason says what to do instead', () => {
+  assert.match(guard('git commit --no-verify -m x').reason, /fix what the hook reports/i);
+  assert.match(guard('git push --force origin main').reason, /feature branch/i);
+});
+
+// Catches: the observe week blocking work beside ecc, or logging nothing to compare with GateGuard.
+test('observe: guard on commit --no-verify prints nothing and logs one would-deny line', () => {
+  const r = guard('git commit --no-verify -m "x"', clean, { AGENTICDADDY_PROFILE: 'observe' });
+  assert.equal(r.allowed, true);
+  const lines = readFileSync(join(r.home, '.claude', 'agenticdaddy', 'observe.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+  assert.equal(lines.length, 1);
+  assert.deepEqual([lines[0].rule, lines[0].would, lines[0].session], ['guard', 'deny', base.session_id]);
+  assert.match(lines[0].reason, /--no-verify/);
+  assert.match(lines[0].detail, /git commit --no-verify/);
+});
+
+test('observe: an allowed command logs nothing', () => {
+  const r = guard('ls', clean, { AGENTICDADDY_PROFILE: 'observe' });
+  assert.equal(existsSync(join(r.home, '.claude', 'agenticdaddy', 'observe.jsonl')), false);
+});
+
+test('outside observe, a deny writes no observe log', () => {
+  const r = guard('git commit --no-verify -m x');
+  assert.equal(existsSync(join(r.home, '.claude', 'agenticdaddy', 'observe.jsonl')), false);
+});

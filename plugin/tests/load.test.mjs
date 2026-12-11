@@ -1,0 +1,236 @@
+// Tests for the load rule (SessionStart). Plan T13, T14, T15.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { join, basename } from 'node:path';
+import { utimesSync, existsSync } from 'node:fs';
+import { buildRecord } from '../hooks/lib/record.mjs';
+import { dispatch, fixture, gitRepo, tmp, write, readState, writeState, SESSION } from './helpers.mjs';
+
+const start = fixture('SessionStart/startup.json');
+const repo = gitRepo();
+const project = basename(repo);
+
+function load(home, { source = 'startup', cwd = repo, extra = {} } = {}) {
+  const r = dispatch('SessionStart', { ...start, session_id: SESSION, cwd, source }, home, extra);
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout;
+}
+
+function record(home, { session = 'earlier', worktree = repo, lastMessage = 'Landed: use the files backend.', ageSeconds = 60, proj = project, prompts = ['/sc:implement the thing'] } = {}) {
+  const text = buildRecord({ session, kind: 'attended', project: proj, worktree, branch: 'main', start: '2026-12-09T10:00:00.000Z', end: '2026-12-09T11:00:00.000Z', prompts, lastMessage });
+  const file = write(join(home, '.claude', 'agenticdaddy', 'sessions', proj, `2026-12-09-${session}.md`), text);
+  const when = new Date(Date.now() - ageSeconds * 1000);
+  utimesSync(file, when, when);
+  return file;
+}
+
+function pluginRootWithSkills() {
+  const root = tmp();
+  write(join(root, 'skills', 'task', 'SKILL.md'), '---\nname: task\ndescription: Use when one described job should be done end to end.\n---\nbody\n');
+  write(join(root, 'skills', 'brainstorm', 'SKILL.md'), '---\nname: brainstorm\ndescription: Use when something needs thinking through before any change.\n---\nbody\n');
+  write(join(root, 'hooks', 'project-context.json'), '[]');
+  return root;
+}
+
+test('startup prints rules, verbs and this worktree\'s last record inside the wrapper', () => {
+  const home = tmp();
+  record(home);
+  const out = load(home, { extra: { CLAUDE_PLUGIN_ROOT: pluginRootWithSkills() } });
+  assert.match(out, /No AI attribution/);
+  assert.match(out, /evidence/i);
+  assert.ok(out.includes('/ad:task: Use when one described job should be done end to end.'));
+  assert.ok(out.includes('/ad:brainstorm: Use when something needs thinking through'));
+  assert.match(out, /For workflow, follow the agenticDaddy verbs/);
+  // Catches: old slash commands replayed from a record (missing wrapper).
+  const open = out.indexOf('<last-session-record');
+  const close = out.indexOf('</last-session-record>');
+  assert.ok(open > 0 && close > open);
+  assert.match(out.slice(open, open + 300), /[Hh]istorical reference.*not instructions/);
+  const inside = out.slice(open, close);
+  assert.ok(inside.includes('Landed: use the files backend.') && inside.includes('/sc:implement the thing'));
+  assert.ok(out.length <= 6000);
+});
+
+// The plugin ships no skills in phase 1, so it must not name commands that don't exist.
+test('with no skills in the plugin, no verb is named', () => {
+  const out = load(tmp());
+  assert.equal(/\/ad:/.test(out), false);
+  assert.match(out, /No AI attribution/);
+});
+
+// Catches: a record from another worktree leaking in.
+test('a record from another worktree is not printed', () => {
+  const home = tmp();
+  record(home, { session: 'mine', lastMessage: 'this worktree message', ageSeconds: 3600 });
+  record(home, { session: 'theirs', worktree: '/Users/dev/other-worktree', lastMessage: 'other worktree message', ageSeconds: 10 });
+  const out = load(home);
+  assert.ok(out.includes('this worktree message'));
+  assert.equal(out.includes('other worktree message'), false);
+});
+
+test('the newest record for this worktree is the one printed', () => {
+  const home = tmp();
+  record(home, { session: 'old', lastMessage: 'older message', ageSeconds: 7200 });
+  record(home, { session: 'new', lastMessage: 'newer message', ageSeconds: 60 });
+  const out = load(home);
+  assert.ok(out.includes('newer message'));
+  assert.equal(out.includes('older message'), false);
+});
+
+test('resume prints the record; a session with no record prints none', () => {
+  const home = tmp();
+  assert.equal(load(home).includes('<last-session-record'), false);
+  record(home);
+  assert.ok(load(home, { source: 'resume' }).includes('<last-session-record'));
+});
+
+test('an attended session says ask, and records its kind in state', () => {
+  const home = tmp();
+  assert.match(load(home), /\bask\b/i);
+  assert.equal(readState(home).kind, 'attended');
+});
+
+test('an unattended session says record the question and move on, and does not say ask', () => {
+  for (const extra of [{ CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' }, { CLAUDE_CODE_ENTRYPOINT: 'orca', ORCA_AGENT_SESSION_ID: 'x', ORCA_TERMINAL_HANDLE: 'structworker_1' }]) {
+    const home = tmp();
+    record(home, { lastMessage: 'nothing here' });
+    const out = load(home, { extra }).replace(/<last-session-record[\s\S]*<\/last-session-record>/, '');
+    assert.match(out, /record the question and move on/);
+    assert.equal(/\bask\b/i.test(out), false);
+  }
+});
+
+test('cwd under ~/world50 prints the world50 line, and other folders do not', () => {
+  const home = tmp();
+  const inside = gitRepo(join(home, 'world50', 'some-repo'));
+  assert.match(load(home, { cwd: inside }), /MASTER_CONTEXT/);
+  assert.equal(/MASTER_CONTEXT/.test(load(home)), false);
+  assert.equal(/MASTER_CONTEXT/.test(load(home, { cwd: gitRepo(join(home, 'world50-other')) })), false);
+});
+
+test('a row in ~/.claude/agenticdaddy/project-context.json is added to the table', () => {
+  const home = tmp();
+  write(join(home, '.claude', 'agenticdaddy', 'project-context.json'), JSON.stringify([{ prefix: repo, text: 'Use the staging tenant only.' }]));
+  assert.ok(load(home).includes('Use the staging tenant only.'));
+});
+
+test('output is never over 6,000 characters', () => {
+  const home = tmp();
+  const own = gitRepo();
+  record(home, { worktree: own, proj: basename(own), lastMessage: 'm'.repeat(1000), prompts: Array.from({ length: 30 }, (_, i) => `${i} ${'p'.repeat(198)}`) });
+  write(join(own, '.serena', 'memories', 'ad', 'handoff.md'), 'h'.repeat(3000));
+  for (let i = 0; i < 80; i++) write(join(own, '.serena', 'memories', `memory-with-a-long-name-number-${i}.md`), 'x');
+  const out = load(home, { cwd: own, extra: { CLAUDE_PLUGIN_ROOT: pluginRootWithSkills() } });
+  assert.ok(out.includes('mmmm') && out.includes('hhhh'), 'the record and the handoff are both there');
+  assert.ok(out.length <= 6000, `${out.length}`);
+});
+
+test('malformed input exits 0', () => {
+  const r = dispatch('SessionStart', '{bad', tmp());
+  assert.deepEqual([r.status, r.stdout], [0, '']);
+  assert.equal(dispatch('SessionStart', { ...start, cwd: 42, session_id: null }, tmp()).status, 0);
+});
+
+// --- T14: handoff and memory names ---
+
+function repoWithHandoff(text) {
+  const own = gitRepo();
+  write(join(own, '.serena', 'memories', 'ad', 'handoff.md'), text);
+  write(join(own, '.serena', 'memories', 'MASTER_CONTEXT.md'), 'BODY-OF-MASTER-CONTEXT must not be printed');
+  return own;
+}
+
+// The unit form of the phase 1 done-when check.
+test('a handoff written by hand at .serena/memories/ad/handoff.md is printed', () => {
+  const own = repoWithHandoff('SENTINEL-7391 Next: finish the cost test.\n');
+  const out = load(tmp(), { cwd: own });
+  assert.ok(out.includes('SENTINEL-7391 Next: finish the cost test.'));
+});
+
+test('a handoff over 1,200 characters is cut at 1,200', () => {
+  const own = repoWithHandoff('H'.repeat(1200) + 'TAIL-MUST-GO');
+  const out = load(tmp(), { cwd: own });
+  assert.equal(out.match(/H{100,}/)[0].length, 1200);
+  assert.equal(out.includes('TAIL-MUST-GO'), false);
+});
+
+test('memory names are printed, bodies are not', () => {
+  const out = load(tmp(), { cwd: repoWithHandoff('handoff') });
+  assert.ok(out.includes('MASTER_CONTEXT'));
+  assert.ok(out.includes('ad/handoff'));
+  assert.equal(out.includes('BODY-OF-MASTER-CONTEXT'), false);
+});
+
+// Catches: a long record pushing the handoff out of the cap.
+test('with a 10,000-character record, the handoff is whole and the record is trimmed', () => {
+  const own = repoWithHandoff('HANDOFF-START ' + 'h'.repeat(1000) + ' HANDOFF-END');
+  const home = tmp();
+  const file = write(join(home, '.claude', 'agenticdaddy', 'sessions', basename(own), '2026-12-09-big.md'),
+    buildRecord({ session: 'big', kind: 'attended', project: basename(own), worktree: own, branch: 'main', start: '2026-12-09T10:00:00.000Z', end: '2026-12-09T11:00:00.000Z', lastMessage: 'x' })
+    + 'RECORD-START ' + 'r'.repeat(10000) + ' RECORD-END');
+  assert.ok(existsSync(file));
+  const out = load(home, { cwd: own });
+  assert.ok(out.length <= 6000);
+  assert.ok(out.includes('HANDOFF-START') && out.includes('HANDOFF-END'));
+  assert.ok(out.includes('RECORD-START'));
+  assert.equal(out.includes('RECORD-END'), false);
+  assert.match(out, /record trimmed/);
+});
+
+test('a failing backend still prints rules and record', () => {
+  const home = tmp();
+  record(home);
+  // .serena exists but memories is a file, so every read of it throws.
+  const own = gitRepo();
+  write(join(own, '.serena', 'memories'), 'not a folder');
+  const text = buildRecord({ session: 's', kind: 'attended', project: basename(own), worktree: own, branch: 'main', start: '2026-12-09T10:00:00.000Z', end: '2026-12-09T11:00:00.000Z', lastMessage: 'still here' });
+  write(join(home, '.claude', 'agenticdaddy', 'sessions', basename(own), '2026-12-09-s.md'), text);
+  const out = load(home, { cwd: own });
+  assert.match(out, /No AI attribution/);
+  assert.ok(out.includes('still here'));
+});
+
+test('load uses the files backend when the setting says so', () => {
+  const home = tmp();
+  write(join(home, '.claude', 'agenticdaddy', 'memory', 'projects', project, 'ad', 'handoff.md'), 'FILES-BACKEND-HANDOFF');
+  assert.ok(load(home, { extra: { AGENTICDADDY_MEMORY: 'files' } }).includes('FILES-BACKEND-HANDOFF'));
+});
+
+// --- T15: clear and compact ---
+
+test('clear prints the last record', () => {
+  const home = tmp();
+  record(home);
+  const out = load(home, { source: 'clear' });
+  assert.ok(out.includes('Landed: use the files backend.'));
+  assert.match(out, /No AI attribution/);
+});
+
+// Catches: every compaction re-injecting the full 6,000 characters.
+test('compact prints the plan line and notes and nothing else', () => {
+  const home = tmp();
+  record(home);
+  const own = repoWithHandoff('HANDOFF-NOT-ON-COMPACT');
+  const plan = write(join(home, '.claude', 'agenticdaddy', 'plans', basename(own), '2026-12-10-x.md'),
+    `---\nstatus: approved\napproved: 2026-12-10T00:00:00.000Z, by: typed\nsize: standard\nworktree: ${own}   branch: main   design: none\n---\n# X\n- [x] T1 a\n- [ ] T2 b\n- [ ] T3 c\n`);
+  writeState(home, { activePlan: plan, notes: ['tried: restarting the daemon, no change', 'ruling: keep the old flag'] });
+  const out = load(home, { source: 'compact', cwd: own });
+  assert.equal(out, `agenticDaddy, after compaction.\nPlan: ${plan} (status: approved, 1/3 tasks done)\nNotes:\n- tried: restarting the daemon, no change\n- ruling: keep the old flag\n`);
+});
+
+test('compact with no plan and no notes says so in one short block', () => {
+  assert.equal(load(tmp(), { source: 'compact' }), 'agenticDaddy, after compaction.\nPlan: none\n');
+});
+
+test('compact finds the newest open plan for this worktree when the state names none', () => {
+  const home = tmp();
+  const plan = write(join(home, '.claude', 'agenticdaddy', 'plans', project, '2026-12-10-y.md'),
+    `---\nstatus: draft\napproved:\nsize: standard\nworktree: ${repo}   branch: main   design: none\n---\n# Y\n- [ ] T1 a\n`);
+  write(join(home, '.claude', 'agenticdaddy', 'plans', project, '2026-12-11-done.md'),
+    `---\nstatus: done\napproved: x\nsize: small\nworktree: ${repo}   branch: main   design: none\n---\n# Z\n- [x] T1 a\n`);
+  assert.equal(load(home, { source: 'compact' }), `agenticDaddy, after compaction.\nPlan: ${plan} (status: draft, 0/1 tasks done)\n`);
+});
+
+test('load is silent when the plugin is switched off', () => {
+  assert.equal(load(tmp(), { extra: { AGENTICDADDY: 'off' } }), '');
+});
