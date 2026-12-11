@@ -138,6 +138,9 @@ test('a forced push with a wildcard destination is denied', () => {
   assert.equal(guard("git push --force origin 'refs/heads/*:refs/heads/*'", feature).allowed, false);
   assert.equal(guard("git push origin '+refs/heads/*:refs/heads/*'", feature).allowed, false);
   assert.equal(guard("git push origin 'refs/heads/*:refs/heads/*'", feature).allowed, true, 'without force it is a normal push');
+  // ":" alone pushes every branch that exists on both sides, main included.
+  assert.equal(guard('git push --force origin :', feature).allowed, false);
+  assert.equal(guard('git push origin +:', feature).allowed, false);
 });
 
 // Catches: a cd that fails in the real shell still moving the folder the checks look at.

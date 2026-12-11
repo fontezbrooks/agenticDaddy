@@ -64,7 +64,8 @@ function checkPush(args, cwd) {
   const targets = refspecs.length
     ? refspecs.map((r) => r.replace(/^\+/, '').split(':').pop().replace(/^refs\/heads\//, '')).map((t) => (t === 'HEAD' || t === '@' ? current : t))
     : [current];
-  if (targets.some((t) => t.includes('*'))) return 'A forced push with a wildcard can rewrite main. Push to a feature branch by name instead.';
+  // A wildcard, or the matching refspec ":" (an empty destination), pushes many branches at once.
+  if (refspecs.length && targets.some((t) => t.includes('*') || t === '')) return 'A forced push of many branches at once can rewrite main. Push to a feature branch by name instead.';
   const hit = targets.find((t) => protectedNames.includes(t));
   return hit ? `A forced push to ${hit} rewrites shared history. Push to a feature branch and open a PR, or push to ${hit} without force.` : null;
 }
