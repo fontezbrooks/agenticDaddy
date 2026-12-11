@@ -95,6 +95,18 @@ test('git -C <dir> is checked against that directory, not the session folder', (
   assert.equal(guard('git -C src reset --hard', dirty).allowed, false, 'a relative path resolves against the session folder');
 });
 
+// Catches: the checks looking at the session's folder after the command itself has changed directory.
+test('a cd earlier in the command moves the folder the later checks look at', () => {
+  assert.equal(guard(`cd ${dirty} && git reset --hard`, clean).allowed, false);
+  assert.equal(guard(`cd "${dirty}"; git clean -fd`, clean).allowed, false);
+  assert.equal(guard(`cd ${clean} && git reset --hard`, dirty).allowed, true);
+  assert.equal(guard(`cd ${clean} && git push --force`, feature).allowed, false, 'the target repo is on main');
+  assert.equal(guard('cd src && cd .. && git reset --hard', dirty).allowed, false, 'relative cd steps add up');
+  // A delete is judged from where it runs, but "the project" stays the session's project.
+  assert.match(guard('cd /usr/local/lib && rm -rf thing', clean).reason, /outside/);
+  assert.equal(guard('cd src && rm -rf generated', clean).allowed, true);
+});
+
 // Catches: a retry-to-pass, which is what made GateGuard's gate pointless.
 test('the same denied command retried is denied again', () => {
   const home = tmp();

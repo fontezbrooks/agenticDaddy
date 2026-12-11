@@ -26,7 +26,15 @@ export function projectChecks(cwd) {
   }
 }
 
-const isCheckSegment = (text) => CHECK.test(text) && !NOT_A_RUNNER.has(words(text)[0]);
+// "npm install eslint" names a check tool but runs none.
+const PACKAGE_MANAGERS = new Set(['npm', 'pnpm', 'yarn', 'bun', 'pip', 'pip3', 'uv', 'brew', 'cargo', 'go', 'gem', 'apt', 'apt-get']);
+const INSTALL_WORDS = new Set(['install', 'i', 'add', 'remove', 'rm', 'uninstall', 'update', 'upgrade', 'ci', 'get']);
+
+function isCheckSegment(text) {
+  const [first, second] = words(text);
+  if (NOT_A_RUNNER.has(first) || (PACKAGE_MANAGERS.has(first) && INSTALL_WORDS.has(second))) return false;
+  return CHECK.test(text);
+}
 
 function isCheck(command, cwd) {
   return projectChecks(cwd).some((pattern) => command.includes(pattern)) || segments(command).some(isCheckSegment);

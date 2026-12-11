@@ -128,6 +128,24 @@ test('the block message says to run the check as its own command', () => {
   assert.match(stop(home).reason, /not piped|its own command/);
 });
 
+// Catches: installing a test or lint tool being taken for running it.
+test('installing a check tool is not a check', () => {
+  for (const command of ['npm install --save-dev eslint', 'npm i -D jest', 'pnpm add -D vitest', 'yarn add jest', 'pip install pytest',
+    'brew install golangci-lint', 'npm uninstall eslint', 'cargo install cargo-test-helper', 'go get example.com/lint']) {
+    const home = tmp();
+    edit(home, join(repo, 'src', 'a.ts'));
+    bash(home, command);
+    assert.deepEqual([readState(home).unverified, readState(home).lastCheck], [true, null], command);
+  }
+});
+
+test('an install followed by a real check still counts', () => {
+  const home = tmp();
+  edit(home, join(repo, 'src', 'a.ts'));
+  bash(home, 'npm install && npm test');
+  assert.equal(readState(home).unverified, false);
+});
+
 test('a pattern from .agenticdaddy.json checks counts as a check', () => {
   const own = gitRepo();
   write(join(own, '.agenticdaddy.json'), JSON.stringify({ checks: ['make verify-all'] }));

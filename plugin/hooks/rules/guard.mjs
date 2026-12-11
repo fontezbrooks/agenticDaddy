@@ -92,14 +92,14 @@ function checkGit(tokens, cwd) {
 
 const isInside = (path, folder) => path === folder || path.startsWith(folder.endsWith(sep) ? folder : folder + sep);
 
-function checkRm(tokens, cwd, env) {
+// `cwd` is where the delete runs. `project` is the session's project, which a cd does not change.
+function checkRm(tokens, cwd, env, project) {
   const args = tokens.slice(1);
   const flags = args.filter((a) => a.startsWith('-'));
   const recursive = hasShortFlag(flags, 'r') || hasShortFlag(flags, 'R') || flags.includes('--recursive');
   const force = hasShortFlag(flags, 'f') || flags.includes('--force');
   if (!recursive || !force) return null;
   const home = env.HOME ?? '';
-  const project = gitInfo(cwd)?.root ?? cwd;
   const temp = [tmpdir(), env.TMPDIR, '/tmp', '/private/tmp', '/var/folders', '/private/var/folders'].filter(Boolean).map((t) => resolve(t));
   for (const raw of args.filter((a) => !a.startsWith('-'))) {
     const expanded = raw.replace(/^~(?=$|\/)/, home).replace(/\$\{?HOME\}?/g, home);
@@ -115,14 +115,26 @@ function checkRm(tokens, cwd, env) {
   return null;
 }
 
+// Where a `cd` segment leaves the shell, or the same folder when the target can't be known.
+function afterCd(tokens, dir, env) {
+  const target = (tokens[1] ?? '~').replace(/^~(?=$|\/)/, env.HOME ?? '').replace(/\$\{?HOME\}?/g, env.HOME ?? '');
+  return /[$*?`]/.test(target) || target === '-' || target === '' ? dir : resolve(dir, target);
+}
+
 export function reasonToDeny(command, cwd, env) {
-  const parts = segments(command);
-  if (ATTRIBUTION.some((p) => p.test(command)) && parts.some(isGitCommit)) {
+  const all = segments(command);
+  if (ATTRIBUTION.some((p) => p.test(command)) && all.some(isGitCommit)) {
     return 'The commit message carries AI attribution (Co-Authored-By: Claude, "Generated with Claude Code" or a robot trailer). Remove those lines and commit again.';
   }
-  for (const part of parts) {
+  const project = gitInfo(cwd)?.root ?? cwd;
+  let dir = cwd; // follows cd from segment to segment
+  for (const part of all) {
     const tokens = words(part);
-    const reason = tokens[0] === 'git' ? checkGit(tokens, cwd) : tokens[0] === 'rm' ? checkRm(tokens, cwd, env) : null;
+    if (tokens[0] === 'cd') {
+      dir = afterCd(tokens, dir, env);
+      continue;
+    }
+    const reason = tokens[0] === 'git' ? checkGit(tokens, dir) : tokens[0] === 'rm' ? checkRm(tokens, dir, env, project) : null;
     if (reason) return reason;
   }
   return null;
