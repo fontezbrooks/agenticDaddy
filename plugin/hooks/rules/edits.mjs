@@ -40,13 +40,18 @@ function isCheck(command, cwd) {
   return projectChecks(cwd).some((pattern) => command.includes(pattern)) || segments(command).some(isCheckSegment);
 }
 
-// Does exit 0 for the whole command prove the check passed? Only when the check is joined
-// to everything after it by &&. After ; || | or a newline, a later command sets the exit
-// code, so "npm test; echo done" and "npm test | tail" prove nothing.
+// Does exit 0 for the whole command prove the check passed? Only when the check must have
+// run and its failure must have failed the command:
+//   - it is not right after ||, where the shell may skip it ("true || npm test")
+//   - it is joined to everything after it by &&. After ; || | or a newline a later command
+//     sets the exit code, so "npm test; echo done" and "npm test | tail" prove nothing.
 function successProvesCheck(command, cwd) {
   const all = parts(command);
-  const failsThrough = (from) => all.slice(from, -1).every((part) => part.then === '&&');
-  return all.some((part, i) => (isCheckSegment(part.text) || projectChecks(cwd).some((p) => part.text.includes(p))) && failsThrough(i));
+  const own = projectChecks(cwd);
+  const isCheckPart = (part) => isCheckSegment(part.text) || own.some((pattern) => part.text.includes(pattern));
+  const mustRun = (i) => i === 0 || all[i - 1].then !== '||';
+  const failsThrough = (i) => all.slice(i, -1).every((part) => part.then === '&&');
+  return all.some((part, i) => isCheckPart(part) && mustRun(i) && failsThrough(i));
 }
 
 function recordEdit(input) {

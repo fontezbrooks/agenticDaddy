@@ -107,6 +107,14 @@ test('a cd earlier in the command moves the folder the later checks look at', ()
   assert.equal(guard('cd src && rm -rf generated', clean).allowed, true);
 });
 
+// Catches: a default branch with a slash in its name being cut down to its last part.
+test('a remote default branch with a slash in its name is protected by its full name', () => {
+  const own = gitRepo();
+  git(own, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/release/stable');
+  assert.match(guard('git push --force origin release/stable', own).reason, /release\/stable/);
+  assert.equal(guard('git push --force origin stable', own).allowed, true, 'another branch that shares the last part');
+});
+
 // Catches: a retry-to-pass, which is what made GateGuard's gate pointless.
 test('the same denied command retried is denied again', () => {
   const home = tmp();

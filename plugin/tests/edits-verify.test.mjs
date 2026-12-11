@@ -128,6 +128,16 @@ test('the block message says to run the check as its own command', () => {
   assert.match(stop(home).reason, /not piped|its own command/);
 });
 
+// Catches: a check that a || in front of it lets the shell skip. Exit 0 then proves nothing.
+test('a check that may never have run does not clear unverified', () => {
+  for (const command of ['true || npm test', 'make build || npm test && echo ok', 'ls || npm test']) {
+    const home = tmp();
+    edit(home, join(repo, 'src', 'a.ts'));
+    bash(home, command);
+    assert.deepEqual([readState(home).unverified, readState(home).lastCheck], [true, null], command);
+  }
+});
+
 // Catches: installing a test or lint tool being taken for running it.
 test('installing a check tool is not a check', () => {
   for (const command of ['npm install --save-dev eslint', 'npm i -D jest', 'pnpm add -D vitest', 'yarn add jest', 'pip install pytest',

@@ -45,7 +45,9 @@ function defaultBranch(cwd, remote) {
   if (!info) return null;
   try {
     // ponytail: reads the loose ref only. If origin/HEAD is packed, main and master still protect.
-    return readFileSync(join(info.root, '.git', 'refs', 'remotes', remote, 'HEAD'), 'utf8').trim().split('/').pop();
+    const head = readFileSync(join(info.root, '.git', 'refs', 'remotes', remote, 'HEAD'), 'utf8').trim();
+    const prefix = `ref: refs/remotes/${remote}/`;
+    return head.startsWith(prefix) ? head.slice(prefix.length) : null;
   } catch {
     return null;
   }
