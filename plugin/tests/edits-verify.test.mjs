@@ -95,6 +95,39 @@ test('Bash ls, and commands that only mention tests, change nothing', () => {
   }
 });
 
+// Catches: a failing check hidden behind a command that always succeeds. The whole command
+// exits 0, so it arrives as PostToolUse, but that says nothing about the check itself.
+test('a check whose exit code the command can hide does not clear unverified', () => {
+  for (const command of ['npm test; echo done', 'npm test || true', 'npm test | tail -5', 'npm test\necho done', 'npm test && npm run lint; echo done']) {
+    const home = tmp();
+    edit(home, join(repo, 'src', 'a.ts'));
+    bash(home, command);
+    assert.deepEqual([readState(home).unverified, readState(home).lastCheck], [true, null], command);
+  }
+});
+
+test('a check joined to what follows by && still counts when the command exits 0', () => {
+  for (const command of ['npm test && echo ok', 'cd app; npm test', 'npm run lint && npm test && git status']) {
+    const home = tmp();
+    edit(home, join(repo, 'src', 'a.ts'));
+    bash(home, command);
+    assert.deepEqual([readState(home).unverified, readState(home).lastCheck], [false, { command, exit: 0 }], command);
+  }
+});
+
+test('a failing command that holds a check is recorded as a failed check, whatever joins it', () => {
+  const home = tmp();
+  edit(home, join(repo, 'src', 'a.ts'));
+  bash(home, 'npm test; exit 3', 3);
+  assert.deepEqual([readState(home).unverified, readState(home).lastCheck], [true, { command: 'npm test; exit 3', exit: 3 }]);
+});
+
+test('the block message says to run the check as its own command', () => {
+  const home = tmp();
+  writeState(home, { changed: [A], unverified: true });
+  assert.match(stop(home).reason, /not piped|its own command/);
+});
+
 test('a pattern from .agenticdaddy.json checks counts as a check', () => {
   const own = gitRepo();
   write(join(own, '.agenticdaddy.json'), JSON.stringify({ checks: ['make verify-all'] }));

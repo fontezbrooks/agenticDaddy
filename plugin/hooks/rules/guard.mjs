@@ -16,15 +16,17 @@ const PROTECTED = ['main', 'master'];
 
 const hasShortFlag = (args, letter) => args.some((a) => new RegExp(`^-[A-Za-z]*${letter}[A-Za-z]*$`).test(a));
 
-// git [-c k=v] [-C path] <sub> ...
-function gitCommand(tokens) {
+// git [-c k=v] [-C path] <sub> ...   `dir` is where git will run: cwd, moved by each -C.
+function gitCommand(tokens, cwd = '.') {
   const config = [];
+  let dir = cwd;
   let i = 1;
   while (i < tokens.length && tokens[i].startsWith('-')) {
     if (tokens[i] === '-c') config.push(tokens[i + 1] ?? '');
+    if (tokens[i] === '-C') dir = resolve(dir, tokens[i + 1] ?? '.');
     i += tokens[i] === '-c' || tokens[i] === '-C' ? 2 : 1;
   }
-  return { config, sub: tokens[i], args: tokens.slice(i + 1) };
+  return { config, dir, sub: tokens[i], args: tokens.slice(i + 1) };
 }
 
 const isGitCommit = (segment) => {
@@ -73,16 +75,16 @@ function checkCommit(args) {
 }
 
 function checkGit(tokens, cwd) {
-  const { config, sub, args } = gitCommand(tokens);
+  const { config, dir, sub, args } = gitCommand(tokens, cwd);
   if (config.some((c) => /^core\.hookspath=/i.test(c))) return 'Setting core.hooksPath turns the git hooks off. Run the command without it and fix what the hook reports.';
   if (sub === 'config' && args.some((a) => /^core\.hookspath$/i.test(a))) return 'Changing core.hooksPath turns the git hooks off. Leave it alone and fix what the hook reports.';
   if (sub === 'commit') return checkCommit(args);
-  if (sub === 'push') return checkPush(args, cwd);
+  if (sub === 'push') return checkPush(args, dir);
   const destructive =
     (sub === 'reset' && args.includes('--hard')) ||
     (sub === 'clean' && (hasShortFlag(args, 'f') || args.includes('--force'))) ||
     (sub === 'checkout' && args.includes('--') && args[args.indexOf('--') + 1] === '.');
-  if (destructive && isDirty(cwd)) {
+  if (destructive && isDirty(dir)) {
     return `git ${sub} would delete uncommitted changes in this work tree. Commit or stash them first (git stash -u), then run it again.`;
   }
   return null;

@@ -28,6 +28,7 @@ export default function verify(input, { env }) {
     ...state.changed.slice(0, MAX_FILES).map((file) => `- ${file}`),
     ...(state.changed.length > MAX_FILES ? [`- and ${state.changed.length - MAX_FILES} more`] : []),
     `Checks: ${known.length ? known.map((c) => `\`${c}\``).join(', ') : DEFAULT_HINT}.`,
+    'Run the check as its own command, not piped and not followed by ; or ||, so its exit code is seen.',
     'If no check applies to this change, say why in one line and stop again.',
   ].join('\n');
 

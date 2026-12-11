@@ -85,6 +85,16 @@ for (const [name, command, cwd] of ALLOW) {
   test(`allows: ${name}`, () => assert.equal(guard(command, cwd).allowed, true));
 }
 
+// Catches: the dirty-tree and branch checks looking at the session's folder when git -C names another repo.
+test('git -C <dir> is checked against that directory, not the session folder', () => {
+  assert.equal(guard(`git -C ${dirty} reset --hard`, clean).allowed, false);
+  assert.equal(guard(`git -C "${dirty}" clean -fd`, clean).allowed, false);
+  assert.equal(guard(`git -C ${clean} reset --hard`, dirty).allowed, true);
+  assert.equal(guard(`git -C ${clean} push --force`, feature).allowed, false, 'the target repo is on main');
+  assert.equal(guard(`git -C ${feature} push --force`, clean).allowed, true, 'the target repo is on a feature branch');
+  assert.equal(guard('git -C src reset --hard', dirty).allowed, false, 'a relative path resolves against the session folder');
+});
+
 // Catches: a retry-to-pass, which is what made GateGuard's gate pointless.
 test('the same denied command retried is denied again', () => {
   const home = tmp();

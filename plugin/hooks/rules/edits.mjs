@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { update, gitInfo } from '../lib/state.mjs';
-import { segments, words } from '../lib/shell.mjs';
+import { parts, segments, words } from '../lib/shell.mjs';
 
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const NO_CHECK_NEEDED = /\.(md|txt)$/i;
@@ -26,9 +26,19 @@ export function projectChecks(cwd) {
   }
 }
 
+const isCheckSegment = (text) => CHECK.test(text) && !NOT_A_RUNNER.has(words(text)[0]);
+
 function isCheck(command, cwd) {
-  if (projectChecks(cwd).some((pattern) => command.includes(pattern))) return true;
-  return segments(command).some((segment) => CHECK.test(segment) && !NOT_A_RUNNER.has(words(segment)[0]));
+  return projectChecks(cwd).some((pattern) => command.includes(pattern)) || segments(command).some(isCheckSegment);
+}
+
+// Does exit 0 for the whole command prove the check passed? Only when the check is joined
+// to everything after it by &&. After ; || | or a newline, a later command sets the exit
+// code, so "npm test; echo done" and "npm test | tail" prove nothing.
+function successProvesCheck(command, cwd) {
+  const all = parts(command);
+  const failsThrough = (from) => all.slice(from, -1).every((part) => part.then === '&&');
+  return all.some((part, i) => (isCheckSegment(part.text) || projectChecks(cwd).some((p) => part.text.includes(p))) && failsThrough(i));
 }
 
 function recordEdit(input) {
@@ -40,6 +50,7 @@ function recordEdit(input) {
 function recordBash(input, failed) {
   const command = input.tool_input?.command;
   if (typeof command !== 'string' || input.is_interrupt || !isCheck(command, input.cwd)) return;
+  if (!failed && !successProvesCheck(command, input.cwd)) return;
   const exit = failed ? Number(String(input.error).match(/Exit code (\d+)/)?.[1] ?? 1) : 0;
   const lastCheck = { command, exit };
   update(input.session_id, (s) => ({

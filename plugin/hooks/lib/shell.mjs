@@ -1,8 +1,9 @@
 // Just enough shell parsing for guard and edits: split a command line into segments,
 // and a segment into words. Lenient by design; it never throws.
 
-// Split on ; && || | and newlines, outside quotes. Lenient: an unclosed quote runs to the end.
-export function segments(command) {
+// Split on ; && || | and newlines, outside quotes: [{ text, then }], where `then` is the
+// separator that follows the segment ('' for the last). Lenient: an unclosed quote runs to the end.
+export function parts(command) {
   const out = [];
   let current = '';
   let quote = null;
@@ -15,15 +16,20 @@ export function segments(command) {
       quote = ch;
       current += ch;
     } else if (ch === ';' || ch === '\n' || ch === '|' || (ch === '&' && command[i + 1] === '&')) {
-      out.push(current);
+      const doubled = (ch === '|' || ch === '&') && command[i + 1] === ch;
+      out.push({ text: current.trim(), then: doubled ? ch + ch : ch });
       current = '';
-      if ((ch === '|' || ch === '&') && command[i + 1] === ch) i++;
+      if (doubled) i++;
     } else {
       current += ch;
     }
   }
-  out.push(current);
-  return out.map((s) => s.trim()).filter(Boolean);
+  out.push({ text: current.trim(), then: '' });
+  return out.filter((part) => part.text !== '');
+}
+
+export function segments(command) {
+  return parts(command).map((part) => part.text);
 }
 
 // Shell-like words with the quotes removed. Variables are left as written.
