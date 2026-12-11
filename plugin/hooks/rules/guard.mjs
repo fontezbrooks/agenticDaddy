@@ -1,0 +1,141 @@
+// guard (PreToolUse Bash): deny the commands in hooks spec 5.2, and nothing else.
+// It denies, never asks: a headless session has nobody to ask. A denied command that is
+// retried unchanged is denied again. The threat is a careless model, not an attacker,
+// so this matches tokens and does not try to catch deliberate evasion.
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { resolve, join, sep } from 'node:path';
+import { tmpdir } from 'node:os';
+import { isObserve } from '../lib/flags.mjs';
+import { gitInfo, observe } from '../lib/state.mjs';
+import { mask } from '../lib/mask.mjs';
+import { segments, words } from '../lib/shell.mjs';
+
+const ATTRIBUTION = [/co-authored-by:\s*claude/i, /generated with \[?claude code/i, /🤖/u];
+const PROTECTED = ['main', 'master'];
+
+const hasShortFlag = (args, letter) => args.some((a) => new RegExp(`^-[A-Za-z]*${letter}[A-Za-z]*$`).test(a));
+
+// git [-c k=v] [-C path] <sub> ...
+function gitCommand(tokens) {
+  const config = [];
+  let i = 1;
+  while (i < tokens.length && tokens[i].startsWith('-')) {
+    if (tokens[i] === '-c') config.push(tokens[i + 1] ?? '');
+    i += tokens[i] === '-c' || tokens[i] === '-C' ? 2 : 1;
+  }
+  return { config, sub: tokens[i], args: tokens.slice(i + 1) };
+}
+
+const isGitCommit = (segment) => {
+  const tokens = words(segment);
+  return tokens[0] === 'git' && gitCommand(tokens).sub === 'commit';
+};
+
+// The one child process guard ever starts, and only for reset --hard, clean -f and checkout -- .
+function isDirty(cwd) {
+  const r = spawnSync('git', ['status', '--porcelain'], { cwd, encoding: 'utf8' });
+  return r.status === 0 && r.stdout.trim() !== '';
+}
+
+function defaultBranch(cwd, remote) {
+  const info = gitInfo(cwd);
+  if (!info) return null;
+  try {
+    // ponytail: reads the loose ref only. If origin/HEAD is packed, main and master still protect.
+    return readFileSync(join(info.root, '.git', 'refs', 'remotes', remote, 'HEAD'), 'utf8').trim().split('/').pop();
+  } catch {
+    return null;
+  }
+}
+
+function checkPush(args, cwd) {
+  if (args.includes('--no-verify')) return 'git push --no-verify skips the pre-push hook. Push without it and fix what the hook reports.';
+  const [remote = 'origin', ...refspecs] = args.filter((a) => !a.startsWith('-'));
+  const forced = args.some((a) => a === '--force' || a.startsWith('--force-with-lease')) || hasShortFlag(args, 'f') || refspecs.some((r) => r.startsWith('+'));
+  if (!forced) return null;
+  if (args.includes('--all') || args.includes('--mirror')) return 'A forced push of every branch rewrites main. Push one feature branch by name instead.';
+  const protectedNames = [...PROTECTED, defaultBranch(cwd, remote)].filter(Boolean);
+  const targets = refspecs.length
+    ? refspecs.map((r) => r.replace(/^\+/, '').split(':').pop().replace(/^refs\/heads\//, ''))
+    : [gitInfo(cwd)?.branch ?? ''];
+  const hit = targets.find((t) => protectedNames.includes(t));
+  return hit ? `A forced push to ${hit} rewrites shared history. Push to a feature branch and open a PR, or push to ${hit} without force.` : null;
+}
+
+function checkCommit(args) {
+  const takesValue = new Set(['-m', '-F', '-C', '-c', '--message', '--file', '--author', '--date']);
+  const flags = args.filter((a, i) => !takesValue.has(args[i - 1]));
+  if (flags.includes('--no-verify') || hasShortFlag(flags, 'n')) {
+    return 'git commit --no-verify skips the commit hooks. Commit without it and fix what the hook reports.';
+  }
+  return null;
+}
+
+function checkGit(tokens, cwd) {
+  const { config, sub, args } = gitCommand(tokens);
+  if (config.some((c) => /^core\.hookspath=/i.test(c))) return 'Setting core.hooksPath turns the git hooks off. Run the command without it and fix what the hook reports.';
+  if (sub === 'config' && args.some((a) => /^core\.hookspath$/i.test(a))) return 'Changing core.hooksPath turns the git hooks off. Leave it alone and fix what the hook reports.';
+  if (sub === 'commit') return checkCommit(args);
+  if (sub === 'push') return checkPush(args, cwd);
+  const destructive =
+    (sub === 'reset' && args.includes('--hard')) ||
+    (sub === 'clean' && (hasShortFlag(args, 'f') || args.includes('--force'))) ||
+    (sub === 'checkout' && args.includes('--') && args[args.indexOf('--') + 1] === '.');
+  if (destructive && isDirty(cwd)) {
+    return `git ${sub} would delete uncommitted changes in this work tree. Commit or stash them first (git stash -u), then run it again.`;
+  }
+  return null;
+}
+
+const isInside = (path, folder) => path === folder || path.startsWith(folder.endsWith(sep) ? folder : folder + sep);
+
+function checkRm(tokens, cwd, env) {
+  const args = tokens.slice(1);
+  const flags = args.filter((a) => a.startsWith('-'));
+  const recursive = hasShortFlag(flags, 'r') || hasShortFlag(flags, 'R') || flags.includes('--recursive');
+  const force = hasShortFlag(flags, 'f') || flags.includes('--force');
+  if (!recursive || !force) return null;
+  const home = env.HOME ?? '';
+  const project = gitInfo(cwd)?.root ?? cwd;
+  const temp = [tmpdir(), env.TMPDIR, '/tmp', '/private/tmp', '/var/folders', '/private/var/folders'].filter(Boolean).map((t) => resolve(t));
+  for (const raw of args.filter((a) => !a.startsWith('-'))) {
+    const expanded = raw.replace(/^~(?=$|\/)/, home).replace(/\$\{?HOME\}?/g, home);
+    // ponytail: a path built from another variable or a glob can't be resolved here, so it passes.
+    if (/[$*?`]/.test(expanded)) continue;
+    const target = resolve(cwd, expanded);
+    if (target === '/' || target === resolve(home)) return `rm -rf on ${raw} would delete far more than this project. Name the exact folder inside the project instead.`;
+    const allowed = isInside(target, project) || temp.some((t) => isInside(target, t) && target !== t);
+    if (/(^|\/)\.\.\/?$/.test(raw) || !allowed) {
+      return `rm -rf on ${raw} is outside the project (${project}) and the temp folders. Delete only paths inside the project, or leave it for the person to remove.`;
+    }
+  }
+  return null;
+}
+
+export function reasonToDeny(command, cwd, env) {
+  const parts = segments(command);
+  if (ATTRIBUTION.some((p) => p.test(command)) && parts.some(isGitCommit)) {
+    return 'The commit message carries AI attribution (Co-Authored-By: Claude, "Generated with Claude Code" or a robot trailer). Remove those lines and commit again.';
+  }
+  for (const part of parts) {
+    const tokens = words(part);
+    const reason = tokens[0] === 'git' ? checkGit(tokens, cwd) : tokens[0] === 'rm' ? checkRm(tokens, cwd, env) : null;
+    if (reason) return reason;
+  }
+  return null;
+}
+
+export default function guard(input, { env }) {
+  const command = input.tool_input?.command;
+  if (typeof command !== 'string') throw new Error('no command'); // the dispatcher denies
+  const cwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd();
+  const reason = reasonToDeny(command, cwd, env);
+  if (!reason) return null;
+  const text = `agenticDaddy guard: ${reason} (A real exception: the person sets AGENTICDADDY_DISABLED=guard for that run.)`;
+  if (isObserve(env)) {
+    observe({ session: input.session_id ?? null, rule: 'guard', would: 'deny', reason: text, detail: mask(command).slice(0, 200) });
+    return null;
+  }
+  return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: text } };
+}

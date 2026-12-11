@@ -1,0 +1,57 @@
+// The session record (plugin spec 9): a fixed header that a plain line scan can filter
+// on, then the body. Everything goes through the masker before it leaves this module.
+import { mask } from './mask.mjs';
+
+const HEADER = ['session', 'kind', 'project', 'worktree', 'branch', 'date', 'start', 'end', 'plan', 'progress'];
+const LIMITS = { prompt: 200, verbArgs: 200, lastMessage: 1000 };
+
+const oneLine = (value) => String(value ?? '').replace(/\s*[\r\n]+\s*/g, ' ').trim();
+const list = (items, render = (item) => item) => (items?.length ? items.map((item) => `- ${oneLine(render(item))}`).join('\n') : '- none');
+
+function learnedUses(skills = []) {
+  const counts = new Map();
+  for (const name of skills) if (name.startsWith('learned-')) counts.set(name, (counts.get(name) ?? 0) + 1);
+  return [...counts].map(([name, n]) => `${name} (${n})`);
+}
+
+export function buildRecord(fields) {
+  const f = { ...fields, date: String(fields.start ?? fields.end ?? '').slice(0, 10) };
+  const lastMessage = String(f.lastMessage ?? '').slice(0, LIMITS.lastMessage);
+  const questions = lastMessage.split('\n').map((line) => line.trim()).filter((line) => line.endsWith('?'));
+  const prompts = (f.prompts ?? []).map((p) => String(p).slice(0, LIMITS.prompt));
+  const text = [
+    '---',
+    ...HEADER.map((key) => `${key}: ${oneLine(f[key])}`),
+    '---',
+    `# Session ${f.date} ${oneLine(f.project)}`,
+    '## Summary', f.summary || 'none',
+    '## Notes', list(f.notes),
+    '## Rulings', list(f.rulings),
+    // The parts the next session needs most come first: load trims a long record from the end.
+    '## Last message', lastMessage || 'none',
+    '## Open questions', list(questions),
+    '## Changed files', list(f.changed),
+    '## Checks', list(f.checks, (c) => `\`${c.command}\` exit ${c.exit}`),
+    '## Verbs typed', list(f.verbs, (v) => `/ad:${v.verb} ${String(v.args ?? '').slice(0, LIMITS.verbArgs)}`),
+    '## Learned skills used', list(learnedUses(f.skills)),
+    '## Learned skills written', list([]), // filled in phase 5
+    '## First prompt', oneLine(prompts[0]) || 'none',
+    '## Prompts typed', list(prompts),
+    '',
+  ].join('\n');
+  return mask(text);
+}
+
+// The header as an object, or null when the text has none.
+export function parseHeader(text) {
+  const lines = String(text).split('\n');
+  if (lines[0] !== '---') return null;
+  const end = lines.indexOf('---', 1);
+  if (end < 0) return null;
+  const header = {};
+  for (const line of lines.slice(1, end)) {
+    const colon = line.indexOf(':');
+    if (colon > 0) header[line.slice(0, colon)] = line.slice(colon + 1).trim();
+  }
+  return header;
+}

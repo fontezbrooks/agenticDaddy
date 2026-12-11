@@ -1,0 +1,117 @@
+// Per-session state, shared by every rule and by bin/ad.mjs. Also the small facts
+// rules need about where they are: the git repo, the project name, the session kind.
+// Nothing here starts a process.
+import { readFileSync, writeFileSync, renameSync, mkdirSync, statSync, appendFileSync } from 'node:fs';
+import { join, dirname, basename, resolve } from 'node:path';
+
+const SESSION_ID = /^[A-Za-z0-9_-]{1,128}$/;
+const KINDS = new Set(['attended', 'bot', 'headless']);
+
+const DEFAULTS = Object.freeze({
+  changed: [], // files edited this session, outside Markdown and text
+  unverified: false, // an edit happened and no check has passed since
+  lastCheck: null, // { command, exit }
+  checks: [], // every check run this session, newest last
+  verbs: [], // typed /ad: commands: { verb, args, at }
+  notes: [],
+  rulings: [],
+  summary: '',
+  kind: null, // attended | bot | headless
+  activePlan: null,
+});
+
+export function root(env = process.env) {
+  return join(env.HOME, '.claude', 'agenticdaddy');
+}
+
+function statePath(sessionId) {
+  if (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) throw new Error('invalid session id');
+  return join(root(), 'state', `${sessionId}.json`);
+}
+
+export function read(sessionId) {
+  const path = statePath(sessionId);
+  try {
+    return { ...DEFAULTS, ...JSON.parse(readFileSync(path, 'utf8')) };
+  } catch {
+    return { ...DEFAULTS };
+  }
+}
+
+// ponytail: read-modify-write with no lock. Two tool calls finishing at the same instant
+// can lose one update. Add a lock file if parallel edits ever drop a changed path.
+export function update(sessionId, fn) {
+  const path = statePath(sessionId);
+  const next = fn(read(sessionId));
+  writeAtomic(path, JSON.stringify(next, null, 1));
+  return next;
+}
+
+export function writeAtomic(path, text) {
+  mkdirSync(dirname(path), { recursive: true });
+  const temp = `${path}.${process.pid}.tmp`;
+  writeFileSync(temp, text);
+  renameSync(temp, path);
+}
+
+// One JSON line per would-deny or would-block, for the observe profile (hooks spec 7).
+export function observe(entry) {
+  const path = join(root(), 'observe.jsonl');
+  mkdirSync(dirname(path), { recursive: true });
+  appendFileSync(path, JSON.stringify({ at: new Date().toISOString(), ...entry }) + '\n');
+}
+
+// { root, project, branch } for the repo that holds `dir`, or null outside a repo.
+// A linked worktree reports its own root and branch, and the main repo's name as the
+// project, so every worktree of one repo shares its records, plans and memory.
+export function gitInfo(dir) {
+  if (typeof dir !== 'string' || dir === '') return null;
+  for (let at = resolve(dir); ; at = dirname(at)) {
+    const dotGit = join(at, '.git');
+    const stat = statSync(dotGit, { throwIfNoEntry: false });
+    if (stat?.isDirectory()) return { root: at, project: basename(at), branch: branchOf(dotGit) };
+    if (stat?.isFile()) {
+      // "gitdir: /main/.git/worktrees/<name>"
+      const gitDir = resolve(at, readFileSync(dotGit, 'utf8').replace(/^gitdir:\s*/, '').trim());
+      const common = gitDir.match(/^(.*)[\\/]\.git[\\/]worktrees[\\/][^\\/]+$/);
+      return { root: at, project: basename(common ? common[1] : at), branch: branchOf(gitDir) };
+    }
+    if (dirname(at) === at) return null;
+  }
+}
+
+function branchOf(gitDir) {
+  try {
+    const head = readFileSync(join(gitDir, 'HEAD'), 'utf8').trim();
+    return head.startsWith('ref: refs/heads/') ? head.slice('ref: refs/heads/'.length) : head.slice(0, 12);
+  } catch {
+    return '';
+  }
+}
+
+export function project(cwd) {
+  return gitInfo(cwd)?.project ?? basename(resolve(cwd));
+}
+
+// Who is on the other end of this session.
+//   attended  a person is typing: the terminal CLI, or an Orca chat or terminal.
+//   bot       an Orca worker, started by another agent. Nobody answers questions.
+//   headless  a one-shot run with no person and no Orca: claude -p, the SDK, a cron job.
+// Measured on this Mac (plan, Rulings): a worker has ORCA_TERMINAL_HANDLE=structworker_...,
+// claude -p has CLAUDE_CODE_ENTRYPOINT=sdk-cli, the terminal CLI has entrypoint cli.
+// AGENTICDADDY_KIND overrides the guess.
+export function kind(env = process.env) {
+  if (KINDS.has(env.AGENTICDADDY_KIND)) return env.AGENTICDADDY_KIND;
+  const handle = env.ORCA_TERMINAL_HANDLE ?? '';
+  if (handle.startsWith('structworker_')) return 'bot';
+  if (handle !== '' || env.ORCA_AGENT_SESSION_ID) return 'attended';
+  return env.CLAUDE_CODE_ENTRYPOINT === 'cli' ? 'attended' : 'headless';
+}
+
+// The session a CLI call belongs to. A hook gets session_id on standard input; a command
+// the model runs through Bash gets it from the environment Claude Code sets.
+export function currentSessionId(env = process.env, argv = []) {
+  const flag = argv.indexOf('--session');
+  const id = (flag >= 0 ? argv[flag + 1] : null) ?? env.CLAUDE_CODE_SESSION_ID ?? env.CLAUDE_SESSION_ID ?? null;
+  return typeof id === 'string' && SESSION_ID.test(id) ? id : null;
+}
