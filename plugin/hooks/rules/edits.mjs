@@ -12,7 +12,7 @@ const NO_CHECK_NEEDED = /\.(md|txt)$/i;
 const CHECK = /\b(tests?|vitest|jest|pytest|tsc|lint|eslint)\b|--test\b/;
 // ponytail: a first word that never runs a check, so "cat test.txt" is not a check.
 // Replace with a list of known runners if a false pass ever shows up.
-const NOT_A_RUNNER = new Set(['ls', 'cat', 'echo', 'printf', 'git', 'gh', 'mkdir', 'cd', 'rm', 'cp', 'mv', 'touch', 'grep', 'rg', 'find', 'head', 'tail', 'sed', 'awk', 'wc', 'open', 'code', 'which', 'export']);
+const NOT_A_RUNNER = new Set(['test', '[', '[[', 'ls', 'cat', 'echo', 'printf', 'git', 'gh', 'mkdir', 'cd', 'rm', 'cp', 'mv', 'touch', 'grep', 'rg', 'find', 'head', 'tail', 'sed', 'awk', 'wc', 'open', 'code', 'which', 'export']);
 const MAX_CHECKS = 20;
 
 export function projectChecks(cwd) {

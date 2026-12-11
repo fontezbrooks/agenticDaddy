@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { join, basename } from 'node:path';
 import { existsSync, readFileSync, chmodSync, mkdirSync } from 'node:fs';
 import { memory } from '../memory/index.mjs';
-import { gitRepo, tmp, write } from './helpers.mjs';
+import { gitRepo, git, tmp, write } from './helpers.mjs';
 
 async function open({ serenaFolder }) {
   const home = tmp();
@@ -74,6 +74,32 @@ test('health is not ok when the folder can\'t be written', async (t) => {
   const h = await m.health();
   assert.equal(h.ok, false);
   assert.ok(h.detail.includes(dir), h.detail);
+});
+
+// Catches: a linked worktree not seeing the handoff kept in the main checkout, and saves
+// splitting one project's memory across two stores.
+test('a linked worktree with no .serena of its own uses the main checkout\'s', async () => {
+  const home = tmp();
+  const repo = gitRepo();
+  write(join(repo, '.serena', 'memories', 'ad', 'handoff.md'), 'handoff in the main checkout');
+  const linked = join(tmp(), 'linked');
+  git(repo, 'worktree', 'add', '-q', '-b', 'feat/w', linked);
+  const m = await memory({ cwd: linked, env: { HOME: home } });
+  assert.equal(await m.load({ scope: 'project', key: 'ad/handoff' }), 'handoff in the main checkout');
+  await m.save({ scope: 'project', key: 'ad/notes/w', text: 'from the worktree' });
+  assert.equal(readFileSync(join(repo, '.serena', 'memories', 'ad', 'notes', 'w.md'), 'utf8'), 'from the worktree');
+  assert.equal(existsSync(join(linked, '.serena')), false);
+  assert.equal(existsSync(join(home, '.serena')), false);
+});
+
+test('a linked worktree that has its own .serena uses its own', async () => {
+  const repo = gitRepo();
+  write(join(repo, '.serena', 'memories', 'ad', 'handoff.md'), 'main');
+  const linked = join(tmp(), 'linked');
+  git(repo, 'worktree', 'add', '-q', '-b', 'feat/w', linked);
+  write(join(linked, '.serena', 'memories', 'ad', 'handoff.md'), 'worktree');
+  const m = await memory({ cwd: linked, env: { HOME: tmp() } });
+  assert.equal(await m.load({ scope: 'project', key: 'ad/handoff' }), 'worktree');
 });
 
 // Serena's location template (serena_config.yml, project_serena_folder_location) can move the folder.

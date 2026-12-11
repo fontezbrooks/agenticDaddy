@@ -1,6 +1,6 @@
 // The default backend: Serena's own memory files, read and written directly, so it
 // works in a hook and when the Serena server is not running (plugin spec 8.2).
-//   project scope  <repo>/.serena/memories/         when the repo has a .serena folder
+//   project scope  <repo>/.serena/memories/         when the worktree, or else the main checkout, has a .serena folder
 //                  ~/.serena/memories/global/ad/projects/<project>/   when it has none
 //   global scope   ~/.serena/memories/global/
 // agenticDaddy writes only under ad/, so it never touches a memory a person or sc:save
@@ -25,9 +25,12 @@ function projectSerenaFolder(home, repoRoot, projectName) {
   return template.replaceAll('$projectDir', repoRoot).replaceAll('$projectFolderName', projectName);
 }
 
-export function create({ home, project, repoRoot, cwd }) {
+export function create({ home, project, repoRoot, mainRoot, cwd }) {
   const globalDir = join(home, '.serena', 'memories', 'global');
-  const serenaFolder = projectSerenaFolder(home, repoRoot ?? cwd, project);
+  // This worktree's own Serena folder first, then the main checkout's, so a linked worktree
+  // with none of its own shares the project's memories instead of splitting them.
+  const candidates = [repoRoot ?? cwd, mainRoot].filter(Boolean).map((root) => projectSerenaFolder(home, root, project));
+  const serenaFolder = candidates.find((folder) => existsSync(folder)) ?? candidates[0];
   const ours = (key) => key.startsWith(OURS);
   return backend('serena', {
     project: existsSync(serenaFolder)

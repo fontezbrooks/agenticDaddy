@@ -5,8 +5,8 @@
 //   list({ scope }) -> [{ key, updated }]      remove({ scope, key })      health() -> { ok, detail }
 // scope is "project" (the current repo) or "global". Adding a backend is one file in
 // backends/ and one name in BACKENDS.
-import { resolve, basename } from 'node:path';
-import { gitInfo } from '../hooks/lib/state.mjs';
+import { resolve, basename, dirname } from 'node:path';
+import { gitInfo, commonGitDir } from '../hooks/lib/state.mjs';
 
 const BACKENDS = ['serena', 'files'];
 const DEFAULT = 'serena';
@@ -16,5 +16,7 @@ export async function memory({ cwd, env = process.env }) {
   const name = BACKENDS.includes(setting) ? setting : DEFAULT; // an unknown value means Serena
   const git = gitInfo(cwd);
   const { create } = await import(`./backends/${name}.mjs`);
-  return create({ home: env.HOME, cwd: resolve(cwd), repoRoot: git?.root ?? null, project: git?.project ?? basename(resolve(cwd)) });
+  const common = commonGitDir(cwd);
+  // mainRoot is the main checkout. It differs from repoRoot only in a linked worktree.
+  return create({ home: env.HOME, cwd: resolve(cwd), repoRoot: git?.root ?? null, mainRoot: common ? dirname(common) : null, project: git?.project ?? basename(resolve(cwd)) });
 }

@@ -87,7 +87,7 @@ test('each default check pattern counts as a check', () => {
 
 // Catches: a command that only mentions a test clearing the flag.
 test('Bash ls, and commands that only mention tests, change nothing', () => {
-  for (const command of ['ls', 'ls tests/', 'cat test.txt', 'git commit -m "add test for lint"', 'mkdir -p src/test', 'grep -rn pytest .', 'echo run npm test']) {
+  for (const command of ['ls', 'ls tests/', 'cat test.txt', 'test -f src/a.ts', '[ -d tests ]', 'test -f a && echo lint', 'git commit -m "add test for lint"', 'mkdir -p src/test', 'grep -rn pytest .', 'echo run npm test']) {
     const home = tmp();
     edit(home, join(repo, 'src', 'a.ts'));
     bash(home, command);
