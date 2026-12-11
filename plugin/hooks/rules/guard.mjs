@@ -53,6 +53,13 @@ function defaultBranch(cwd, remote) {
   }
 }
 
+// The remote branch `git push` with no refspec would update ("origin/main" -> "main"), or null.
+function pushTarget(cwd, remote) {
+  const r = spawnSync('git', ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{push}'], { cwd, encoding: 'utf8' });
+  const name = r.status === 0 ? r.stdout.trim() : '';
+  return name.startsWith(`${remote}/`) ? name.slice(remote.length + 1) : null;
+}
+
 function checkPush(args, cwd) {
   if (args.includes('--no-verify')) return 'git push --no-verify skips the pre-push hook. Push without it and fix what the hook reports.';
   const [remote = 'origin', ...refspecs] = args.filter((a) => !a.startsWith('-'));
@@ -62,9 +69,12 @@ function checkPush(args, cwd) {
   if (args.includes('--all') || args.includes('--branches') || args.includes('--mirror')) return 'A forced push of every branch rewrites main. Push one feature branch by name instead.';
   const protectedNames = [...PROTECTED, defaultBranch(cwd, remote)].filter(Boolean);
   const current = gitInfo(cwd)?.branch ?? ''; // what a bare push, HEAD or @ pushes
+  // Where a push with no refspec lands depends on git config (push.default, the tracked
+  // branch), so ask git. One process, and only for a forced push with no refspec.
+  const bareTarget = () => pushTarget(cwd, remote) ?? current;
   const targets = refspecs.length
     ? refspecs.map((r) => r.replace(/^\+/, '').split(':').pop().replace(/^refs\/heads\//, '')).map((t) => (t === 'HEAD' || t === '@' ? current : t))
-    : [current];
+    : [bareTarget()];
   // A wildcard, or the matching refspec ":" (an empty destination), pushes many branches at once.
   if (refspecs.length && targets.some((t) => t.includes('*') || t === '')) return 'A forced push of many branches at once can rewrite main. Push to a feature branch by name instead.';
   const hit = targets.find((t) => protectedNames.includes(t));

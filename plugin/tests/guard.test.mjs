@@ -162,6 +162,21 @@ test('a cd that may not run leaves the original folder in play', () => {
   assert.equal(guard(`cd ${clean} && git reset --hard`, dirty).allowed, true, 'joined by &&, the reset runs only inside the new folder');
 });
 
+// Catches: assuming a bare push goes to a branch named like the local one. With
+// push.default=upstream, a feature branch that tracks origin/main pushes to main.
+test('a bare forced push is judged by where git would push, not by the local branch name', () => {
+  const remote = tmp();
+  git(remote, 'init', '-q', '--bare', '-b', 'main', '.');
+  const own = gitRepo();
+  git(own, 'remote', 'add', 'origin', remote);
+  git(own, 'push', '-q', 'origin', 'main');
+  git(own, 'switch', '-q', '-c', 'feat/up', '--track', 'origin/main');
+  git(own, 'config', 'push.default', 'upstream');
+  assert.match(guard('git push --force', own).reason, /main/);
+  git(own, 'config', 'push.default', 'current');
+  assert.equal(guard('git push --force', own).allowed, true, 'with push.default=current it goes to feat/up');
+});
+
 // Catches: a retry-to-pass, which is what made GateGuard's gate pointless.
 test('the same denied command retried is denied again', () => {
   const home = tmp();
