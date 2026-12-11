@@ -56,7 +56,8 @@ function defaultBranch(cwd, remote) {
 function checkPush(args, cwd) {
   if (args.includes('--no-verify')) return 'git push --no-verify skips the pre-push hook. Push without it and fix what the hook reports.';
   const [remote = 'origin', ...refspecs] = args.filter((a) => !a.startsWith('-'));
-  const forced = args.some((a) => a === '--force' || a.startsWith('--force-with-lease')) || hasShortFlag(args, 'f') || refspecs.some((r) => r.startsWith('+'));
+  // --mirror forces by itself.
+  const forced = args.some((a) => a === '--force' || a === '--mirror' || a.startsWith('--force-with-lease')) || hasShortFlag(args, 'f') || refspecs.some((r) => r.startsWith('+'));
   if (!forced) return null;
   if (args.includes('--all') || args.includes('--branches') || args.includes('--mirror')) return 'A forced push of every branch rewrites main. Push one feature branch by name instead.';
   const protectedNames = [...PROTECTED, defaultBranch(cwd, remote)].filter(Boolean);

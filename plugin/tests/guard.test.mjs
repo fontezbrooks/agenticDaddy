@@ -140,6 +140,9 @@ test('a forced push with a wildcard destination is denied', () => {
   assert.equal(guard("git push origin 'refs/heads/*:refs/heads/*'", feature).allowed, true, 'without force it is a normal push');
   // --all, its alias --branches, and --mirror push every local branch.
   for (const flag of ['--all', '--branches', '--mirror']) assert.equal(guard(`git push --force ${flag} origin`, feature).allowed, false, flag);
+  // --mirror forces by itself: it makes the remote match, rewinding branches where needed.
+  assert.equal(guard('git push --mirror origin', feature).allowed, false);
+  assert.equal(guard('git push --all origin', feature).allowed, true, '--all without force is a normal push');
   // ":" alone pushes every branch that exists on both sides, main included.
   assert.equal(guard('git push --force origin :', feature).allowed, false);
   assert.equal(guard('git push origin +:', feature).allowed, false);
