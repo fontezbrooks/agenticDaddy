@@ -3,8 +3,8 @@
 // that load by themselves, so they are copied (plugin/rules/README.md).
 // Everything here plans first and reads only. apply() and applyUninstall() are the only writers.
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, lstatSync, rmSync, rmdirSync } from 'node:fs';
-import { join, dirname, extname } from 'node:path';
+import { readFileSync, readdirSync, lstatSync, realpathSync, rmSync, rmdirSync } from 'node:fs';
+import { join, dirname, basename, extname, sep } from 'node:path';
 import { writeAtomic } from '../../hooks/lib/state.mjs';
 
 export const NAMESPACE = 'agenticdaddy';
@@ -12,6 +12,9 @@ export const BASE_PACK = 'common';
 const RECORD = 'installed.json';
 // A pack is named by its folder. Nothing that could be read as a path gets past this.
 const PACK_NAME = /^[a-z0-9][a-z0-9-]*$/;
+// A rule file is named by one path segment. The record is read from disk, so its names are checked too.
+const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*\.md$/;
+const HASH = /^[a-f0-9]{64}$/;
 
 // A refusal. The message is the reason, for the person.
 export class RulesError extends Error {}
@@ -55,7 +58,7 @@ export const sourceDir = (env = process.env) => env.AGENTICDADDY_RULES_DIR || jo
 
 function readPack(dir, name) {
   const meta = readJson(join(dir, name, 'pack.json'), {});
-  const files = Object.fromEntries(readdirSync(join(dir, name)).filter((file) => file.endsWith('.md')).sort().map((file) => {
+  const files = Object.fromEntries(readdirSync(join(dir, name)).filter((file) => FILE_NAME.test(file)).sort().map((file) => {
     const bytes = readFileSync(join(dir, name, file));
     return [file, { bytes, hash: sha256(bytes), scoped: isScoped(bytes) }];
   }));
@@ -86,6 +89,26 @@ export function rulesDir(scope, { env = process.env, worktree }) {
 
 export const baseDir = (dir) => join(dir, NAMESPACE);
 
+// The real path of `path`, through the nearest folder above it that exists.
+function realNearest(path) {
+  try {
+    return realpathSync(path);
+  } catch {
+    const up = dirname(path);
+    return up === path ? path : join(realNearest(up), basename(path));
+  }
+}
+
+// A project's rules folder, for writing. The repo may be someone else's: a .claude or rules folder
+// in it that links out of the repo is not followed. (Your own ~/.claude/rules may link where you like.)
+export function projectRulesDir(worktree) {
+  const dir = rulesDir('project', { worktree });
+  const real = realNearest(dir);
+  const root = realpathSync(worktree);
+  if (real !== root && !real.startsWith(root + sep)) throw new RulesError(`${dir} leads to ${real}, outside this project. Nothing was changed.`);
+  return dir;
+}
+
 // Nothing at or under rules/agenticdaddy may be a link: a write or a delete through one could
 // land outside the rules folder. The rules folder itself may be one, when the person made it so.
 function refuseLinks(base, paths) {
@@ -102,8 +125,11 @@ function readRecord(base, paths) {
   const path = join(base, RECORD);
   if (kind(path) === null) return null;
   const record = readJson(path, null);
-  if (!record || typeof record.packs !== 'object' || record.packs === null) {
-    throw new RulesError(`${path} cannot be read, so there is no telling which files were installed and which are yours. Nothing was changed. Fix or delete that file: without it, every file in that folder is treated as yours and kept.`);
+  const isMap = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+  const sound = isMap(record) && isMap(record.packs) && Object.entries(record.packs).every(([pack, files]) => isPackName(pack) && isMap(files)
+    && Object.entries(files).every(([file, hash]) => FILE_NAME.test(file) && typeof hash === 'string' && HASH.test(hash)));
+  if (!sound) {
+    throw new RulesError(`${path} cannot be read or holds something other than pack names, file names and hashes, so there is no telling which files were installed and which are yours. Nothing was changed. Fix or delete that file: without it, every file in that folder is treated as yours and kept.`);
   }
   return record;
 }
@@ -123,6 +149,7 @@ export function planInstall(dir, wanted, { force = false } = {}) {
   const actions = [];
 
   for (const pack of wanted) {
+    if (kind(join(base, pack.name)) === 'file') throw new RulesError(`${join(base, pack.name)} is a file, not a folder. Nothing was changed.`);
     const recorded = packs[pack.name] ?? {};
     const next = {};
     for (const [file, source] of Object.entries(pack.files)) {
@@ -147,7 +174,9 @@ export function planInstall(dir, wanted, { force = false } = {}) {
       if (action === 'keep') next[file] = recorded[file];
       actions.push({ pack: pack.name, file, dest, action });
     }
-    packs[pack.name] = next;
+    // A pack with no file of ours (all were there already) is not installed.
+    if (Object.keys(next).length > 0) packs[pack.name] = next;
+    else delete packs[pack.name];
   }
 
   const record = { version: 1, made, packs };

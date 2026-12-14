@@ -50,7 +50,8 @@ Exit codes: 0 done; 1 refused, or uninstall had to keep a file; 2 wrong call.
 - **Links.** If `rules/agenticdaddy`, a pack folder, a rule file or the record is a symbolic link, the command refuses and changes nothing. The `rules` folder itself may be a link (to a dotfiles repo, say): that one is yours.
 - **Pack names** are checked against `^[a-z0-9][a-z0-9-]*$` before anything is read: a name that holds a path is a wrong call.
 - **`--dry-run`** runs the same plan and writes nothing.
-- **A record that cannot be read** stops install and uninstall. Without a record every file in the folder counts as yours.
+- **The record is checked before it is believed.** It is read from disk, and in a project it comes with the repo. A record that cannot be read, or that names anything but packs, single `.md` file names and hashes, stops install and uninstall. Without a record every file in the folder counts as yours.
+- **With `--project`,** a `.claude` or `rules` folder that links out of the repo is refused: the repo may not be your own.
 
 ## What it costs
 

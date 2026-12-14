@@ -335,6 +335,79 @@ test('a record that cannot be read stops install and uninstall', () => {
   assert.deepEqual(tree(t.home), before);
 });
 
+// The record is read from disk, and in a project it comes with the repo: its names are not trusted.
+// Catches: a record that names a path, which would make uninstall delete a file outside the rules folder.
+test('a record that names a path, or holds anything but hashes, stops install and uninstall', () => {
+  const hash = sha('victim\n');
+  const bad = [
+    { packs: { typescript: { '../../../victim.md': hash } } },
+    { packs: { typescript: { 'sub/victim.md': hash } } },
+    { packs: { '../..': { 'victim.md': hash } } },
+    { packs: { typescript: { 'notes.txt': hash } } },
+    { packs: { typescript: { 'coding-style.md': 'not a hash' } } },
+    { packs: { typescript: 'coding-style.md' } },
+    { packs: ['typescript'] },
+  ];
+  for (const record of bad) {
+    const t = setup();
+    const victim = write(join(t.home, '.claude', 'victim.md'), 'victim\n');
+    write(join(t.home, '.claude', 'rules', 'victim.md'), 'victim\n');
+    write(join(t.base, 'installed.json'), JSON.stringify({ version: 1, ...record }));
+    const before = tree(t.home);
+    for (const args of [['uninstall', '--all', '--force'], ['install', 'typescript', '--force']]) {
+      const r = t.rules(...args);
+      assert.equal(r.status, 1, `${JSON.stringify(record)} ${args.join(' ')}`);
+      assert.match(r.stderr, /installed\.json/);
+    }
+    assert.deepEqual(tree(t.home), before, JSON.stringify(record));
+    assert.equal(readFileSync(victim, 'utf8'), 'victim\n');
+  }
+});
+
+// Catches: a cloned repo whose .claude or rules folder is a link, sending the files somewhere else on the computer.
+test('--project refuses a rules folder that links out of the repo', () => {
+  for (const linked of ['.claude', join('.claude', 'rules')]) {
+    const t = setup();
+    const repo = gitRepo();
+    const outside = tmp('ad-outside-');
+    mkdirSync(join(repo, linked, '..'), { recursive: true });
+    symlinkSync(outside, join(repo, linked));
+    const run = (...args) => ad(['rules', ...args], { home: t.home, cwd: repo, extra: { AGENTICDADDY_RULES_DIR: t.packs } });
+    for (const args of [['install', 'python', '--project'], ['uninstall', '--all', '--project']]) {
+      const r = run(...args);
+      assert.equal(r.status, 1, `${linked}: ${args.join(' ')}`);
+      assert.match(r.stderr, /outside this project/, linked);
+    }
+    assert.deepEqual(tree(outside), [], linked);
+    assert.equal(run('list').status, 0, 'list still prints');
+  }
+
+  // A link that stays inside the repo is the project's own business.
+  const t = setup();
+  const repo = gitRepo();
+  mkdirSync(join(repo, 'config', 'claude'), { recursive: true });
+  symlinkSync(join(repo, 'config', 'claude'), join(repo, '.claude'));
+  const r = ad(['rules', 'install', 'python', '--project'], { home: t.home, cwd: repo, extra: { AGENTICDADDY_RULES_DIR: t.packs } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(existsSync(join(repo, 'config', 'claude', 'rules', 'agenticdaddy', 'python', 'coding-style.md')), true);
+});
+
+// Catches: a pack shown as installed when none of its files is this command's, and a crash on a file where a folder belongs.
+test('a pack whose files were all there already is not recorded, and a file in a pack folder\'s place is refused', () => {
+  const t = setup();
+  write(join(t.base, 'python', 'coding-style.md'), 'here before\n');
+  assert.equal(t.rules('install', 'python').status, 0);
+  assert.deepEqual(Object.keys(t.record().packs), ['common']);
+  assert.match(t.rules('list').stdout, /^ {2}python .* not installed$/m);
+
+  const blocked = setup();
+  write(join(blocked.base, 'python'), 'a file, not a folder\n');
+  const r = blocked.rules('install', 'python');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /python is a file, not a folder/);
+  assert.equal(existsSync(join(blocked.base, 'common')), false, 'nothing was written');
+});
+
 // Catches: --project writing to the home folder, or to the folder the command ran in instead of the repo root.
 test('install --project writes under the repo root, and uninstall --project restores it', () => {
   const t = setup();

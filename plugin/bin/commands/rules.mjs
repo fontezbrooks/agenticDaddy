@@ -4,7 +4,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { context, refuse, UsageError, EXIT } from './context.mjs';
-import { shipped, rulesDir, baseDir, planInstall, apply, planUninstall, applyUninstall, installedState, scan, shows, isPackName, RulesError, BASE_PACK } from './rulepacks.mjs';
+import { shipped, rulesDir, projectRulesDir, baseDir, planInstall, apply, planUninstall, applyUninstall, installedState, scan, shows, isPackName, RulesError, BASE_PACK } from './rulepacks.mjs';
 
 const USAGE = [
   'Usage: ad.mjs rules [list]',
@@ -135,8 +135,8 @@ export default function rules(_name, args) {
   const project = rulesDir('project', { worktree: ctx.worktree });
   try {
     if (verb === 'list') return list(call, user === project ? [['user', user]] : [['user', user], ['project', project]], all);
-    if (verb === 'install') return install(call, ctx.values.project ? project : user, all);
-    if (verb === 'uninstall') return uninstall(call, ctx.values.project ? project : user, all);
+    if (verb === 'install') return install(call, ctx.values.project ? projectRulesDir(ctx.worktree) : user, all);
+    if (verb === 'uninstall') return uninstall(call, ctx.values.project ? projectRulesDir(ctx.worktree) : user, all);
   } catch (error) {
     if (!(error instanceof RulesError)) throw error;
     return refuse(error.message);

@@ -50,7 +50,8 @@ Constraints:
 - `common` comes along with any pack, and cannot be removed while another pack is installed.
 - A link at or under `rules/agenticdaddy` is refused, for install and uninstall. The `rules` folder itself may be a link.
 - A pack name must match `^[a-z0-9][a-z0-9-]*$`.
-- A record that cannot be read stops both.
+- A record that cannot be read stops both. So does one that names anything but pack names, single `.md` file names and hashes: the record is data from disk, and a project's record comes with the repo.
+- With `--project`, a `.claude` or `rules` folder that links out of the repo is refused.
 
 **Suggestions.** `list` reads the project's file names and `package.json` dependencies, two folders deep and 5,000 entries at most, matches them against each pack's `pack.json`, and prints the packs and the command. It installs nothing.
 
