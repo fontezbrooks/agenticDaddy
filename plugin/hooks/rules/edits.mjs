@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { update, gitInfo } from '../lib/state.mjs';
+import { recordCheck } from '../lib/checks.mjs';
 import { parts, segments, words } from '../lib/shell.mjs';
 
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
@@ -13,7 +14,6 @@ const CHECK = /\b(tests?|vitest|jest|pytest|tsc|lint|eslint)\b|--test\b/;
 // ponytail: a first word that never runs a check, so "cat test.txt" is not a check.
 // Replace with a list of known runners if a false pass ever shows up.
 const NOT_A_RUNNER = new Set(['test', '[', '[[', 'ls', 'cat', 'echo', 'printf', 'git', 'gh', 'mkdir', 'cd', 'rm', 'cp', 'mv', 'touch', 'grep', 'rg', 'find', 'head', 'tail', 'sed', 'awk', 'wc', 'open', 'code', 'which', 'export']);
-const MAX_CHECKS = 20;
 
 export function projectChecks(cwd) {
   const root = gitInfo(cwd)?.root;
@@ -30,12 +30,21 @@ export function projectChecks(cwd) {
 const PACKAGE_MANAGERS = new Set(['npm', 'pnpm', 'yarn', 'bun', 'pip', 'pip3', 'uv', 'brew', 'cargo', 'go', 'gem', 'apt', 'apt-get']);
 const INSTALL_WORDS = new Set(['install', 'i', 'add', 'remove', 'rm', 'uninstall', 'update', 'upgrade', 'ci', 'get']);
 
+// ad.mjs runs a task's check itself and records the result (lib/checks.mjs). Its own exit
+// code is not the check's: `ad.mjs red` exits 0 when the check failed.
+const runsAd = (all) => all.some((word) => /(^|\/)ad\.mjs$/.test(word));
+
 function isCheckSegment(text) {
-  const [first, second] = words(text);
+  const all = words(text);
+  const [first, second] = all;
+  if (runsAd(all)) return false;
   if (first === '!') return false; // negated: exit 0 means the check failed
   if (NOT_A_RUNNER.has(first) || (PACKAGE_MANAGERS.has(first) && INSTALL_WORDS.has(second))) return false;
   return CHECK.test(text);
 }
+
+// A segment that is a check: by its words, or because it holds one of the project's own check commands.
+const isCheckPart = (text, own) => isCheckSegment(text) || (!runsAd(words(text)) && own.some((pattern) => text.includes(pattern)));
 
 function isCheck(command, cwd) {
   return projectChecks(cwd).some((pattern) => command.includes(pattern)) || segments(command).some(isCheckSegment);
@@ -49,10 +58,9 @@ function isCheck(command, cwd) {
 function successProvesCheck(command, cwd) {
   const all = parts(command);
   const own = projectChecks(cwd);
-  const isCheckPart = (part) => isCheckSegment(part.text) || own.some((pattern) => part.text.includes(pattern));
   const mustRun = (i) => i === 0 || all[i - 1].then !== '||';
   const failsThrough = (i) => all.slice(i).every((part) => part.then === '&&' || part.then === '');
-  return all.some((part, i) => isCheckPart(part) && mustRun(i) && failsThrough(i));
+  return all.some((part, i) => isCheckPart(part.text, own) && mustRun(i) && failsThrough(i));
 }
 
 function recordEdit(input) {
@@ -68,13 +76,7 @@ function recordBash(input, failed) {
   if (input.tool_input.run_in_background || input.tool_response?.backgroundTaskId) return;
   if (!failed && !successProvesCheck(command, input.cwd)) return;
   const exit = failed ? Number(String(input.error).match(/Exit code (\d+)/)?.[1] ?? 1) : 0;
-  const lastCheck = { command, exit };
-  update(input.session_id, (s) => ({
-    ...s,
-    unverified: exit === 0 ? false : s.unverified,
-    lastCheck,
-    checks: [...s.checks, lastCheck].slice(-MAX_CHECKS),
-  }));
+  recordCheck(input.session_id, command, exit);
 }
 
 export default function edits(input, { event }) {

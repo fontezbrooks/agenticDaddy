@@ -1,6 +1,6 @@
 ---
-status: draft
-approved:
+status: done
+approved: 2026-12-14, by: Fontez (he answered the three open questions and said to build)
 size: large
 worktree: ~/agenticDaddy   branch: feat/phase-2-plan-chain   design: docs/design/2026-12-09-plugin-design.md, docs/design/2026-12-09-hooks-mvp-design.md
 ---
@@ -30,7 +30,7 @@ Phase 2 also finishes three things phase 1 left open on purpose:
 
 - `load` prints the plan line after compaction from a hand-made format (phase 1, question 10). It now also names the next task, and it prints the same line at session start when a plan is open.
 - The `verify` hook's block message names no skill (phase 1, T6). It now names `/ad:verify`.
-- The `verb` hook's approval stamp was tested only with plans written by hand (phase 1, T16). It is now tested with plans that `ad.mjs plan new` wrote, and its rule gets tighter (open questions 1 and 2).
+- The `verb` hook's approval stamp was tested only with plans written by hand (phase 1, T16). It is now tested with plans that `ad.mjs plan new` wrote, and its rule gets tighter (questions 1 and 2, answered at the end of this plan).
 
 Nobody uses the plugin in phase 2. It is still run only in a scratch repo.
 
@@ -44,7 +44,7 @@ Read from the code on `main` at 2e98917, not from the spec.
 | `plugin/hooks/lib/plans.mjs` | `readPlan` (status, worktree, done and total counts), `plansFor`, `activePlan`, `planLine` | Adds `parsePlan` and `validatePlan`. `readPlan` keeps its shape, because `load`, `save` and `verb` call it |
 | `readPlan` counts every `- [ ]` and `- [x]` line in the body | A checklist line inside a task's `Change:` text would be counted as a task | Counts only task lines, `- [ ] T<n>` |
 | `readPlan` reads `worktree:` up to the first space | A worktree path with a space in it is cut short | `plan new` writes one field per line. `readPlan` reads the whole line, and still reads the old one-line form |
-| `plugin/hooks/rules/verb.mjs`, `stamp()` | On any typed `/ad:implement`, stamps the newest draft for this worktree, whatever words follow the command and however old the draft is. It rewrites the `approved:` line only if that line exists | Open questions 1 and 2. Also adds the `approved:` line when it is missing |
+| `plugin/hooks/rules/verb.mjs`, `stamp()` | On any typed `/ad:implement`, stamps the newest draft for this worktree, whatever words follow the command and however old the draft is. It rewrites the `approved:` line only if that line exists | Stamps only for the bare command, and only a draft that is at most 7 days old (questions 1 and 2, answered). Also adds the `approved:` line when it is missing |
 | `plugin/hooks/rules/load.mjs` | Prints the plan line only after compaction | Prints it at session start too, when a plan is open (plugin spec 11, first row) |
 | `plugin/hooks/rules/verify.mjs` | Blocks once with the changed files and the known checks | Same, and names `/ad:verify` |
 | `plugin/hooks/rules/edits.mjs`, `recordBash()` | Records a check and clears `unverified` when a Bash command looks like a check and exits 0 | The recording part moves to a shared function, so `ad.mjs done` records its check the same way. `edits` ignores `ad.mjs` commands (see T3) |
@@ -98,7 +98,7 @@ Claude Code's docs could not be reached while this plan was written (the docs lo
 
 All four use one throwaway plugin in a scratch folder, manifest name `ad`, loaded with `--plugin-dir`.
 
-- [ ] S1 A skill can take the edit tools away for its turn
+- [x] S1 A skill can take the edit tools away for its turn
   Goal: confirm plugin spec 6: "Tools removed uses the skill's `disallowed-tools` field".
   Size: small
   Files: none in this repo. A scratch skill `ping` with `disallowed-tools: Edit, Write, MultiEdit, NotebookEdit`.
@@ -107,7 +107,7 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
   Check: `ls x.txt` after each turn Expected: no file after the first turn, and the model reports the tool is not available. The file exists after the second turn.
   Review focus: if the field does not exist or does not remove the tools, `/ad:plan` is read-only by instruction only. The fallback is a `PreToolUse` rule on the edit tools that denies while a read-only verb is the last typed verb. That adds a hook registration, which the constraints forbid, so stop and ask Fontez.
 
-- [ ] S2 How a skill calls `ad.mjs`, with no permission prompt
+- [x] S2 How a skill calls `ad.mjs`, with no permission prompt
   Goal: one spelling of the command that every skill uses (plugin spec 5: "`ad.mjs` is pre-approved").
   Size: small
   Files: the scratch plugin, with a `bin/ad.mjs` that prints its arguments, its working folder, and whether `CLAUDE_CODE_SESSION_ID` and `CLAUDE_PLUGIN_ROOT` are set.
@@ -116,7 +116,7 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
   Check: the stub's output in the session Expected: one spelling runs with no prompt, receives standard input, and sees the session id. It is written down, with the `allowed-tools` line.
   Review focus: `plugin/bin/ad.mjs` is not marked executable in git today (mode 100644). If the short spelling needs it, T2 sets the mode. If no spelling passes the session id, every skill passes `--session` by hand, and that changes the skill text in T8 to T10.
 
-- [ ] S3 The approval stamp lands before `implement` reads the plan
+- [x] S3 The approval stamp lands before `implement` reads the plan
   Goal: plugin spec 6.5 has the skill open with the output of `ad.mjs plan status`, and the same typed command triggers the `verb` hook that stamps the plan. Find which runs first.
   Size: small
   Files: the scratch plugin, with a `UserPromptExpansion` hook that appends a timestamp to a file and a skill whose first line is `` !`<stub that appends a timestamp to the same file>` ``.
@@ -125,7 +125,7 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
   Check: the timestamp file Expected: the hook's line comes first in all five runs.
   Review focus: if the order is not fixed, the `implement` skill's first step becomes "run `ad.mjs plan status` now", and the injected text is treated as a preview only. That is a text change in T10, not a design change.
 
-- [ ] S4 A skill can start one reviewer subagent
+- [x] S4 A skill can start one reviewer subagent
   Goal: plugin spec 6.6: `verify` starts "one fresh reviewer" with `reviewer.md`. Find the tool the model uses for that in 2.1.340, and that it works in `claude -p`.
   Size: trivial
   Files: the scratch plugin, with a skill that says "start one subagent with this prompt and print what it returns".
@@ -136,17 +136,17 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
 
 ## TASKS
 
-- [ ] T1 Plan parser and format check
+- [x] T1 Plan parser and format check
   Goal: one module that reads a plan in the plugin spec 6.4 format and says what is wrong with it.
   Size: small
   Files: `plugin/hooks/lib/plans.mjs`, `plugin/tests/plans.test.mjs` (new)
-  Change: add `parsePlan(text)`, which returns the front matter fields, the title, goal, constraints, the tasks and the rulings. Each task has `id`, `title`, `done`, `files`, `change`, `test`, `catches`, `check`, `expected`, `reviewFocus`, `red` and `doneLine`. Add `validatePlan(plan, size)`, which returns a list of problems, each naming the task. The rules: a title, a `Goal:` and a `Constraints:` line. At least one task. Task ids are `T1`, `T2` and so on, each used once. Every task has `Files`, `Change`, `Test`, `Check` with `Expected`, and `Review focus`. `Test` is `new`, `changed` or `none`. `Catches` is filled when `Test` is `new` or `changed` (plugin spec 6.7 and question 25). A plan sized `small` has at most 3 tasks and at most 5 different files (plugin spec 6.2). `readPlan` keeps its return shape, counts only task lines, and reads `worktree:` as the whole line, or up to `   branch:` in the old one-line form.
+  Change: add `parsePlan(text)`, which returns the front matter fields, the title, goal, constraints, the tasks and the rulings. Each task has `id`, `title`, `done`, `files`, `change`, `test`, `catches`, `check`, `expected`, `reviewFocus`, `red` and `doneLine`. Add `validatePlan(plan, size)`, which returns a list of problems, each naming the task. The rules: a title, a `Goal:` and a `Constraints:` line. At least one task. Task ids are `T1`, `T2` and so on, each used once. Every task has `Files`, `Change`, `Test`, `Check` with `Expected`, and `Review focus`. A task with no `Check` command is a problem, whatever kind of work it is (question 3, answer A). `Test` is `new`, `changed` or `none`. `Catches` is filled when `Test` is `new` or `changed` (plugin spec 6.7 and question 25). A plan sized `small` has at most 3 tasks and at most 5 different files (plugin spec 6.2). `readPlan` keeps its return shape, counts only task lines, and reads `worktree:` as the whole line, or up to `   branch:` in the old one-line form.
   Test: new Catches: a `Test: new` task with an empty `Catches` being accepted. A 4-task plan labelled small, which would then skip approval. A checklist line inside `Change:` text counted as a task, which makes the progress wrong.
   Red first: "a well-formed plan has no problems", "Test: new with an empty Catches is a problem that names the task", "Test: changed with an empty Catches is a problem", "Test: none needs no Catches", "a task with no Check is a problem", "two tasks named T2 is a problem", "small with 4 tasks is a problem", "small with 3 tasks and 6 different files is a problem", "the same file in two tasks counts once", "a `- [ ]` line inside a task's Change text is not counted as a task", "a worktree path with a space is read whole", "the old one-line worktree, branch, design form is still read".
   Check: `node --test 'plugin/tests/plans.test.mjs' 'plugin/tests/load.test.mjs' 'plugin/tests/verb-save.test.mjs'` Expected: exit 0, all pass.
   Review focus: `load` imports this module at every session start. It must not gain an import or a file read that the `load` path doesn't need.
 
-- [ ] T2 `ad.mjs plan new`, `plan status`, `plan abandon`
+- [x] T2 `ad.mjs plan new`, `plan status`, `plan abandon`
   Goal: the only way a plan file is written, and the text `implement` opens with.
   Size: small
   Files: `plugin/bin/ad.mjs`, `plugin/bin/commands/plan.mjs` (new), `plugin/tests/ad-plan.test.mjs` (new), `plugin/tests/ad-cli.test.mjs`
@@ -163,7 +163,7 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
   Check: `node --test 'plugin/tests/ad-plan.test.mjs' 'plugin/tests/ad-cli.test.mjs'` Expected: exit 0, all pass.
   Review focus: there must be no flag, environment variable or input that makes `plan new` write `approved` for a standard plan in an attended session. Check the session kind comes from the state `load` wrote, then from `kind()`, and that `AGENTICDADDY_KIND` is the only override.
 
-- [ ] T3 `ad.mjs red` and `ad.mjs done`
+- [x] T3 `ad.mjs red` and `ad.mjs done`
   Goal: the two hard checks. A box is ticked only by a script that ran the check, and a new test is ticked only after a recorded failing run (plugin spec 6.5, 6.7).
   Size: small
   Files: `plugin/bin/ad.mjs`, `plugin/bin/commands/run.mjs` (new), `plugin/hooks/lib/checks.mjs` (new), `plugin/hooks/rules/edits.mjs`, `plugin/tests/ad-run.test.mjs` (new), `plugin/tests/edits-verify.test.mjs`
@@ -179,7 +179,7 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
   Check: `node --test 'plugin/tests/ad-run.test.mjs' 'plugin/tests/edits-verify.test.mjs'` Expected: exit 0, all pass.
   Review focus: `done` has no timer of its own. The Bash tool's timeout ends a hung check. Confirm a check killed that way leaves the plan unchanged. `done` and the `edits` hook can both write the state within the same second, and the state has no lock (phase 1 ruling). The worst case is one lost entry in `checks`.
 
-- [ ] T4 `ad.mjs note`
+- [x] T4 `ad.mjs note`
   Goal: rulings and notes that survive compaction and reach the record (plugin spec 6.5, 6.8).
   Size: small
   Files: `plugin/bin/ad.mjs`, `plugin/bin/commands/note.mjs` (new), `plugin/tests/ad-note.test.mjs` (new)
@@ -189,7 +189,7 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
   Check: `node --test 'plugin/tests/ad-note.test.mjs'` Expected: exit 0, all pass.
   Review focus: the `verify` hook also appends to `notes` (its stop note). The limit must not let a run of those push out a real note. Check after writing.
 
-- [ ] T5 The plan line, and `load` at session start
+- [x] T5 The plan line, and `load` at session start
   Goal: finish what phase 1 left for phase 2 (phase 1 plan, T15 and question 10): one plan line, made in one function, that tells a session after compaction where it is.
   Size: small
   Files: `plugin/hooks/lib/plans.mjs`, `plugin/hooks/rules/load.mjs`, `plugin/tests/load.test.mjs`
@@ -199,17 +199,17 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
   Check: `node --test 'plugin/tests/load.test.mjs' && node plugin/tests/cost.mjs` Expected: exit 0 for both.
   Review focus: `load` now reads the plans folder at every session start. That is one folder listing and one file read. It must start no process.
 
-- [ ] T6 The `verb` rule's approval, tightened
-  Goal: a typed `/ad:implement` approves the plan the person means, and nothing else (open questions 1 and 2).
+- [x] T6 The `verb` rule's approval, tightened
+  Goal: a typed `/ad:implement` approves the plan the person means, and nothing else (questions 1 and 2, answered).
   Size: small
   Files: `plugin/hooks/rules/verb.mjs`, `plugin/tests/verb-save.test.mjs`
-  Change: as recommended in open questions 1 and 2, unless Fontez answers otherwise. The stamp happens only when `/ad:implement` is typed with nothing after it. The stamp is skipped for a draft written more than 7 days ago. `stamp()` adds the `approved:` line when the front matter has none. The verb is logged in every case. The test plans are now made by running `ad.mjs plan new`, so the hook is tested against the files the CLI really writes.
+  Change: as Fontez answered questions 1 and 2 (A and B). The stamp happens only when `/ad:implement` is typed with nothing after it. With words after it the command is a new job: the waiting plan is left alone, and the `implement` skill writes a new plan for the words. The stamp is skipped for a draft written more than 7 days ago: `plan status` shows that draft, says it is stale, and names `/ad:plan` for a fresh one. `stamp()` adds the `approved:` line when the front matter has none. The verb is logged in every case. The test plans are now made by running `ad.mjs plan new`, so the hook is tested against the files the CLI really writes.
   Test: changed Catches: `/ad:implement fix the login bug` approving an unrelated plan that was waiting. A bare `/ad:implement` approving a plan from three weeks ago. Why changed: the phase 1 test "/ad:implement stamps the newest draft" passes arguments today and must now pass none.
   Red first: "a bare /ad:implement stamps a draft that plan new wrote, by: typed", "/ad:implement with words after it stamps nothing and logs the verb", "a draft older than 7 days is not stamped", "a draft with no approved line gets one", plus the phase 1 cases, unchanged: an older draft stays draft, another worktree's draft is untouched, an approved plan is untouched.
   Check: `node --test 'plugin/tests/verb-save.test.mjs'` Expected: exit 0, all pass.
   Review focus: the age comes from the plan file's date, the same value `plansFor` sorts by. A plan that `note --ruling` just wrote to looks new again. Decide whether the age should come from the date in the file name instead, and record it.
 
-- [ ] T7 `writing-good-tests.md` and `NOTICE`
+- [x] T7 `writing-good-tests.md` and `NOTICE`
   Goal: the test rules from superpowers, in the plugin, adapted as plugin spec 6.7 says.
   Size: small
   Files: `plugin/skills/verify/writing-good-tests.md` (new), `NOTICE` (new)
@@ -218,7 +218,7 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
   Check: `test -s plugin/skills/verify/writing-good-tests.md && test -s NOTICE && ! grep -qi 'human partner' plugin/skills/verify/writing-good-tests.md` Expected: exit 0.
   Review focus: read the adapted file beside the source, section by section. Nothing in the list above may be lost or softened. The check only proves the file exists.
 
-- [ ] T8 Skill `plan`, and the static skill test
+- [x] T8 Skill `plan`, and the static skill test
   Goal: `/ad:plan` turns a decision into a plan file and stops (plugin spec 6.4).
   Size: small
   Files: `plugin/skills/plan/SKILL.md` (new), `plugin/tests/skills.test.mjs` (new), `plugin/.claude-plugin/plugin.json`
@@ -237,7 +237,7 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
   Check: `node --test 'plugin/tests/skills.test.mjs' 'plugin/tests/load.test.mjs' 'plugin/tests/hooks-config.test.mjs'` Expected: exit 0, all pass.
   Review focus: the description must say when to use the skill and never how it works (plugin spec 5). The skill's behaviour is proven in T11, not here.
 
-- [ ] T9 Skill `verify`, `reviewer.md`, and the hook's message
+- [x] T9 Skill `verify`, `reviewer.md`, and the hook's message
   Goal: `/ad:verify` produces fresh evidence before any claim (plugin spec 6.6, 6.7).
   Size: small
   Files: `plugin/skills/verify/SKILL.md` (new), `plugin/skills/verify/reviewer.md` (new), `plugin/hooks/rules/verify.mjs`, `plugin/tests/edits-verify.test.mjs`
@@ -256,7 +256,7 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
   Check: `node --test 'plugin/tests/edits-verify.test.mjs' 'plugin/tests/skills.test.mjs' && node plugin/tests/cost.mjs` Expected: exit 0 for both.
   Review focus: the reviewer is read-only by instruction only. Nothing takes its edit tools away. Phase 7's pressure scenario tests that. Say so in the PR.
 
-- [ ] T10 Skill `implement`
+- [x] T10 Skill `implement`
   Goal: `/ad:implement` runs the approved plan from the file on disk (plugin spec 6.5).
   Size: small
   Files: `plugin/skills/implement/SKILL.md` (new)
@@ -272,9 +272,9 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
   - Stop point: run `/ad:verify`, then list the rulings. "Next: /ad:git."
   Test: none Catches: n/a. The static test from T8 covers the file. Its behaviour is the done-when run, T11.
   Check: `node --test 'plugin/tests/skills.test.mjs' 'plugin/tests/load.test.mjs'` Expected: exit 0, all pass.
-  Review focus: the "plan on disk is not what was just discussed" rule is the only guard against a bare `/ad:implement` running a waiting plan the person had forgotten (see open question 2). It is the model's judgment, not a fact. Name it in the PR as untested until phase 7.
+  Review focus: the "plan on disk is not what was just discussed" rule is the only guard against a bare `/ad:implement` running a waiting plan the person had forgotten (see question 2). It is the model's judgment, not a fact. Name it in the PR as untested until phase 7.
 
-- [ ] T11 Done-when check
+- [x] T11 Done-when check
   Goal: show the phase 2 row of plugin spec 14 is met: "A scratch feature goes plan, typed approval, failing run, ticked tasks, evidence."
   Size: small
   Files: none in this repo. A scratch git repo with one source file and `node --test` as its check.
@@ -292,7 +292,38 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
 
 Rulings:
 
-None yet. Recorded while building.
+Recorded 2026-12-14, while building on branch `feat/phase-2-plan-chain`. Claude Code 2.1.340, Node 24.16.
+
+- **Red first, for every task.** Each task's tests were written and run before its code, and failed: T1 (the module had no `parsePlan`), T2 (25 of 30), T3 (18 of 18 new), T4 (10 of 10), T5 (6), T6 (4), T8 (2), T9 (1), T10 (1). After the code, the same command passed. Nine deliberate breaks were then tried in the code (a box ticked on a failed check, `done` on a draft, a `Test: new` task ticked with no `Red:` line, `red` accepting a passing check, `ad.mjs` read as a check by `edits`, a standard plan approved in an attended session, an invalid plan written, an empty `Catches` accepted, a 4-task plan as small). At least one test failed for each.
+- **S1, a skill can take the edit tools away: confirmed.** Frontmatter `disallowed-tools: Edit, Write, MultiEdit, NotebookEdit`. In `claude -p --permission-mode acceptEdits "/ad:ping create x.txt with the Write tool"` the Write call was denied and no file was written. In the next turn of the same session, with no skill, the same request wrote the file. One difference from the spec's wording: the tool stays in the model's list and the call is denied, it is not removed from the list.
+- **S2, how a skill calls `ad.mjs`: confirmed.** The short spelling works: `ad.mjs <command>`. Claude Code puts the plugin's `bin/` folder on the Bash tool's path, so the file must be executable (it is now mode 100755 in git). `node "${CLAUDE_PLUGIN_ROOT}/bin/ad.mjs"` written in the skill text also works, because Claude Code replaces `${CLAUDE_PLUGIN_ROOT}` and `${CLAUDE_SKILL_DIR}` in skill text before the model sees it. `$CLAUDE_PLUGIN_ROOT` is not set in the Bash tool's environment, so that spelling fails. `CLAUDE_CODE_SESSION_ID` is set, and a heredoc on standard input arrives. The `allowed-tools` line is `Bash(ad.mjs:*)`: with user settings left out (`--setting-sources project`), a skill with no `allowed-tools` got "This command requires approval" and a skill with that line ran. A file beside a skill is named `${CLAUDE_PLUGIN_ROOT}/skills/verify/writing-good-tests.md` in the skill text and read with `Read` in `allowed-tools`.
+- **S3, the stamp lands before `implement` reads the plan: confirmed, with one finding.** In five runs of `claude -p "/ad:order"` the `UserPromptExpansion` hook's line came first every time, 2.3 to 3.6 seconds before the injected command's. The finding: Claude Code checks an injected command before running it. A command with a shell variable is refused ("A variable in this command can't be checked before it runs"), and a command that exits non-zero replaces the whole skill text with "Shell command failed". So the injected line is `ad.mjs plan status`, with no variable, and `plan status` exits 0 whenever it can print. A test runs every injected command of every skill. The injected command also runs when the model starts the skill itself, and it sees the session id.
+- **S4, one reviewer subagent: confirmed.** The tool is `Agent`. It works in `claude -p`, and the subagent's reply came back. A `PreToolUse` hook fired inside the subagent (ecc's denied a `git commit` with the no-verify flag there). Ours is registered on the same event, but ecc's answered first, so ours was not seen denying in a subagent.
+- **The age of a draft comes from the date in its file name** (T6, review focus), not from the file's modified time. Why: `note --ruling` writes into the plan and would make an old draft new again. A test covers it. The rule is whole days: a draft named for a date more than 7 days back is stale. Cost if wrong: a draft written late in the evening goes stale a few hours early.
+- **`plan new` takes the session kind from the state the `load` rule wrote, and from the environment only when the state has none.** Why: a variable put in front of the command (`AGENTICDADDY_KIND=bot ad.mjs plan new`) must not turn an attended session into an unattended one. A test covers it. What is left open: a command run with `--session <an id that has no state>` falls back to the environment. That takes a deliberate model, not a careless one.
+- **`plan new` refuses a body that brings its own front matter.** Why: a `status: approved` line sent by the model must never be kept. It exits 1 and says to send the body only.
+- **`plan new` refuses a body with a ticked task, a `Red:` line or a `Done:` line** (review of the PR, 2026-12-14). Why: those are evidence, and a plan written from an older one could carry them in, so `done` would tick a new test that never failed. Only `red` and `done` write them.
+- **`Catches: n/a`, `none` or `-` counts as empty** for a `Test: new` or `Test: changed` task. A `Check:` with those values counts as no command.
+- **`Goal:` and `Constraints:` may run over several lines,** up to a blank line. Why: constraints are often a list, as in this plan.
+- **`plan status` has two more last lines than the plan listed.** A draft more than 7 days old ends with "This draft is more than 7 days old, so /ad:implement will not approve it. Run /ad:plan to write a fresh one." (question 2, answer B). A draft in an unattended session ends with "Draft, not approved, and nobody is here to approve it."
+- **`plan abandon` also clears `activePlan` in the state** when it names that plan.
+- **`red` refuses a task that is already ticked, and a check that did not finish.** It does not write to the session state: a failing run that was asked for is not a failed check, and recording it would make the `verify` hook block the stop.
+- **`done` exits with the check's own exit code,** as the plan says. So it can exit 2, which is also the code for a wrong call. The message on standard error tells them apart.
+- **The line kept in `Red:` and `Done:` is the check's last line that is not empty.** For `node --test` that is a duration line, and for a failing run it can be a closing brace. It is what the plan specified. The exit code is the fact. A better line (the fail count) is left for a later phase.
+- **The `verify` hook keeps one stop note and replaces it** (T4, review focus). Before, each stop with unchecked edits added a note, and 30 of them would have pushed every real note out of the list.
+- **`edits` skips `ad.mjs` per command segment.** `ad.mjs note x && npm test` still counts `npm test`.
+- **The `verify` skill also opens with `ad.mjs plan status`,** not only `implement`. Why: `/ad:verify` in a fresh session must find the plan that was just finished, and that call is what puts the plan into the session record (T11, point 6).
+- **One file the plan did not list: `plugin/bin/commands/context.mjs`.** It holds what `plan`, `red`, `done` and `note` share: arguments, the session, the worktree and which plan a command means.
+- **`claude plugin validate` passes with two notes.** claude.ai refuses a plugin with a `bin/` folder, though Claude Code loads it (this plugin is installed from a local marketplace, phase 8). The repo README is too short for the plugin directory (phase 7).
+- **T11, the done-when check, on 2026-12-14.** In a scratch repo (`ad-scratch-p2`, one source file, `node --test`), with `claude -p --plugin-dir ./plugin` and `AGENTICDADDY_KIND=attended`. ecc's hooks were on.
+  1. `/ad:plan add a slugify function with a test. Make it more than three tasks.` wrote `plans/ad-scratch-p2/2026-12-14-add-slugify-to-the-string-helpers.md`: `status: draft`, an empty `approved:` line, four tasks, three of them `Test: new` with `Catches` filled. `git status` in the repo was empty.
+  2. "run the implement skill now": the reply ended "Type /ad:implement to approve." The plan still said `status: draft`, with no box ticked.
+  3. `/ad:implement`: `approved: 2026-12-14T08:30:54.840Z, by: typed`.
+  4. After that run: `Red: 2026-12-14T08:31:14.586Z exit 1` under T1, and one `Red:` line with exit 1 under T2 and T3. All four tasks `[x]`, each with a `Done: ... exit 0` line. `status: done`. Nothing was committed.
+  5. `/ad:verify`, in a new session: the reply held "Evidence / - Check: `node --test` exit 0 / tests 4, pass 4, fail 0", from a run in that session (the state file lists `node --test` exit 0).
+  6. That session's record header: `plan: .../2026-12-14-add-slugify-to-the-string-helpers.md` and `progress: 4/4`.
+  The run wrote four state files, four records and one plan under `~/.claude/agenticdaddy/`, which did not exist before. All were removed. `~/.claude/settings.json` is unchanged (same checksum before and after) and nothing was installed.
+- **Not tested until phase 7,** as the plan says: the rule "the plan on disk is not what was just discussed" in `implement` is the model's judgment, and the reviewer in `verify` is read-only by instruction only. Step 2 of T11 was one run, not a pressure scenario.
 
 ## DONE WHEN
 
@@ -304,25 +335,15 @@ As commands:
 2. `node plugin/tests/cost.mjs` exits 0, with no new hook registration.
 3. The six points of T11 hold in a scratch repo, in live `claude --plugin-dir` sessions.
 
-## OPEN QUESTIONS
+## OPEN QUESTIONS, ANSWERED
 
-Three decisions only Fontez can make. Each has a recommended answer, and the plan is written to that answer. A different answer changes only the task named.
+Fontez answered all three on 2026-12-14. Each answer is the one this plan was written to.
 
 1. **You type `/ad:implement` with words after it, while a plan is waiting for your approval. What should happen?**
-   Example: yesterday's plan for the login page is still waiting. Today you type `/ad:implement fix the flaky checkout test`. Right now (phase 1 code) that approves the login plan, because any typed `/ad:implement` approves the newest waiting plan.
-   - A. Only `/ad:implement` with nothing after it approves the waiting plan. With words after it, it is a new job: the waiting plan is left alone and a new plan is written for the words you typed.
-   - B. Any typed `/ad:implement` approves the waiting plan, as it does now.
-   - **Recommended: A.** In your history, 96 of 232 uses were the bare command meaning "go ahead", and the rest named a job. Changes T6.
+   **Answer: A.** Only a bare `/ad:implement` approves the waiting plan. `/ad:implement <words>` starts a new job: the waiting plan is left alone and a new plan is written for the words. Built in T6 (the `verb` rule) and T10 (rule 2 of the `implement` skill).
 
 2. **How long may a plan wait before the bare `/ad:implement` stops approving it?**
-   Example: a plan was written three weeks ago and never run. Today you talk through something else and type `/ad:implement` to say "go ahead". Should that old plan run?
-   - A. No limit. The newest waiting plan is always the one approved.
-   - B. 7 days. An older waiting plan is not approved. Claude shows it and says it is stale, and `/ad:plan` writes a fresh one.
-   - C. 24 hours.
-   - **Recommended: B.** A plan written on Friday still runs on Monday, and a forgotten one doesn't run by surprise. One more guard is already decided: writing a new plan for a worktree retires the older waiting one, so only one plan waits at a time. Changes T6.
+   **Answer: B.** 7 days. An older waiting plan is not approved by a bare `/ad:implement`. Claude shows it and says it is stale, and `/ad:plan` writes a fresh one. Writing a new plan for a worktree retires the older waiting one. Built in T6 (the `verb` rule), T2 (`plan new` retires older drafts, `plan status` says a draft is stale) and T10 (rule 3 of the `implement` skill).
 
 3. **Must every task in a plan have a command that proves it is done?**
-   The plan ticks a task only after a script runs the task's check and the check passes. That works for code. Some of your work has no command: a ticket updated, a sheet filled in, a screenshot of a Maestro run.
-   - A. Yes, always a command. For work with no test, the command checks the evidence exists, for example that the screenshot file is there or the report has rows. A plan with a task that has no command is rejected.
-   - B. Allow a task to be ticked by hand, with a typed note that says what the evidence is. Nothing is run.
-   - **Recommended: A.** B is the door the whole plan chain exists to close: a task marked done because Claude said so. If A turns out too strict for QA and ticket work, phase 3 is the place to loosen it, when `/ad:task` is built for that kind of job. Changes T1 and T3.
+   **Answer: A.** Yes, always a command. For work that is not code, the command checks that the evidence exists, for example that the screenshot file is there or the report has rows. A plan with a task that has no command is rejected. Built in T1 (`validatePlan`), T2 (`plan new` writes nothing for a rejected plan) and T3 (`done` ticks only after it ran the command). There is no way to tick a task by hand.

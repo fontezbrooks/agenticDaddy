@@ -206,6 +206,22 @@ test('a pattern from .agenticdaddy.json checks counts as a check', () => {
   assert.equal(readState(other), null, 'the pattern belongs to the repo that declares it');
 });
 
+// ad.mjs red exits 0 when the check failed. Catches: that reading as a passed check.
+test('a Bash command that runs ad.mjs red from a path that holds the word test does not clear unverified', () => {
+  for (const command of ['/Users/dev/test/plugin/bin/ad.mjs red T1', 'node "/Users/dev/tests/plugin/bin/ad.mjs" done T2', 'ad.mjs note "run the test again"']) {
+    const home = tmp();
+    edit(home, join(repo, 'src', 'a.ts'));
+    bash(home, command);
+    const s = readState(home);
+    assert.deepEqual([command, s.unverified, s.checks], [command, true, []]);
+  }
+  // A real check joined to it still counts.
+  const home = tmp();
+  edit(home, join(repo, 'src', 'a.ts'));
+  bash(home, '/Users/dev/test/plugin/bin/ad.mjs note x && npm test');
+  assert.equal(readState(home).unverified, false);
+});
+
 test('an interrupted check is not recorded as a failure', () => {
   const home = tmp();
   dispatch('PostToolUseFailure', { ...bashFail, session_id: SESSION, cwd: repo, tool_input: { command: 'npm test' }, error: 'interrupted', is_interrupt: true }, home);
@@ -240,6 +256,27 @@ test('blocks when unverified, reason lists changed files and checks', () => {
 });
 
 // Catches: a failing check followed by "done".
+// Catches: the Stop hook naming a command that isn't there, or not naming the one that is.
+test('the block reason names /ad:verify when the skill exists', () => {
+  const home = tmp();
+  edit(home, join(repo, 'src', 'a.ts'));
+  const withSkill = tmp();
+  write(join(withSkill, 'skills', 'verify', 'SKILL.md'), '---\nname: verify\ndescription: Use when work needs proof.\n---\n');
+  assert.match(stop(home, { CLAUDE_PLUGIN_ROOT: withSkill }).reason, /^Use \/ad:verify\.$/m);
+  // The plugin as shipped has the skill.
+  assert.match(stop(home).reason, /^Use \/ad:verify\.$/m);
+});
+
+test('the block reason does not name /ad:verify when the plugin has no verify skill', () => {
+  const home = tmp();
+  edit(home, join(repo, 'src', 'a.ts'));
+  const bare = tmp();
+  write(join(bare, 'skills', 'plan', 'SKILL.md'), '---\nname: plan\ndescription: Use when planning.\n---\n');
+  const reason = stop(home, { CLAUDE_PLUGIN_ROOT: bare }).reason;
+  assert.equal(/\/ad:/.test(reason), false);
+  assert.match(reason, /Run a check, read its output/);
+});
+
 test('blocks when the last check exited 1', () => {
   const home = tmp();
   writeState(home, { changed: [A], unverified: false, lastCheck: { command: 'npm test', exit: 1 } });

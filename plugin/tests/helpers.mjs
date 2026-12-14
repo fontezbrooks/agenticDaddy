@@ -63,3 +63,28 @@ export function readState(home, session = SESSION) {
 export function writeState(home, state, session = SESSION) {
   write(statePath(home, session), JSON.stringify(state));
 }
+
+// --- phase 2: the CLI and plan bodies ---
+
+export const AD = join(PLUGIN, 'bin', 'ad.mjs');
+
+// Runs ad.mjs the way the model's Bash tool does: a working folder, a session id in the environment.
+export function ad(args, { home, cwd, input = '', extra = {} } = {}) {
+  const r = spawnSync(process.execPath, [AD, ...args], { cwd, input, env: env(home, { CLAUDE_CODE_SESSION_ID: SESSION, ...extra }), encoding: 'utf8' });
+  return { status: r.status, stdout: r.stdout, stderr: r.stderr };
+}
+
+// One task in the plugin spec 6.4 format. Every field is filled, so a test changes only the one it is about.
+export function task(n, o = {}) {
+  const t = { title: `task ${n}`, files: `src/f${n}.js`, change: 'do the thing.', test: 'none', catches: 'n/a', check: 'true', expected: 'exit 0', focus: 'nothing', ...o };
+  return `- [ ] T${n} ${t.title}\n  Files: ${t.files}\n  Change: ${t.change}\n  Test: ${t.test}   Catches: ${t.catches}\n  Check: ${t.check}   Expected: ${t.expected}\n  Review focus: ${t.focus}\n`;
+}
+
+// A plan body as a skill pipes it to `ad.mjs plan new`: no front matter.
+export function body(tasks, title = 'Add slugify') {
+  return `# ${title}\nGoal: a goal.\nConstraints: none.\n\n${tasks.join('\n')}\nRulings:\n`;
+}
+
+export function plansDir(home, project) {
+  return join(home, '.claude', 'agenticdaddy', 'plans', project);
+}

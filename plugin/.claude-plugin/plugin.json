@@ -1,7 +1,7 @@
 {
   "name": "ad",
-  "version": "0.1.0",
-  "description": "agenticDaddy: one path of quality expectations for every Claude Code session. Phase 1 ships the hooks, session records and the memory adapter.",
+  "version": "0.2.0",
+  "description": "agenticDaddy: one path of quality expectations for every Claude Code session. Phase 2 adds the plan chain: /ad:plan, /ad:implement and /ad:verify, with plans that a script checks and ticks.",
   "author": { "name": "Fontez Brooks" },
   "userConfig": {
     "enabled": {

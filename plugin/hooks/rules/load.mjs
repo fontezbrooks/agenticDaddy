@@ -1,12 +1,13 @@
 // load (SessionStart): open the session with the rules, the verbs, the last record for
 // this worktree, the handoff and memory names, and project context (hooks spec 5.1,
 // plugin spec 8.4, 11). Plain text on standard output goes into Claude's context.
-// After compaction it prints only the plan line and the saved notes.
+// After compaction it prints only the plan line and the saved notes. At session start it
+// prints the plan line too, when a plan is open for this worktree.
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { read, update, root, gitInfo, project, kind } from '../lib/state.mjs';
 import { parseHeader } from '../lib/record.mjs';
-import { activePlan, planLine } from '../lib/plans.mjs';
+import { activePlan, planLine, isOpen } from '../lib/plans.mjs';
 import { memory } from '../../memory/index.mjs';
 
 const CAP = 6000;
@@ -93,9 +94,11 @@ async function fromMemory(cwd, env) {
 }
 
 function afterCompaction(state, projectName, worktree) {
+  const plan = activePlan(state, projectName, worktree);
   return [
     'agenticDaddy, after compaction.',
-    planLine(activePlan(state, projectName, worktree)),
+    planLine(plan),
+    ...(isOpen(plan) ? ['Run `ad.mjs plan status` before going on with the plan.'] : []),
     ...(state.notes.length ? ['Notes:', ...state.notes.map((note) => `- ${note}`)] : []),
     '',
   ].join('\n');
@@ -124,7 +127,9 @@ export default async function load(input, { env }) {
 
   const pluginRoot = env.CLAUDE_PLUGIN_ROOT || join(import.meta.dirname, '..', '..');
   const head = [rules(sessionKind === 'attended'), verbs(pluginRoot)].filter(Boolean).join('\n\n');
-  const tail = [await fromMemory(cwd, env), projectContext(pluginRoot, cwd, env.HOME)].filter(Boolean).join('\n\n');
+  // One folder listing and one read per plan file. No process is started.
+  const plan = activePlan(state, projectName, worktree);
+  const tail = [await fromMemory(cwd, env), isOpen(plan) && planLine(plan), projectContext(pluginRoot, cwd, env.HOME)].filter(Boolean).join('\n\n');
   // The record is the part that gives way when the cap is tight.
   const record = wrap(lastRecord(projectName, worktree), CAP - head.length - tail.length - 6);
   return ([head, record, tail].filter(Boolean).join('\n\n') + '\n').slice(0, CAP);

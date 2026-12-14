@@ -1,11 +1,14 @@
 // verify (Stop): don't finish a turn with unchecked edits (hooks spec 5.4).
 // It blocks once per turn: when stop_hook_active is true the stop goes through and one
 // note is left for the record. It runs no checks itself; that is the model's job.
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { read, update, observe } from '../lib/state.mjs';
 import { isObserve } from '../lib/flags.mjs';
 import { projectChecks } from './edits.mjs';
 
 const MAX_FILES = 20;
+const STOP_NOTE = 'verify: the turn stopped with unchecked edits';
 const DEFAULT_HINT = 'the project\'s test, typecheck or lint command';
 
 export default function verify(input, { env }) {
@@ -14,10 +17,15 @@ export default function verify(input, { env }) {
   if (state.changed.length === 0 || !(state.unverified || failed)) return null;
 
   if (input.stop_hook_active) {
-    update(input.session_id, (s) => ({ ...s, notes: [...s.notes, `verify: the turn stopped with unchecked edits (${s.changed.length} file(s)).`] }));
+    // One note, replaced each time: a run of these must not push real notes out of the list.
+    update(input.session_id, (s) => ({
+      ...s,
+      notes: [...s.notes.filter((note) => !note.startsWith(STOP_NOTE)), `${STOP_NOTE} (${s.changed.length} file(s)).`],
+    }));
     return null;
   }
 
+  const pluginRoot = env.CLAUDE_PLUGIN_ROOT || join(import.meta.dirname, '..', '..');
   const known = [...new Set([...projectChecks(input.cwd), ...state.checks.map((c) => c.command)])];
   const why = failed
     ? `The last check failed: \`${state.lastCheck.command}\` exited ${state.lastCheck.exit}.`
@@ -30,6 +38,8 @@ export default function verify(input, { env }) {
     `Checks: ${known.length ? known.map((c) => `\`${c}\``).join(', ') : DEFAULT_HINT}.`,
     'Run the check as its own command, not piped and not followed by ; or ||, so its exit code is seen.',
     'If no check applies to this change, say why in one line and stop again.',
+    // Named only when the plugin ships it, the same way load names only the verbs that exist.
+    ...(existsSync(join(pluginRoot, 'skills', 'verify', 'SKILL.md')) ? ['Use /ad:verify.'] : []),
   ].join('\n');
 
   if (isObserve(env)) {

@@ -1,8 +1,17 @@
 #!/usr/bin/env node
-// The agenticDaddy CLI. Phase 1 is the skeleton: a command table and the shared state
-// code. Phases 2 to 5 add plan, red, done, note, changed, search, remember, memory, learn.
-// An unknown command exits 2, so a skill never reads a typo as success.
+// The agenticDaddy CLI: a router. Each command is its own file under commands/, loaded
+// only when it is called. Phases 3 to 5 add changed, search, remember, memory, learn.
+// Exit codes: 0 only on success, 1 for a refusal (with the reason in one line), 2 for a
+// wrong call. A skill must never read a refusal or a typo as success.
 import { root, currentSessionId } from '../hooks/lib/state.mjs';
+
+const COMMANDS = {
+  help: { summary: 'Show this text and where state lives.' },
+  plan: { summary: 'new | status | abandon. Write a plan from standard input, show it, or retire it.', file: 'plan.mjs' },
+  red: { summary: '<task>. Run the task\'s check before the change and record that it fails.', file: 'run.mjs' },
+  done: { summary: '<task>. Run the task\'s check and tick the box only on exit 0.', file: 'run.mjs' },
+  note: { summary: '[--ruling | --tried] "<text>". Keep a note or a ruling across compaction.', file: 'note.mjs' },
+};
 
 const usage = () => [
   'Usage: ad.mjs <command> [--session <id>]',
@@ -10,19 +19,22 @@ const usage = () => [
   ...Object.entries(COMMANDS).map(([name, command]) => `  ${name.padEnd(8)} ${command.summary}`),
 ].join('\n');
 
-const COMMANDS = {
-  help: {
-    summary: 'Show this text and where state lives.',
-    run(args) {
-      console.log(`${usage()}\n\nstate: ${root()}\nsession: ${currentSessionId(process.env, args) ?? 'none'}`);
-      return 0;
-    },
-  },
-};
-
 const [name, ...args] = process.argv.slice(2);
 if (!Object.hasOwn(COMMANDS, name ?? '')) {
   console.error(`${name ? `unknown command: ${name}\n` : ''}${usage()}`);
   process.exit(2);
 }
-process.exit(await COMMANDS[name].run(args));
+if (name === 'help') {
+  console.log(`${usage()}\n\nstate: ${root()}\nsession: ${currentSessionId(process.env, args) ?? 'none'}`);
+  process.exit(0);
+}
+
+const { UsageError } = await import('./commands/context.mjs');
+try {
+  const { default: run } = await import(`./commands/${COMMANDS[name].file}`);
+  process.exitCode = await run(name, args);
+} catch (error) {
+  if (!(error instanceof UsageError)) throw error;
+  console.error(error.message);
+  process.exitCode = 2;
+}

@@ -2,9 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join, basename } from 'node:path';
-import { readFileSync, readdirSync, existsSync, utimesSync, copyFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, utimesSync, renameSync } from 'node:fs';
 import { parseHeader } from '../hooks/lib/record.mjs';
-import { dispatch, fixture, gitRepo, tmp, write, readState, writeState, SESSION } from './helpers.mjs';
+import { ad, body, task, plansDir, dispatch, fixture, gitRepo, tmp, write, readState, writeState, SESSION } from './helpers.mjs';
 
 const expansion = fixture('verb/user-prompt-expansion.json');
 const stopEvent = fixture('Stop/stop.json');
@@ -48,10 +48,90 @@ test('a command that is not the plugin\'s own is ignored', () => {
   assert.equal(readState(home), null);
 });
 
+// A draft written by the real CLI: `ad.mjs plan new`, standard size, attended. `daysOld` moves the date in its file name back.
+function draft(home, { daysOld = 0, title = 'Add slugify' } = {}) {
+  const r = ad(['plan', 'new', '--size', 'standard'], { home, cwd: repo, input: body([task(1), task(2)], title), extra: { CLAUDE_CODE_SESSION_ID: 'planner' } });
+  assert.equal(r.status, 0, r.stderr);
+  const dir = plansDir(home, project);
+  const name = readdirSync(dir).find((n) => readFileSync(join(dir, n), 'utf8').includes(`# ${title}\n`));
+  const date = new Date(Date.now() - daysOld * 86400000).toISOString().slice(0, 10);
+  const file = join(dir, name.replace(/^\d{4}-\d\d-\d\d/, date));
+  renameSync(join(dir, name), file);
+  return { file, text: readFileSync(file, 'utf8') };
+}
+
+test('a bare /ad:implement stamps a draft that plan new wrote, by: typed', () => {
+  const home = tmp();
+  const { file, text } = draft(home);
+  assert.deepEqual(text.split('\n').slice(1, 3), ['status: draft', 'approved:']);
+  typed(home, 'implement');
+  const lines = readFileSync(file, 'utf8').split('\n');
+  assert.equal(lines[1], 'status: approved');
+  assert.match(lines[2], /^approved: \d{4}-\d\d-\d\dT[\d:.]+Z, by: typed$/);
+  const before = text.split('\n');
+  assert.deepEqual(lines.filter((_, i) => i !== 1 && i !== 2), before.filter((_, i) => i !== 1 && i !== 2), 'only those two lines change');
+  assert.equal(readState(home).activePlan, file);
+  // The plan is now one that ad.mjs done accepts.
+  assert.equal(ad(['done', 'T1'], { home, cwd: repo }).status, 0);
+});
+
+// Open question 1. Catches: "/ad:implement fix the login bug" approving an unrelated plan that was waiting.
+test('/ad:implement with words after it stamps nothing and logs the verb', () => {
+  const home = tmp();
+  const { file, text } = draft(home);
+  typed(home, 'implement', 'fix the flaky checkout test');
+  typed(home, 'implement', ' x ');
+  assert.equal(readFileSync(file, 'utf8'), text);
+  const s = readState(home);
+  assert.deepEqual(s.verbs.map((v) => [v.verb, v.args]), [['implement', 'fix the flaky checkout test'], ['implement', ' x ']]);
+  assert.equal(s.activePlan, null);
+});
+
+test('/ad:implement followed only by spaces is the bare command', () => {
+  const home = tmp();
+  const { file } = draft(home);
+  typed(home, 'implement', '  ');
+  assert.equal(readFileSync(file, 'utf8').split('\n')[1], 'status: approved');
+});
+
+// Open question 2. Catches: a bare /ad:implement approving a plan from three weeks ago.
+test('a draft older than 7 days is not stamped, and one 7 days old is', () => {
+  const stale = tmp();
+  const old = draft(stale, { daysOld: 8 });
+  typed(stale, 'implement');
+  assert.equal(readFileSync(old.file, 'utf8'), old.text);
+  assert.deepEqual(readState(stale).verbs.map((v) => v.verb), ['implement']);
+  assert.equal(readState(stale).activePlan, null);
+
+  const fresh = tmp();
+  const week = draft(fresh, { daysOld: 7 });
+  typed(fresh, 'implement');
+  assert.equal(readFileSync(week.file, 'utf8').split('\n')[1], 'status: approved');
+});
+
+// Catches: a ruling added to an old draft making it look new again.
+test('a stale draft stays stale after a ruling is written into it', () => {
+  const home = tmp();
+  const old = draft(home, { daysOld: 20 });
+  assert.equal(ad(['note', '--ruling', 'still thinking', '--plan', old.file], { home, cwd: repo }).status, 0);
+  typed(home, 'implement');
+  assert.equal(readFileSync(old.file, 'utf8').split('\n')[1], 'status: draft');
+});
+
+test('a draft with no approved line gets one', () => {
+  const home = tmp();
+  const file = write(join(plansDir(home, project), 'handmade.md'), `---\nstatus: draft\nsize: standard\nworktree: ${repo}\nbranch: main\ndesign: none\n---\n${body([task(1)])}`);
+  typed(home, 'implement');
+  const lines = readFileSync(file, 'utf8').split('\n');
+  assert.equal(lines[1], 'status: approved');
+  assert.match(lines[2], /^approved: \S+, by: typed$/);
+  assert.deepEqual(lines.slice(3, 8), ['size: standard', `worktree: ${repo}`, 'branch: main', 'design: none', '---']);
+});
+
 test('/ad:implement stamps the newest draft for this worktree', () => {
   const home = tmp();
-  const older = plan(home, '2026-12-01-older', { ageSeconds: 3600 });
-  const newest = plan(home, '2026-12-02-newest', { ageSeconds: 60 });
+  const older = plan(home, 'older', { ageSeconds: 3600 });
+  const newest = plan(home, 'newest', { ageSeconds: 60 });
   typed(home, 'implement');
   const lines = readFileSync(newest.file, 'utf8').split('\n');
   assert.equal(lines[1], 'status: approved');
@@ -81,8 +161,8 @@ test('an approved plan is untouched', () => {
 
 test('no draft: the verb is logged and no plan file changes', () => {
   const home = tmp();
-  typed(home, 'implement', 'now');
-  assert.deepEqual(readState(home).verbs.map((v) => [v.verb, v.args]), [['implement', 'now']]);
+  typed(home, 'implement');
+  assert.deepEqual(readState(home).verbs.map((v) => [v.verb, v.args]), [['implement', '']]);
   assert.equal(existsSync(join(home, '.claude', 'agenticdaddy', 'plans')), false);
 });
 

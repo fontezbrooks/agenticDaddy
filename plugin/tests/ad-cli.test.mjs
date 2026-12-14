@@ -32,3 +32,9 @@ test('help reports the session id it would use', () => {
   assert.match(ad(['help'], { CLAUDE_CODE_SESSION_ID: 'sess-42' }).stdout, /session: sess-42/);
   assert.match(ad(['help']).stdout, /session: none/);
 });
+
+// Catches: a command a skill names that the CLI does not have.
+test('help lists plan, red, done and note', () => {
+  const out = ad(['help']).stdout;
+  for (const name of ['plan', 'red', 'done', 'note']) assert.match(out, new RegExp(`^  ${name}\\s+\\S`, 'm'), name);
+});

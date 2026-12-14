@@ -1,0 +1,55 @@
+---
+name: implement
+description: Use when an approved plan should be run task by task, or when a decided change should be made now.
+allowed-tools: Bash(ad.mjs:*), Read, Grep, Glob
+---
+
+# /ad:implement
+
+Run the plan that is on disk, one task at a time. A script ticks each task, after it ran the task's check. Never commit.
+
+Request: $ARGUMENTS
+
+The plan for this worktree, read from disk just now:
+
+!`ad.mjs plan status`
+
+## Rules
+
+1. **Start from the plan printed above, not from memory.** After a compaction, or when unsure where the work stands, run `ad.mjs plan status` again.
+
+2. **Words after the command mean a new job.** If "Request:" above holds a job, that job is the work, not the plan above. A draft that is waiting was not approved by this command: leave it alone and go to rule 5 with the request. The one exception is a request that only says to go on with the plan above.
+
+3. **Approval.** Never tick a task on a draft, and never work on a draft's tasks. When the plan above is a draft:
+   - A person is here: show its title, goal and tasks, and stop with "Type /ad:implement to approve." If it says the draft is more than 7 days old, say so and that `/ad:plan` writes a fresh one.
+   - Nobody is here: run `ad.mjs note "stopped: the plan is a draft and nobody is here to approve it"` and end.
+
+   Starting this skill yourself approves nothing. Only a typed `/ad:implement` with nothing after it approves a draft. `ad.mjs done` refuses a draft anyway.
+
+4. **The plan on disk is not what was just discussed.** If the plan above is about something other than what this conversation decided, stop and say so. Do not run it. Name `/ad:plan` for a new plan.
+
+5. **No plan** (`Plan: none`, or a new job from rule 2). Size the work first:
+   - Trivial (one file, a few lines, no behaviour at risk): make the change, then run the verify skill. No plan file.
+   - Anything more: read `${CLAUDE_PLUGIN_ROOT}/skills/plan/SKILL.md` and write the plan with `ad.mjs plan new`, from this conversation or from the "Landed" block in the last session record.
+   - A plan that comes back approved (small, or written with nobody here) runs now. A draft is shown, and the turn stops for approval as in rule 3.
+
+6. **Per task, in order.**
+   - A `Test: new` task: read `${CLAUDE_PLUGIN_ROOT}/skills/verify/writing-good-tests.md`. Write the test. Run `ad.mjs red T1` before the change. It must record a failing run. If it says the check passes, the test catches nothing yet: fix the test, not the record.
+   - Make the change the task's `Change:` describes.
+   - Run `ad.mjs done T1`. It runs the task's `Check` and ticks the box only on exit 0. If it fails, read the output, fix the cause and run it again.
+   - Never tick a box, add a `Red:` or `Done:` line, or change the status by editing the plan file. Never change a test or a check so that it passes.
+   - A task that turns out to need no change still goes through `ad.mjs done`: its check must pass.
+
+7. **Rulings, not stalls.** Decide a small ambiguity yourself and log it:
+   `ad.mjs note --ruling "<what>. Why: <why>. Cost if wrong: <cost>."`
+   Use `ad.mjs note "<text>"` for anything else that must survive a compaction.
+
+8. **Four things always stop the run:** a destructive operation, a security-sensitive action, an effect outside the worktree, and a plan too broken to guess (a task whose `Check` can't work is one). With a person here, say which and why, and wait. With nobody here, run `ad.mjs note "stopped: <reason>"` and end.
+
+9. **Never commit,** push or open a PR.
+
+## Stop
+
+When `ad.mjs done` says the plan is done: run the verify skill, then list the rulings made in this run, each in one line. Last line: "Next: /ad:git." That command arrives in a later version of this plugin. Until then the line is: "Done and verified. Commit when you say so."
+
+If the run stopped early, the last line says which task is next and why it stopped.
