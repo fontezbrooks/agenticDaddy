@@ -45,7 +45,7 @@ Check against plugin spec section 14: the phase 4 row is "`save` and `load` skil
 
 ## WHAT PHASES 1 TO 3 ALREADY BUILT, AND WHAT PHASE 4 DOES WITH IT
 
-Read from the code on `main` at 756d47a, not from the spec. Claude Code on this Mac is 2.1.346 and Node is 24.16. The suite on `main` has 365 tests and all pass.
+Read from the code on `main` at 67226e8, not from the spec. That is `main` with PR 7 merged. Claude Code on this Mac is 2.1.346 and Node is 24.16. The suite on `main` has 381 tests and all pass.
 
 | Code on main | What it does today | Phase 4 |
 |---|---|---|
@@ -55,14 +55,14 @@ Read from the code on `main` at 756d47a, not from the spec. Claude Code on this 
 | `plugin/memory/backends/files.mjs` | The same Markdown under `~/.claude/agenticdaddy/memory/` | No change. It is the other end of every `migrate` test |
 | `plugin/tests/memory-contract.test.mjs` | One contract, run on both backends | Gets the `migrate` case that phase 1 left for phase 4 (T10) |
 | `plugin/hooks/rules/load.mjs`, `fromMemory()` | At `startup`, `resume` and `clear`: prints the handoff (`ad/handoff`, up to 1,200 characters) and the names of this project's memories | Prints the summary once, not twice. Its parts are exported for `ad.mjs load` (T5, T6) |
-| `plugin/hooks/rules/load.mjs`, `rules()` | Seven working rules. None says what to do when the person says "remember this" | One more line names `ad.mjs remember` (T5) |
+| `plugin/hooks/rules/load.mjs`, `rules()` | Seven working rules, and since PR 7 the two stack rules and a line about bun. None says what to do when the person says "remember this" | One more line names `ad.mjs remember` (T5) |
 | `plugin/hooks/rules/load.mjs`, `verbs()` | One `/ad:` line per skill folder | No change. `/ad:load` and `/ad:save` appear by themselves |
 | `plugin/hooks/lib/state.mjs` | The state has a `summary` field. Nothing writes it | `note --save` writes it (T4) |
 | `plugin/hooks/lib/record.mjs`, `buildRecord()` | Prints `## Summary` first, from the state's `summary`, then notes, rulings and the last message | No change to the format. `parseRecord()` is added beside `parseHeader()`, for search (T7) |
 | `plugin/hooks/rules/save.mjs` | Writes the record at every Stop and at SessionEnd. Removes headless records older than 30 days. Never writes memory | No change. A test now holds "never writes memory" (T4) |
 | `plugin/hooks/rules/verb.mjs` | Logs every typed `/ad:` verb with its words | No change. `note --save` reads that log (T4) |
 | `plugin/bin/commands/note.mjs` | A note is one line of at most 300 characters from the command line | `--save` reads a longer text from standard input (T4) |
-| `plugin/bin/ad.mjs` | Routes `help`, `plan`, `red`, `done`, `note`, `changed` | Adds `remember`, `memory`, `load`, `search`, each in its own file under `commands/` |
+| `plugin/bin/ad.mjs` | Routes `help`, `plan`, `red`, `done`, `note`, `changed`, and since PR 7 `bun` | Adds `remember`, `memory`, `load`, `search`, each in its own file under `commands/` |
 | `plugin/bin/commands/changed.mjs` | Lists what this session changed, from the state and from git | No change. The `save` skill opens with it (T11) |
 | `plugin/skills/implement/SKILL.md`, rule 5 | With no plan, writes one "from this conversation or from the Landed block in the last session record" | Reads the summary first, then the block (T12) |
 | `plugin/skills/verify/SKILL.md` and `git/SKILL.md`, stop lines | Say `/ad:save` "arrives in a later version" | Name `/ad:save` plainly (T12) |
@@ -94,17 +94,11 @@ One thing the design says and this plan does not build: plugin spec 5 lists the 
 
 ## WHAT PR 7 CHANGES
 
-[PR 7](https://github.com/fontezbrooks/agenticDaddy/pull/7) (React or Next.js and bun as defaults) was open when this plan was written. It changes nothing in what phase 4 builds or in what order. It touches three things phase 4 also touches:
+[PR 7](https://github.com/fontezbrooks/agenticDaddy/pull/7) (React or Next.js and bun as defaults) was open when this plan was started and was merged before it was finished. The plan is written against `main` with PR 7 in it. PR 7 changes nothing in what phase 4 builds or in what order. Three things in it matter to the build:
 
-- **`plugin/bin/ad.mjs`.** PR 7 adds one row to the command table, `bun`. Phase 4 adds four rows to the same table. A merge conflict there is one line.
-- **`plugin/hooks/rules/load.mjs`.** PR 7 gives `rules()` a second argument and two or three more lines. T5 adds one line to the same function. Same kind of conflict.
-- **`plugin/tests/ad-cli.test.mjs`.** PR 7 and phase 4 both change the test that lists the commands `help` prints.
-
-And it takes room in the session-start text. Measured on `main`: the rules and the eight verb lines are 1,700 characters. PR 7 adds about 330, and about 400 more in a session where bun is missing and a person is asked. Phase 4 adds about 450 (two verb lines and the remember line). So the head is about 2,500 to 2,900 characters. With a full handoff (1,200), the memory names (up to 600) and a plan line, the last record is left with about 1,000 to 1,500 characters. That is why T5 stops printing the summary twice, and why T5's test is written against the head as it is after PR 7.
-
-What PR 7 calls "remember" is not memory. `ad.mjs bun no` writes an empty marker file, `~/.claude/agenticdaddy/no-bun`. It is a setting. `remember`, `search` and `memory migrate` do not read it, copy it or remove it.
-
-So: cut the phase 4 branch from `main` after PR 7 is merged. If PR 7 is still open then, cut it from `main` anyway, and whichever merges second resolves the three small conflicts above.
+- **The same files.** PR 7 added one row to the command table in `plugin/bin/ad.mjs` (`bun`), gave `rules()` in `plugin/hooks/rules/load.mjs` a second argument and three more lines, and changed the test in `plugin/tests/ad-cli.test.mjs` that lists the commands `help` prints. Phase 4 adds four rows to that table (T1, T2, T6, T7), one line to that function (T5), and four names to that test. Since PR 7 is merged, there is nothing to resolve: the build branch starts from it.
+- **Room in the session-start text.** Measured on `main` after PR 7, in a repo with no record and bun on the path: the rules and the eight verb lines are 1,988 characters. It was 1,700 before PR 7. In a session where bun is missing and a person is asked, the bun line adds about 350 more. Phase 4 adds about 450 (two verb lines and the remember line). So the head is about 2,450 to 2,800 of the 6,000 characters. With a full handoff (1,200), the memory names (up to 600) and a plan line, the last record is left with about 1,200 to 1,600. That is why T5 stops printing the summary twice, and T5's test is written against this head.
+- **A word.** What PR 7 calls "remember" is not memory. `ad.mjs bun no` writes an empty marker file, `~/.claude/agenticdaddy/no-bun`. It is a setting. `remember`, `search` and `memory migrate` do not read it, copy it or remove it.
 
 ## WHAT `memory migrate` READS, WRITES AND LEAVES ALONE
 
@@ -328,7 +322,7 @@ T3 and the `differs` row of T9 and T10 are written to the recommended answers of
   Test: new Catches: the summary printed twice, pushing the last message and the open questions out of the 6,000 characters. A person saying "remember this" in a session whose start text never named the command.
   Red first: "startup names ad.mjs remember, in an attended and in a bot session", "after a note --save and a Stop, startup prints the summary's text once", "with a 1,000-character handoff, ten skill folders and an open plan, startup still prints the record's Last message heading", "a record whose summary differs from the handoff is printed with its own summary", "output is never over 6,000 characters" (the phase 1 test, run with a full handoff), "compact still prints only the plan line and the notes".
   Check: `node --test 'plugin/tests/load.test.mjs' 'plugin/tests/skills.test.mjs' && node plugin/tests/cost.mjs` Expected: exit 0 for both.
-  Review focus: the third test makes its ten skill folders in a temporary plugin root, so it does not depend on T11 and T12. Write it against the head as it is after PR 7. If S2 found that a record can be stale at the next start, check that the handoff is the part that is always printed.
+  Review focus: the third test makes its ten skill folders in a temporary plugin root, so it does not depend on T11 and T12. If S2 found that a record can be stale at the next start, check that the handoff is the part that is always printed.
 
 - [ ] T6 `ad.mjs load`
   Goal: `/ad:load` shows the last record and the handoff on request (plugin spec 6.11).
