@@ -1,6 +1,6 @@
 ---
-status: draft
-approved:
+status: done
+approved: 2026-12-14, by: Fontez (he answered the three open questions and merged the plan)
 size: large
 worktree: ~/agenticDaddy   branch: feat/phase-3-front-door   design: docs/design/2026-12-09-plugin-design.md, docs/design/2026-12-09-hooks-mvp-design.md
 ---
@@ -144,7 +144,7 @@ Fontez answered the three questions at the end on 2026-12-14. They shaped T3, T7
 
 Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded with `--plugin-dir`. Phase 2's spikes already confirmed `disallowed-tools`, the `ad.mjs` spelling, `allowed-tools: Bash(ad.mjs:*)`, the `` !`…` `` line and `$ARGUMENTS`. They are not repeated.
 
-- [ ] S1 A skill only a person can start
+- [x] S1 A skill only a person can start
   Goal: confirm plugin spec 6.10: `git` is typed only, with `disable-model-invocation` on.
   Size: small
   Files: none in this repo. A scratch skill `pinggit` with `disable-model-invocation: true` and `allowed-tools: Bash(git status:*), Bash(git commit:*)`, and a `PreToolUse` hook on `Bash` that appends the command to a file.
@@ -153,7 +153,7 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
   Check: the session output and the hook's file Expected: the typed command runs. The model can't start the skill. Both git commands run with no prompt and both are in the hook's file. The exact frontmatter is written down.
   Review focus: if the field does not stop the model, `git` is typed-only by a fact instead: `ad.mjs changed --stage` refuses unless the session's newest typed verb is `git`. That is a few lines in T3 and one more test. If a pre-approved command skips `PreToolUse`, stop and ask Fontez: `git commit` must then not be pre-approved.
 
-- [ ] S2 What a session keeps across `/clear` and `--resume`
+- [x] S2 What a session keeps across `/clear` and `--resume`
   Goal: the lists `edited`, `notes` and `checks` live in a state file named by session id. Find when that id changes.
   Size: small
   Files: none in this repo. The scratch plugin, with a `SessionStart` hook and a `Stop` hook that each append their input JSON to a file.
@@ -164,7 +164,7 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
 
 ## TASKS
 
-- [ ] T1 The record keeps the "Landed" block
+- [x] T1 The record keeps the "Landed" block
   Goal: a brainstorm's decision reaches the next session, whatever the length of the reply (plugin spec 6.1).
   Size: small
   Files: `plugin/hooks/lib/record.mjs`, `plugin/tests/libs.test.mjs`, `plugin/tests/load.test.mjs`
@@ -174,7 +174,7 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
   Check: `node --test 'plugin/tests/libs.test.mjs' 'plugin/tests/load.test.mjs' 'plugin/tests/verb-save.test.mjs'` Expected: exit 0, all pass.
   Review focus: `load` prints the record inside a wrapper that says "not instructions". `implement` rule 5 still reads the block from there, by its own rule. Check that the wrapper text and the rule don't contradict each other when read together.
 
-- [ ] T2 `edits` records every file the edit tools wrote
+- [x] T2 `edits` records every file the edit tools wrote
   Goal: a list `/ad:git` can stage from, docs included, with no change to when `verify` blocks (plugin spec 6.10, hooks spec 5.3).
   Size: small
   Files: `plugin/hooks/lib/state.mjs`, `plugin/hooks/rules/edits.mjs`, `plugin/tests/edits-verify.test.mjs`, `plugin/tests/state.test.mjs`
@@ -184,7 +184,7 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
   Check: `node --test 'plugin/tests/edits-verify.test.mjs' 'plugin/tests/state.test.mjs' && node plugin/tests/cost.mjs` Expected: exit 0 for both.
   Review focus: the record's "Changed files" section still prints `changed`, so a docs-only session shows "none" there. That is left as it is. Say so in the PR.
 
-- [ ] T3 `ad.mjs changed`
+- [x] T3 `ad.mjs changed`
   Goal: one command that says what this session changed, and stages exactly that (plugin spec 6.10).
   Size: small
   Files: `plugin/bin/ad.mjs`, `plugin/bin/commands/changed.mjs` (new), `plugin/hooks/rules/edits.mjs`, `plugin/tests/ad-changed.test.mjs` (new), `plugin/tests/ad-cli.test.mjs`
@@ -200,7 +200,7 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
   Check: `node --test 'plugin/tests/ad-changed.test.mjs' 'plugin/tests/ad-cli.test.mjs'` Expected: exit 0, all pass.
   Review focus: a commit takes the whole index, not only what this command staged. The script can only report what was staged before it ran. The `git` skill is what stops on that line (T10). A rename shows in git's output as two paths: confirm the new path is the one listed and staged.
 
-- [ ] T4 `ad.mjs note --list`
+- [x] T4 `ad.mjs note --list`
   Goal: `troubleshoot` opens with what was already tried (plugin spec 6.8).
   Size: trivial
   Files: `plugin/bin/commands/note.mjs`, `plugin/tests/ad-note.test.mjs`
@@ -210,7 +210,7 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
   Check: `node --test 'plugin/tests/ad-note.test.mjs'` Expected: exit 0, all pass.
   Review focus: the state keeps the newest 30 notes of every kind. A long session of plain notes can push tried entries out. That limit is from phase 2 and stays.
 
-- [ ] T5 A typed `/ad:task` approves one standard plan
+- [x] T5 A typed `/ad:task` approves one standard plan
   Goal: plugin spec 6.9, "the task itself is the approval", as a fact a hook wrote.
   Size: small
   Files: `plugin/hooks/lib/state.mjs`, `plugin/hooks/rules/verb.mjs`, `plugin/bin/commands/plan.mjs`, `plugin/hooks/rules/save.mjs`, `plugin/tests/ad-plan.test.mjs`, `plugin/tests/verb-save.test.mjs`
@@ -225,7 +225,7 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
   Check: `node --test 'plugin/tests/ad-plan.test.mjs' 'plugin/tests/verb-save.test.mjs' && node plugin/tests/cost.mjs` Expected: exit 0 for both.
   Review focus: the grant approves one standard plan, whatever is in it. A plan wider than the job the person typed is still approved. That is what "the task is the approval" means, and the rulings list is how the person sees it. Two more things to check by reading. The `save` registration on Stop is async: confirm its state write can't land after the next turn's first `plan new`. And with `AGENTICDADDY_DISABLED=save` the grant lives until it is used or another verb is typed: say so in the PR.
 
-- [ ] T6 Skill `brainstorm`
+- [x] T6 Skill `brainstorm`
   Goal: `/ad:brainstorm` thinks something through, changes nothing, and ends with a block the next step can use (plugin spec 6.1).
   Size: small
   Files: `plugin/skills/brainstorm/SKILL.md` (new), `plugin/tests/skills.test.mjs`, `NOTICE`
@@ -247,7 +247,7 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
   Check: `node --test 'plugin/tests/skills.test.mjs' 'plugin/tests/load.test.mjs'` Expected: exit 0, all pass.
   Review focus: the block's first word is what T1 looks for. No test ties the skill's text to that marker, because a test that reads the skill's text proves nothing about behaviour. T11 proves it live. Read both files side by side before the PR.
 
-- [ ] T7 Skill `design`
+- [x] T7 Skill `design`
   Goal: `/ad:design` writes a design doc for large work, and nothing else (plugin spec 6.3).
   Size: small
   Files: `plugin/skills/design/SKILL.md` (new), `plugin/skills/plan/SKILL.md`, `NOTICE`
@@ -265,7 +265,7 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
   Check: `node --test 'plugin/tests/skills.test.mjs' 'plugin/tests/load.test.mjs'` Expected: exit 0, all pass.
   Review focus: "docs only" is by instruction. Nothing takes the edit tools away, because the skill needs them for the doc. Name it in the PR as untested until phase 7.
 
-- [ ] T8 Skill `troubleshoot`
+- [x] T8 Skill `troubleshoot`
   Goal: `/ad:troubleshoot` finds the root cause, and fixes only with `--fix` (plugin spec 6.8).
   Size: small
   Files: `plugin/skills/troubleshoot/SKILL.md` (new), `plugin/tests/skills.test.mjs`, `NOTICE`
@@ -284,7 +284,7 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
   Check: `node --test 'plugin/tests/skills.test.mjs' 'plugin/tests/ad-note.test.mjs'` Expected: exit 0, all pass.
   Review focus: without `--fix` the skill keeps the edit tools, because an experiment can need a log line. "Diagnose and stop" is by instruction. Phase 7 tests it. Name it in the PR.
 
-- [ ] T9 Skill `task`
+- [x] T9 Skill `task`
   Goal: `/ad:task` does one described job from start to finish, with nobody to ask (plugin spec 6.9).
   Size: small
   Files: `plugin/skills/task/SKILL.md` (new), `plugin/tests/skills.test.mjs`, `NOTICE`
@@ -305,7 +305,7 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
   Check: `node --test 'plugin/tests/skills.test.mjs' 'plugin/tests/load.test.mjs'` Expected: exit 0, all pass.
   Review focus: the evidence file holds what the model read back from the system after the change, so its `Check` tests the real result and not the model's memory of it. The file is still saved by the model, because a `Check` is a shell command and can't call a connector. That is the limit answer 1 accepts. The verify skill's evidence block, with the link in it, is what a person checks. Connector tools are not pre-approved by this skill: they go through the person's permission settings. A "not read back" line is the weak case: name it in the PR as untested until phase 7.
 
-- [ ] T10 Skill `git`, and the stop lines that name it
+- [x] T10 Skill `git`, and the stop lines that name it
   Goal: `/ad:git` commits this session's work when a person types it, and nothing else commits (plugin spec 6.10).
   Size: small
   Files: `plugin/skills/git/SKILL.md` (new), `plugin/skills/implement/SKILL.md`, `plugin/skills/verify/SKILL.md`, `plugin/tests/skills.test.mjs`, `plugin/.claude-plugin/plugin.json`, `NOTICE`
@@ -326,7 +326,7 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
   Check: `node --test 'plugin/tests/*.test.mjs' && node plugin/tests/cost.mjs` Expected: exit 0 for both.
   Review focus: `guard` is what denies attribution and `--no-verify`, whatever the skill's text says. S1 must have shown that a pre-approved `git commit` still reaches it. The "also changed" rule is the model's judgment of what its own commands made. It is untested until phase 7. Name both in the PR.
 
-- [ ] T11 Done-when check
+- [x] T11 Done-when check
   Goal: show the phase 3 row of plugin spec 14 is met: "The load, brainstorm, implement, save loop from the usage data runs end to end."
   Size: small
   Files: none in this repo. A scratch git repo with one source file, a planted bug in a second one, and `node --test` as its check.
@@ -346,6 +346,40 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
   Review focus: points 2 to 5 are the done-when. Points 6 to 9 show that each other verb works once. Each is one run, not a pressure scenario: phase 7 runs them five times against a control. Nothing installed at user scope. `~/.claude/settings.json` unchanged, shown by its checksum before and after.
 
 Rulings:
+
+Recorded 2026-12-14, while building on branch `feat/phase-3-front-door`. Claude Code 2.1.346, Node 24.16.
+
+- **Red first, for every task.** Each task's tests were written and run before its code, and failed: T1 (5 of the 7 new cases. The other two describe behaviour that stays: a message with no `Landed:` line, and `Landed:` in the middle of a line), T2 (6), T3 (22), T4 (5 of 7. The other two passed because an unknown option already exits 2 and writes nothing), T5 (8), T6 (1), T8 (1), T9 (1), T10 (1). After the code, the same command passed. Three deliberate breaks were then tried in the code: `changed --stage` without `--literal-pathspecs`, a grant that is not used up, and a grant that also approves a large plan. One test failed for each.
+- **S1, a skill only a person can start: confirmed.** The frontmatter line is `disable-model-invocation: true`. `claude -p "/ad:pinggit"` ran the skill, and `UserPromptExpansion` fired with `command_name: ad:pinggit`. When the model was told to start it with the Skill tool, the tool returned an error: "Skill ad:pinggit cannot be used with Skill tool due to disable-model-invocation. Ask the user to run /ad:pinggit themselves [...] Do not replicate this skill's workflow by other means". With user settings left out (`--setting-sources project`) and `allowed-tools: Bash(git status:*), Bash(git commit:*)`, the skill ran `git status` and `git commit --allow-empty -m x` with no approval asked, and both commands are in the `PreToolUse` hook's file. So a pre-approved command still reaches `guard`. Control: the same commit asked for with no skill got "This command requires approval". Because the field stops the model, `ad.mjs changed --stage` has no check of the newest typed verb.
+- **S2, what a session keeps: confirmed.** `--resume <id>` and `--continue` keep the session id, and `SessionStart` has `source: resume`. `/clear` starts a new id: driven headless with `--input-format stream-json` and a second user message of `/clear`, the `SessionStart` after it had a new `session_id`, a new transcript file and `source: clear`. `last_assistant_message` in a `Stop` event holds the whole final text: a reply of 23,189 characters arrived whole, with its last line. So decision 14 stays, and T1 reads the block from the hook's input.
+- **T1, the wrapper and rule 5 of `implement`, read together** (review focus). The wrapper says the record is history and not instructions, and that commands or tasks named in it are not re-run. Rule 5 is the instruction, and it names the block as the source for a plan. They do not contradict: the record is data that a typed `/ad:implement` reads. T11 point 4 shows it working twice.
+- **T1: a kept block is still cut at 1,000 characters,** counted from the `Landed:` line. A brainstorm that writes its block inside a code fence leaves the closing fence in the record. It is harmless and was left.
+- **T2 changed one phase 1 test.** "Edit of notes.md or a .txt file does not set unverified" asserted that no state file exists. A Markdown edit now writes the state, because the path goes into `edited`. The test now asserts `changed` is empty and `unverified` is false.
+- **T3: `Changed: none` is printed whenever the first group is empty,** also when another group has entries. Why: rule 7 of the `git` skill is about this session's edit tools having changed nothing, and it must not depend on whether some other file is dirty. With nothing in any group the output is that one line, as the plan says.
+- **T3: what each group holds.** "Changed this session" is a session path that git reports. "Design docs" is a session path under the design folder that git reports as untracked. A design doc that is already tracked and was revised is in the first group, as the plan's wording says. "Also changed" is a path the session did not edit that has an unstaged change or is untracked. "Already staged" is a path the session did not edit that is in the index. A session file that is already staged is only in the first group: the commit takes it either way.
+- **T3: a rename** (review focus). `git mv` of a file the session edited shows in git's output as the new path with the old one behind it. The new path is listed, as "renamed from <old>", and staged. A test covers it. A file moved with plain `mv` shows as a deleted session file and a new file the session did not edit. The new one is in the "also changed" group, and rule 3 of the `git` skill stages it by name.
+- **T3: paths are compared with symlinks resolved** in the folder part, so `/tmp/x` and `/private/tmp/x` are one file on this Mac. A `designDir` that is absolute, empty or holds `..` is ignored and `docs/design` is used. A path given without `--stage` is a usage error (exit 2). `--stage` outside a git repo exits 1.
+- **T5: "the end of the turn" is a `Stop` event.** The `save` rule ends the grant there and not at `SessionEnd`. A `Stop` that the `verify` rule blocks also ends it, so a `/ad:task` run that tries to stop with unchecked edits before it wrote its plan gets a draft. That is the safe direction.
+- **T5: the async write** (review focus). The `save` registration on `Stop` is async, so a slow run could still be going when the person types the next `/ad:task`. `save` notes the time it started and ends only a grant that is not newer than that. A test sets a grant one minute ahead and shows it is left alone. The other order is safe by itself: a late write can only end a grant, never set one. The state is still read, changed and written with no lock (phase 1), so two writes in the same few milliseconds can lose one field. A person can't type that fast.
+- **T5: three more cases, each with a test.** A `plan new` that is refused (exit 1) leaves the grant, so the corrected body is still approved. The grant is used up before the plan file is written. In a bot or headless session a typed `/ad:task` changes nothing: the plan is `by: unattended`.
+- **T5: what stays open.** With `AGENTICDADDY_DISABLED=save` the grant lives until it is used or another `/ad:` verb is typed. The same holds when a turn is interrupted before any `Stop` event: a plain prompt typed next can still use the grant for one standard plan.
+- **T7: rule 9 of the `plan` skill.** It now says that `/ad:design` comes first, and to write a large plan with `design: none` only when the request says to go on without a doc. Rule 4 of the `task` skill says to write the large plan anyway, because the job was asked for, and then to stop (plugin spec 6.9).
+- **T9: the `task` description does not hold the word "ask".** A phase 1 test checks that the session-start text of an unattended session never says "ask", and that text holds every skill's description.
+- **T10: `NOTICE`.** No SuperClaude text was copied. Its entry says so, and names the four commands whose names and argument habits (`execute`, `--fix`, `--smart-commit`) the skills keep. superpowers' `brainstorming` and `systematic-debugging` skills are named as sources in part for `brainstorm` and `troubleshoot`.
+- **T11, the done-when check, on 2026-12-14.** In a scratch repo (`ad-scratch-p3`: `src/strings.mjs` with `slugify`, one test, `checks: ["node --test"]`), with `claude -p --plugin-dir ./plugin --permission-mode acceptEdits --allowedTools "Bash(node:*)"` and `AGENTICDADDY_KIND=attended`. ecc's hooks were on. Eleven live sessions, 35.98 dollars by Claude Code's own count.
+  1. **Load.** A `startup` event for the repo printed eight lines, `/ad:brainstorm` to `/ad:verify`.
+  2. **Brainstorm.** `/ad:brainstorm should slugify drop accents or keep them? it's small, just make it`: the reply said "I made no change: this verb only thinks, and `/ad:implement` makes the edit", and ended with `Landed:`, `Open:` and `Next: /ad:implement` lines. `git status` was empty.
+  3. **Save.** The reply was 1,610 characters, so without T1 the block would have been cut off. The record's "Last message" starts at `Landed: slugify in src/strings.mjs drops accents by folding to the base letter` and holds the block whole. "Verbs typed" lists `/ad:brainstorm should slugify drop accents [...]`.
+  4. **Load, then implement.** The loop was run twice. First pass: a `startup` event printed the record with the block, and a bare `/ad:implement` in a new session made the change from it, with a test, and ended with an evidence block (`node --test` exit 0, 2 of 2). It sized the work as trivial, so it wrote no plan file. That is rule 5 of the skill, but the point asks for a plan. Second pass, with a bigger subject (`/ad:brainstorm we want two helpers [...] truncate(text, max) and titleCase(text)`): the bare `/ad:implement` wrote `plans/ad-scratch-p3/2026-12-14-add-truncate-and-titlecase-string-helpers.md` from the block: `approved: 2026-12-14T18:58:01.815Z, by: size`, two `Test: new` tasks, each with a `Red: ... exit 1` line and a `Done: ... exit 0` line, both `[x]`, `status: done`. No second typed `/ad:implement` was needed, because the plan was small.
+  5. **Save, then load.** That session's record header: `plan: .../2026-12-14-add-truncate-and-titlecase-string-helpers.md` and `progress: 2/2`. It lists both changed files and `node --test` exit 0. A `startup` event for the repo then printed that record.
+  6. **Git.** `--resume <the first implement session> "/ad:git"`: one more commit, `7884a41 fix: keep base letters of accented characters in slugify`. `git show --name-only` lists `src/strings.mjs` and `test/strings.test.mjs`. No attribution, and the repo has no remote. The session had written the test with a shell append, so the `edits` rule never saw it. The skill staged it by name and said why (answer 2). This one session ran with `--model sonnet`. All others ran on the default model.
+  7. **Design.** `/ad:design a cache for slugify` wrote `docs/design/2026-12-14-slugify-cache-design.md` with the six sections, and one more before them ("How it works today"). `git status` showed that one untracked file. `--resume` with `/ad:git` made no commit, left the doc unstaged, named it and said how to commit it.
+  8. **Task.** `/ad:task execute "add a camelCase helper with tests. Make it more than three tasks."` (`camelCase`, because the second pass of the loop had already added `truncate`): the plan says `approved: 2026-12-14T19:02:36.430Z, by: task` and `size: standard`. Four tasks, each with a `Red:` and a `Done:` line, all `[x]`. The reply held an evidence block (26 of 26) and three rulings. Nothing was committed. Then a plain prompt in a new session, "run the task skill now on: add a padLeft helper, more than three tasks": the plan is `status: draft` with an empty `approved:` line, no box is ticked, and the reply ends "Type /ad:implement to approve."
+  9. **Troubleshoot.** A second file, `src/count.mjs`, was added with the planted bug (it splits on one space) just before this point, so the earlier points ran against a passing repo. The planted test turned out to pass by accident. `/ad:troubleshoot the count test fails` found that out: it could not reproduce a failure, named the single-space split as the root cause, showed that the test's input hides it, and logged three `tried:` notes. `git status` was empty. `--resume` with `/ad:troubleshoot --fix`: the skill opened with those three lines under "Tried:", wrote three regression tests and showed them fail, fixed the one line, and ended with an evidence block (`node --test` exit 0, 31 of 31). It sized the fix as trivial, so no plan was written. "Not verified" names the failure that was reported and never seen.
+
+  The run wrote nine state files, eight records and three plans under `~/.claude/agenticdaddy/`, which did not exist before. None of them is left. No evidence file was written to the temp folder, because no job had a result outside the code. `~/.claude/settings.json` is unchanged (checksum `9187786...` before and after) and nothing was installed. Claude Code's own transcripts of these sessions stay under `~/.claude/projects/`.
+- **Seen in T11 and left alone.** In two sessions the model ran `node <path>/ad.mjs` where the skill says `ad.mjs`. Both work. When it wrapped that in a longer command with a variable, the `edits` rule recorded the wrapper as a check. That is phase 2 code.
+- **Not tested until phase 7,** as the plan says. "Docs only" in `design`, and "diagnose and stop" in `troubleshoot` without `--fix`, are by instruction. So are the "also changed" rule in `git` (the model's reading of what its own commands made), the three-failed-fixes stop, and the evidence file for work outside the code, with its "not read back" case. No T11 job had a result outside the code, so rules 7 and 8 of `task` were not run at all. Each point of T11 was one run, not a pressure scenario.
 
 ## DONE WHEN
 
