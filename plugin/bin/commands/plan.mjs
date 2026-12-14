@@ -32,7 +32,13 @@ function create(args) {
   const body = readText(0).replace(/\r\n/g, '\n').trim();
   if (body.startsWith('---')) return refuse('The body starts with front matter. Send the title, goal, constraints and tasks only: plan new writes the front matter. Nothing was written.');
   const plan = parsePlan(body);
-  const problems = validatePlan(plan, size);
+  // A tick, a Red: line and a Done: line are evidence. Only red and done write them, after running the check.
+  const evidence = plan.tasks.flatMap((t) => [
+    ...(t.done ? [`${t.id} is already ticked. A new plan starts with every box empty: "- [ ] ${t.id}".`] : []),
+    ...(t.red ? [`${t.id} has a "Red:" line. Only ad.mjs red writes one. Remove it.`] : []),
+    ...(t.doneLine ? [`${t.id} has a "Done:" line. Only ad.mjs done writes one. Remove it.`] : []),
+  ]);
+  const problems = [...validatePlan(plan, size), ...evidence];
   if (problems.length) return refuse(...problems, 'Nothing was written. Fix the body and run plan new again.');
 
   // The kind the load rule recorded for this session, so a variable put in front of this

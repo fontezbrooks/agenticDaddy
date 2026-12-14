@@ -108,6 +108,22 @@ test('a body that brings its own front matter is refused', () => {
   assert.deepEqual(files(home), []);
 });
 
+// Catches: evidence that only red and done may write (a tick, a Red: or Done: line) arriving in a new plan's body.
+test('a body with a ticked task, a Red line or a Done line is refused', () => {
+  const home = tmp();
+  const bodies = {
+    ticked: body([task(1).replace('- [ ]', '- [x]')]),
+    red: body([task(1, { test: 'new', catches: 'an empty slug' }) + '  Red: supplied in body\n']),
+    done: body([task(1) + '  Done: 2026-12-14T10:00:00.000Z exit 0 ok\n']),
+  };
+  for (const [name, input] of Object.entries(bodies)) {
+    const r = ad(['plan', 'new', '--size', 'small'], { home, cwd: repo, input });
+    assert.equal(r.status, 1, name);
+    assert.match(r.stderr, /^T1\b.*(ticked|Red:|Done:)/m, name);
+  }
+  assert.deepEqual(files(home), []);
+});
+
 test('a missing or unknown --size, or a missing subcommand, is a usage error', () => {
   const home = tmp();
   for (const args of [['plan', 'new'], ['plan', 'new', '--size', 'tiny'], ['plan'], ['plan', 'approve'], ['plan', 'new', '--size', 'small', '--approve']]) {
