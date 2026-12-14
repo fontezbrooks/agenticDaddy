@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The agenticDaddy CLI: a router. Each command is its own file under commands/, loaded
-// only when it is called. Phases 4 and 5 add search, remember, memory, learn.
+// only when it is called. Phase 5 adds learn.
 // Exit codes: 0 only on success, 1 for a refusal (with the reason in one line), 2 for a
 // wrong call. A skill must never read a refusal or a typo as success.
 import { root, currentSessionId } from '../hooks/lib/state.mjs';
@@ -13,12 +13,16 @@ const COMMANDS = {
   note: { summary: '[--ruling | --tried] "<text>" | --list [--tried]. Keep a note or a ruling across compaction, or print the notes.', file: 'note.mjs' },
   changed: { summary: '[--stage [<path>...]]. List the files this session changed, or stage exactly those.', file: 'changed.mjs' },
   bun: { summary: 'no | ask. Remember that the person said no to installing bun, or forget it.', file: 'bun.mjs' },
+  remember: { summary: '[--global] "<text>". Keep one note in memory, for this project or for every project.', file: 'remember.mjs' },
+  memory: { summary: 'list | load <key> | migrate --to <backend>. Read a memory by name, or copy agenticDaddy\'s own memories to another backend.', file: 'memory.mjs' },
 };
+
+const WIDTH = Math.max(...Object.keys(COMMANDS).map((name) => name.length));
 
 const usage = () => [
   'Usage: ad.mjs <command> [--session <id>]',
   'Commands:',
-  ...Object.entries(COMMANDS).map(([name, command]) => `  ${name.padEnd(8)} ${command.summary}`),
+  ...Object.entries(COMMANDS).map(([name, command]) => `  ${name.padEnd(WIDTH)} ${command.summary}`),
 ].join('\n');
 
 const [name, ...args] = process.argv.slice(2);

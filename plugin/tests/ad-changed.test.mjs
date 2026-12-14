@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { rmSync, mkdirSync, symlinkSync } from 'node:fs';
+import { memory } from '../memory/index.mjs';
 import { ad, dispatch, fixture, git, gitRepo, tmp, write, SESSION } from './helpers.mjs';
 
 const editEvent = fixture('PostToolUse/edit.json');
@@ -359,4 +360,67 @@ test('a file the person staged and the session then edited is in the first group
     '- README.md (also changed this session)',
     '',
   ].join('\n'));
+});
+
+// --- phase 4, T3 (question 1, answer A): memory files show in git status, and this command never lists or stages one ---
+
+// A repo with a .serena folder: a handoff and a note the plugin wrote, and one memory a person wrote.
+async function repoWithMemories(home) {
+  const repo = gitRepo();
+  write(join(repo, '.serena', 'memories', 'MASTER_CONTEXT.md'), 'a person wrote this\n');
+  const m = await memory({ cwd: repo, env: { HOME: home } });
+  await m.save({ scope: 'project', key: 'ad/handoff', text: 'handoff\n' });
+  await m.save({ scope: 'project', key: 'ad/notes/vpn', text: 'note\n' });
+  return repo;
+}
+const ALSO = 'Also changed in this worktree, not by this session\'s edit tools:\n';
+
+// Catches: /ad:git offering a handoff or a note for a commit in a team's repo.
+test('the plugin\'s memory files show in git status, and changed lists them in no group', async () => {
+  const home = tmp();
+  const repo = await repoWithMemories(home);
+  const untracked = git(repo, 'status', '--porcelain', '--untracked-files=all').split('\n').filter(Boolean);
+  assert.deepEqual(untracked, ['?? .serena/memories/MASTER_CONTEXT.md', '?? .serena/memories/ad/handoff.md', '?? .serena/memories/ad/notes/vpn.md']);
+  assert.equal(changed(home, repo).stdout, `Changed: none\n${ALSO}- .serena/memories/MASTER_CONTEXT.md (new)\n`);
+  edit(home, repo, 'src/a.ts');
+  assert.equal(changed(home, repo).stdout, `Changed this session:\n- src/a.ts (modified)\n${ALSO}- .serena/memories/MASTER_CONTEXT.md (new)\n${UNVERIFIED}`);
+});
+
+test('--stage stages the session\'s file and no memory file', async () => {
+  const home = tmp();
+  const repo = await repoWithMemories(home);
+  edit(home, repo, 'src/a.ts');
+  const r = changed(home, repo, ['--stage']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(staged(repo), ['src/a.ts']);
+  assert.equal(r.stdout.includes('memories/ad'), false, r.stdout);
+});
+
+test('--stage with a memory file named exits 1 and stages nothing', async () => {
+  const home = tmp();
+  const repo = await repoWithMemories(home);
+  edit(home, repo, 'src/a.ts');
+  const r = changed(home, repo, ['--stage', '.serena/memories/ad/handoff.md']);
+  assert.deepEqual([r.status, r.stdout], [1, '']);
+  assert.match(r.stderr, /memory file.*Nothing was staged/);
+  assert.deepEqual(staged(repo), []);
+});
+
+// The model can write a file there with its own edit tool. It is still a memory file.
+test('a memory file this session\'s edit tool wrote is not listed and not staged', async () => {
+  const home = tmp();
+  const repo = await repoWithMemories(home);
+  edit(home, repo, '.serena/memories/ad/notes/by-hand.md');
+  edit(home, repo, '.serena/memories/MASTER_CONTEXT.md');
+  assert.equal(changed(home, repo).stdout, 'Changed this session:\n- .serena/memories/MASTER_CONTEXT.md (new)\n');
+  changed(home, repo, ['--stage']);
+  assert.deepEqual(staged(repo), ['.serena/memories/MASTER_CONTEXT.md']);
+});
+
+// With no .serena the memories are outside the repo, so a folder of that name in the repo is the person's.
+test('in a repo with no Serena folder, nothing is left out', () => {
+  const home = tmp();
+  const repo = gitRepo();
+  write(join(repo, 'ad', 'notes.md'), 'a folder of the person\'s named ad\n');
+  assert.equal(changed(home, repo).stdout, `Changed: none\n${ALSO}- ad/notes.md (new)\n`);
 });

@@ -1,6 +1,7 @@
 // What every ad.mjs command needs to know about where it runs: its arguments, the
 // worktree, the session and its state, and which plan it means.
 import { parseArgs } from 'node:util';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { read, update, gitInfo, project, currentSessionId } from '../../hooks/lib/state.mjs';
 import { readPlan, activePlan } from '../../hooks/lib/plans.mjs';
@@ -47,6 +48,16 @@ export function findPlan(ctx) {
 
 export function setActivePlan(ctx, file) {
   if (ctx.session) update(ctx.session, (s) => ({ ...s, activePlan: file }));
+}
+
+// Standard input as text. Empty when it is a terminal: a command never waits for typing.
+export function stdin() {
+  if (process.stdin.isTTY) return '';
+  try {
+    return readFileSync(0, 'utf8');
+  } catch {
+    return '';
+  }
 }
 
 // Text that goes into a plan or the state: masked, one line, cut to `limit`.

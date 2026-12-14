@@ -8,6 +8,8 @@ import { readFileSync, readdirSync, rmSync, statSync, accessSync, existsSync, co
 import { join, resolve, dirname, sep } from 'node:path';
 import { writeAtomic } from '../hooks/lib/state.mjs';
 
+// Every key agenticDaddy writes starts with this.
+export const OURS = 'ad/';
 const KEY = /^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/;
 
 export function fileStore(dir, { writable = () => true, hidden = () => false, prefix = '' } = {}) {
@@ -43,6 +45,8 @@ export function fileStore(dir, { writable = () => true, hidden = () => false, pr
 
   return {
     dir: root,
+    // The folder the keys under ad/ are in: the only folder agenticDaddy writes to.
+    ownDir: resolve(root, OURS.slice(prefix.length)),
     save(key, text) {
       writeAtomic(writePath(key), String(text));
       return { key };
@@ -96,6 +100,9 @@ export function backend(name, stores) {
   };
   return {
     name,
+    // Not one of the six functions: where each scope keeps the keys under ad/. `ad.mjs changed`
+    // reads it, so a memory file inside a repo is never offered for a commit.
+    ownDirs: Object.fromEntries(Object.entries(stores).map(([scope, s]) => [scope, s.ownDir])),
     async save({ scope, key, text }) { return store(scope).save(key, text); },
     async load({ scope, key }) { return store(scope).load(key); },
     async remove({ scope, key }) { store(scope).remove(key); },

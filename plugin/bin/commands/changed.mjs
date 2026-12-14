@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { projectDesignDir } from '../../hooks/rules/edits.mjs';
+import { memory } from '../../memory/index.mjs';
 import { context, refuse, UsageError, EXIT } from './context.mjs';
 
 const CAP = 4000;
@@ -34,6 +35,17 @@ function realDir(dir) {
 function inside(worktree, path) {
   const rel = relative(worktree, real(path));
   return rel === '' || rel.startsWith('..') || isAbsolute(rel) ? null : rel;
+}
+
+// The folder this project's own memories are in, relative to the worktree, or null when it is
+// outside it. In a repo with a .serena folder the handoff and the notes are files in the repo.
+// They show in `git status` (phase 4, question 1), and this command never lists or stages one.
+async function memoryFolder(worktree) {
+  try {
+    return inside(worktree, (await memory({ cwd: worktree })).ownDirs.project);
+  } catch {
+    return null;
+  }
 }
 
 // What git reports as changed: Map of path -> { index, tree, from }. With -z a path is
@@ -136,6 +148,7 @@ function stage(ctx, status) {
   for (const name of ctx.positionals) {
     const path = inside(worktree, resolve(name));
     if (path === null) return refuse(`${name} is outside this worktree. Nothing was staged.`);
+    if (ctx.isMemory(path)) return refuse(`${name} is an agenticDaddy memory file. This command never stages one. Nothing was staged.`);
     if (!status.has(path)) return refuse(`${name} is not a path git reports as changed. Nothing was staged.`);
     named.push(path);
   }
@@ -153,9 +166,11 @@ function stage(ctx, status) {
   return EXIT.ok;
 }
 
-export default function changed(_name, args) {
+export default async function changed(_name, args) {
   const ctx = context(args, { stage: { type: 'boolean' } });
   if (!ctx.values.stage && ctx.positionals.length) throw new UsageError('Usage: ad.mjs changed [--stage [<path>...]]');
-  const status = ctx.git ? gitStatus(ctx.worktree) : new Map();
-  return ctx.values.stage ? stage(ctx, status) : show(ctx, status);
+  const own = ctx.git ? await memoryFolder(realDir(ctx.worktree)) : null;
+  const isMemory = (path) => own !== null && path.startsWith(`${own}/`);
+  const status = new Map([...(ctx.git ? gitStatus(ctx.worktree) : [])].filter(([path]) => !isMemory(path)));
+  return ctx.values.stage ? stage({ ...ctx, isMemory }, status) : show(ctx, status);
 }

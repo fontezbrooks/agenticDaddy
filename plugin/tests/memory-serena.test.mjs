@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join, basename } from 'node:path';
-import { existsSync, readFileSync, chmodSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, chmodSync, mkdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { memory } from '../memory/index.mjs';
 import { gitRepo, git, tmp, write } from './helpers.mjs';
 
@@ -113,4 +114,38 @@ test('a changed project_serena_folder_location is followed', async () => {
   await m.save({ scope: 'project', key: 'ad/handoff', text: 'moved' });
   assert.equal(readFileSync(join(moved, 'memories', 'ad', 'handoff.md'), 'utf8'), 'moved');
   assert.equal(existsSync(join(repo, '.serena')), false);
+});
+
+// --- phase 4, T3 (question 1, answer A): the files show in git status, and the plugin writes nothing inside a .git folder ---
+
+// Every file under a folder with a hash of its bytes.
+function snapshot(dir) {
+  return Object.fromEntries(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())
+    .map((e) => join(e.parentPath, e.name)).sort().map((file) => [file, createHash('sha256').update(readFileSync(file)).digest('hex')]));
+}
+
+// Catches: the plugin adding an ignore line to .git/info/exclude, which Fontez ruled out.
+test('a save in a repo with .serena writes nothing inside .git, and the file shows as untracked', async () => {
+  const { repo, m } = await open({ serenaFolder: true });
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '-qm', 'the person tracks MASTER_CONTEXT');
+  const before = snapshot(join(repo, '.git'));
+  await m.save({ scope: 'project', key: 'ad/handoff', text: 'handoff text' });
+  await m.save({ scope: 'project', key: 'ad/notes/x', text: 'note text' });
+  await m.save({ scope: 'global', key: 'ad/notes/g', text: 'global note' });
+  assert.deepEqual(snapshot(join(repo, '.git')), before);
+  assert.equal(git(repo, 'status', '--porcelain', '--untracked-files=all'), '?? .serena/memories/ad/handoff.md\n?? .serena/memories/ad/notes/x.md\n');
+});
+
+test('a save from a linked worktree writes nothing inside the shared .git folder', async () => {
+  const repo = gitRepo();
+  mkdirSync(join(repo, '.serena'));
+  const linked = join(tmp(), 'linked');
+  git(repo, 'worktree', 'add', '-q', '-b', 'feat/w', linked);
+  const before = snapshot(join(repo, '.git'));
+  const m = await memory({ cwd: linked, env: { HOME: tmp() } });
+  await m.save({ scope: 'project', key: 'ad/notes/w', text: 'from the worktree' });
+  assert.deepEqual(snapshot(join(repo, '.git')), before);
+  assert.equal(git(linked, 'status', '--porcelain'), '', 'the file is in the main checkout, so the worktree stays clean');
+  assert.equal(git(repo, 'status', '--porcelain', '--untracked-files=all'), '?? .serena/memories/ad/notes/w.md\n');
 });
