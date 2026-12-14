@@ -37,7 +37,8 @@ function eccLine(dirs) {
 
 function install(ctx, dir, all) {
   const names = packNames(ctx.positionals);
-  if (names.length === 0) throw new UsageError(USAGE);
+  // --all belongs to uninstall. Install takes names, so that nothing is installed that was not asked for.
+  if (names.length === 0 || ctx.values.all) throw new UsageError(USAGE);
   const unknown = names.filter((name) => !all.has(name));
   if (unknown.length) return refuse(`unknown pack: ${unknown.join(', ')}. The packs are: ${[...all.keys()].join(', ')}.`);
   // Every pack extends common, so common comes along, as in ECC.

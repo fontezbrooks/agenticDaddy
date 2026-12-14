@@ -516,9 +516,10 @@ test('a pack marked for one project says so when it is installed for the user, a
 
 test('a wrong call exits 2 with the usage', () => {
   const t = setup();
-  for (const args of [['install'], ['uninstall'], ['uninstall', '--all', 'python'], ['frobnicate'], ['list', 'python']]) {
+  for (const args of [['install'], ['install', '--all'], ['install', 'python', '--all'], ['uninstall'], ['uninstall', '--all', 'python'], ['frobnicate'], ['list', 'python']]) {
     const r = t.rules(...args);
     assert.equal(r.status, 2, args.join(' '));
     assert.match(r.stderr, /Usage: ad\.mjs rules/);
   }
+  assert.deepEqual(tree(t.home), [], 'a wrong call writes nothing');
 });
