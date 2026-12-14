@@ -1,0 +1,135 @@
+// ad.mjs plan new | status | abandon (plugin spec 6.2, 6.4, 11).
+// plan new is the only way a plan file is written. It has no argument that approves a
+// plan: a plan is approved by its size, by an unattended session, or by the verb hook
+// when a person types /ad:implement.
+import { readFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { parsePlan, validatePlan, plansDir, plansFor, planLine, setFront, isStale, SIZES } from '../../hooks/lib/plans.mjs';
+import { writeAtomic, kind } from '../../hooks/lib/state.mjs';
+import { context, findPlan, setActivePlan, refuse, oneLine, UsageError, EXIT } from './context.mjs';
+
+const STATUS_CAP = 4000;
+const SLUG_LENGTH = 50;
+const DESIGN_LENGTH = 300;
+const DAY_MS = 86400000;
+const CUT = '\n[cut: read the plan file for the rest]';
+const WAITING = 'Waiting for approval: the person types /ad:implement.';
+
+const readText = (file) => readFileSync(file, 'utf8');
+
+function freeFile(dir, title, date) {
+  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, SLUG_LENGTH) || 'plan';
+  for (let n = 1; ; n++) {
+    const file = join(dir, `${date}-${slug}${n > 1 ? `-${n}` : ''}.md`);
+    if (!existsSync(file)) return file;
+  }
+}
+
+function create(args) {
+  const ctx = context(args, { size: { type: 'string' }, design: { type: 'string' } });
+  const { size, design } = ctx.values;
+  if (!SIZES.includes(size)) throw new UsageError(`plan new needs --size ${SIZES.join(', ')}.`);
+  const body = readText(0).replace(/\r\n/g, '\n').trim();
+  if (body.startsWith('---')) return refuse('The body starts with front matter. Send the title, goal, constraints and tasks only: plan new writes the front matter. Nothing was written.');
+  const plan = parsePlan(body);
+  const problems = validatePlan(plan, size);
+  if (problems.length) return refuse(...problems, 'Nothing was written. Fix the body and run plan new again.');
+
+  // The kind the load rule recorded for this session, so a variable put in front of this
+  // command can't turn an attended session into an unattended one.
+  const sessionKind = ctx.state?.kind ?? kind();
+  const by = size === 'small' ? 'size' : sessionKind === 'attended' ? null : 'unattended';
+  const at = new Date().toISOString();
+  const front = [
+    '---',
+    `status: ${by ? 'approved' : 'draft'}`,
+    `approved:${by ? ` ${at}, by: ${by}` : ''}`,
+    `size: ${size}`,
+    `worktree: ${ctx.worktree}`,
+    `branch: ${ctx.git?.branch ?? ''}`,
+    `design: ${oneLine(design, DESIGN_LENGTH) || 'none'}`,
+    '---',
+  ];
+  // One plan waits per worktree: a bare /ad:implement must never approve a forgotten draft.
+  for (const old of plansFor(ctx.project, ctx.worktree).filter((p) => p.status === 'draft')) {
+    writeAtomic(old.file, setFront(readText(old.file), { status: 'abandoned' }));
+  }
+  const file = freeFile(plansDir(ctx.project), plan.title, at.slice(0, 10));
+  writeAtomic(file, `${front.join('\n')}\n${body}\n${/^Rulings:/m.test(body) ? '' : '\nRulings:\n'}`);
+  setActivePlan(ctx, file);
+  console.log(`Plan written: ${file}\nStatus: ${by ? `approved, by: ${by}.` : `draft. ${WAITING}`}`);
+  return EXIT.ok;
+}
+
+// The newest plan for this worktree that was finished in the last 24 hours. /ad:verify
+// often runs in a fresh session right after the last task was ticked.
+function justFinished(ctx) {
+  const lastDone = (file) => Math.max(0, ...parsePlan(readText(file)).tasks.map((t) => Date.parse(t.doneLine.split(' ')[0]) || 0));
+  return plansFor(ctx.project, ctx.worktree)
+    .filter((plan) => plan.status === 'done')
+    .map((plan) => ({ plan, at: lastDone(plan.file) }))
+    .filter(({ at }) => Date.now() - at < DAY_MS)
+    .sort((a, b) => b.at - a.at)[0]?.plan ?? null;
+}
+
+function lastLine(plan, ctx) {
+  if (plan.status !== 'draft') return '';
+  if (isStale(plan)) return 'This draft is more than 7 days old, so /ad:implement will not approve it. Run /ad:plan to write a fresh one.';
+  return (ctx.state?.kind ?? kind()) === 'attended' ? WAITING : 'Draft, not approved, and nobody is here to approve it. ad.mjs done will refuse it.';
+}
+
+function render(plan, ctx) {
+  const text = readText(plan.file);
+  const parsed = parsePlan(text);
+  const next = parsed.tasks.find((t) => !t.done);
+  const head = [
+    planLine(plan),
+    `Approved: ${parsed.front.approved || 'no'}`,
+    `Size: ${parsed.front.size}. Worktree: ${parsed.front.worktree}. Branch: ${parsed.front.branch}. Design: ${parsed.front.design || 'none'}.`,
+    `# ${parsed.title}`,
+    `Goal: ${parsed.goal}`,
+    `Constraints:${/\n/.test(parsed.constraints) ? '\n' : ' '}${parsed.constraints}`,
+    'Tasks:',
+    ...parsed.tasks.map((t) => `- [${t.done ? 'x' : ' '}] ${t.id} ${t.title}`),
+    ...(next ? ['Next task:', ...text.split('\n').slice(next.line, next.end)] : []),
+    'Rulings:',
+    ...(parsed.rulings.length ? parsed.rulings.map((ruling) => `- ${ruling}`) : ['- none']),
+  ].join('\n');
+  const last = lastLine(plan, ctx);
+  const tail = last ? `\n${last}` : '';
+  const room = STATUS_CAP - tail.length - 1;
+  return (head.length > room ? head.slice(0, room - CUT.length) + CUT : head) + tail;
+}
+
+// Always exits 0 when it can print: the implement skill opens with this output, and a
+// non-zero exit would replace the skill's text with an error.
+function status(args) {
+  const ctx = context(args);
+  const plan = findPlan(ctx) ?? (ctx.values.plan ? null : justFinished(ctx));
+  if (ctx.values.plan && !plan) return refuse(`No plan at ${ctx.values.plan}.`);
+  if (!plan) {
+    console.log('Plan: none');
+    return EXIT.ok;
+  }
+  if (ctx.state && !ctx.state.activePlan) setActivePlan(ctx, plan.file);
+  console.log(render(plan, ctx));
+  return EXIT.ok;
+}
+
+function abandon(args) {
+  const ctx = context(args);
+  const plan = findPlan(ctx);
+  if (!plan) return refuse('No plan to abandon.');
+  if (plan.status === 'done') return refuse(`The plan is done, so it is not abandoned: ${plan.file}`);
+  writeAtomic(plan.file, setFront(readText(plan.file), { status: 'abandoned' }));
+  if (ctx.state?.activePlan === plan.file) setActivePlan(ctx, null);
+  console.log(`Abandoned: ${plan.file}`);
+  return EXIT.ok;
+}
+
+const SUBCOMMANDS = { new: create, status, abandon };
+
+export default function plan(_name, [sub, ...args]) {
+  if (!Object.hasOwn(SUBCOMMANDS, sub ?? '')) throw new UsageError(`Usage: ad.mjs plan ${Object.keys(SUBCOMMANDS).join(' | ')}`);
+  return SUBCOMMANDS[sub](args);
+}

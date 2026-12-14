@@ -118,3 +118,11 @@ test('Red and Done lines and the rulings are read', () => {
   assert.deepEqual([plan.tasks[0].red, plan.tasks[0].doneLine], ['2026-12-14T10:00:00.000Z exit 1 not ok', '2026-12-14T10:05:00.000Z exit 0 ok']);
   assert.deepEqual(plan.rulings, ['2026-12-14T10:06:00.000Z keep the old flag']);
 });
+
+// A plan's constraints are often a list. Without this, a list under "Constraints:" reads as empty and the plan is rejected.
+test('a Goal or Constraints that runs over several lines is read whole', () => {
+  const text = front() + '# Title\nGoal: first line\n  second line\nConstraints:\n- Node 24 only\n- no new hook\n\n' + task(1) + '\nRulings:\n';
+  const plan = parsePlan(text);
+  assert.deepEqual([plan.goal, plan.constraints], ['first line\nsecond line', '- Node 24 only\n- no new hook']);
+  assert.deepEqual(validatePlan(plan, 'standard'), []);
+});

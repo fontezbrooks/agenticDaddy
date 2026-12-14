@@ -55,6 +55,13 @@ export function parsePlan(text) {
   const body = parts ? parts.body : String(text).split('\n');
   const offset = parts ? parts.bodyStart : 0;
   const first = (pattern) => body.find((line) => pattern.test(line))?.replace(pattern, '').trim() ?? '';
+  // "Goal:" or "Constraints:" and the lines under it, up to a blank line, a task or a heading.
+  const section = (label) => {
+    const at = body.findIndex((line) => line.startsWith(`${label}:`));
+    if (at < 0) return '';
+    const stop = body.findIndex((line, i) => i > at && (line.trim() === '' || TASK_LINE.test(line) || /^(#|Goal:|Constraints:|Rulings:)/.test(line)));
+    return [body[at].slice(label.length + 1), ...body.slice(at + 1, stop < 0 ? body.length : stop)].map((line) => line.trim()).filter(Boolean).join('\n');
+  };
   const tasks = [];
   const rulings = [];
   let task = null;
@@ -85,7 +92,7 @@ export function parsePlan(text) {
     t.test = t.test.toLowerCase();
     t.files = t.files.split(',').map((f) => f.replace(/`/g, '').replace(/\s*\([^)]*\)\s*$/, '').trim()).filter((f) => f !== '' && !/^none\b/i.test(f));
   }
-  return { front: frontFields(parts?.front ?? []), title: first(/^# /), goal: first(/^Goal:/), constraints: first(/^Constraints:/), tasks, rulings };
+  return { front: frontFields(parts?.front ?? []), title: first(/^# /), goal: section('Goal'), constraints: section('Constraints'), tasks, rulings };
 }
 
 // "Test: new   Catches: ..." and "Check: <command>   Expected: ..." share a line.
