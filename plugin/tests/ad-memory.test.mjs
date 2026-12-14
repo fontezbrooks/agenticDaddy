@@ -1,8 +1,9 @@
 // Tests for `ad.mjs memory` (plugin spec 8.1, 8.4): list, load and migrate. Phase 4 plan T2, T8, T9, T10.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
-import { existsSync } from 'node:fs';
+import { join, basename } from 'node:path';
+import { existsSync, rmSync } from 'node:fs';
+import { buildRecord } from '../hooks/lib/record.mjs';
 import { memory } from '../memory/index.mjs';
 import { ad, gitRepo, tmp, write } from './helpers.mjs';
 
@@ -96,3 +97,64 @@ test('reading never makes a folder', () => {
   mem(home, repo, ['list', '--global'], { AGENTICDADDY_MEMORY: 'files' });
   assert.deepEqual([existsSync(join(home, '.claude')), existsSync(join(home, '.serena')), existsSync(join(repo, '.serena'))], [false, false, false]);
 });
+
+// --- T8: --project, the store of another project ---
+
+// A repo the plugin has seen: one session record names its worktree.
+function seen(home) {
+  const repo = gitRepo();
+  const text = buildRecord({ session: 's', kind: 'attended', project: basename(repo), worktree: repo, branch: 'main', start: '2026-12-10T10:00:00.000Z', end: '2026-12-10T11:00:00.000Z', prompts: ['p'] });
+  write(join(home, '.claude', 'agenticdaddy', 'sessions', basename(repo), '2026-12-10-s.md'), text);
+  return repo;
+}
+
+for (const name of BACKENDS) {
+  const extra = { AGENTICDADDY_MEMORY: name };
+
+  // Catches: a note that is found in another project and then can't be read.
+  test(`${name}: the command a search in B printed for a note of A, run in B, prints A's note`, () => {
+    const home = tmp();
+    const [a, b] = [seen(home), seen(home)];
+    assert.equal(ad(['remember', 'The staging API needs the VPN.'], { home, cwd: a, extra }).status, 0);
+    const found = ad(['search', 'vpn'], { home, cwd: b, extra }).stdout;
+    const command = found.match(/^ {2}read it: ad\.mjs (memory load .+)$/m)[1];
+    assert.equal(command, `memory load ad/notes/the-staging-api-needs-the-vpn --project ${basename(a)}`);
+    const r = ad(command.split(' '), { home, cwd: b, extra });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.stdout.startsWith('The staging API needs the VPN.\n\nRemembered '), r.stdout);
+  });
+
+  // Catches: this project's memory of the same name printed in place of the other project's.
+  test(`${name}: when A and B each have ad/notes/x, memory load ad/notes/x --project A run in B prints A's text and not B's`, async () => {
+    const home = tmp();
+    const [a, b] = [seen(home), seen(home)];
+    await (await open(home, a, name)).save({ scope: 'project', key: 'ad/notes/x', text: 'the text of A' });
+    await (await open(home, b, name)).save({ scope: 'project', key: 'ad/notes/x', text: 'the text of B' });
+    assert.equal(mem(home, b, ['load', 'ad/notes/x', '--project', basename(a)], extra).stdout, 'the text of A');
+    assert.equal(mem(home, b, ['load', 'ad/notes/x'], extra).stdout, 'the text of B');
+    assert.equal(mem(home, b, ['load', 'ad/notes/x', '--project', basename(b)], extra).stdout, 'the text of B');
+  });
+
+  test(`${name}: memory list --project A run in B lists A's keys`, async () => {
+    const home = tmp();
+    const [a, b] = [seen(home), seen(home)];
+    await (await open(home, a, name)).save({ scope: 'project', key: 'ad/notes/of-a', text: 'x' });
+    await (await open(home, b, name)).save({ scope: 'project', key: 'ad/notes/of-b', text: 'x' });
+    assert.match(mem(home, b, ['list', '--project', basename(a)], extra).stdout, /^ad\/notes\/of-a  \d{4}-\d\d-\d\d\n$/);
+  });
+
+  test(`${name}: --project with a name no record knows, or whose worktree is gone, exits 1, and with --global exits 2`, async () => {
+    const home = tmp();
+    const [a, b] = [seen(home), seen(home)];
+    await (await open(home, a, name)).save({ scope: 'project', key: 'ad/notes/x', text: 'the text of A' });
+    const unknown = mem(home, b, ['load', 'ad/notes/x', '--project', 'no-such-project'], extra);
+    assert.deepEqual([unknown.status, unknown.stdout], [1, '']);
+    assert.match(unknown.stderr, /^No session record names a project called no-such-project\.\n$/);
+    assert.equal(mem(home, b, ['list', '--project', 'no-such-project'], extra).status, 1);
+    assert.equal(mem(home, b, ['load', 'ad/notes/x', '--project', basename(a), '--global'], extra).status, 2);
+    rmSync(a, { recursive: true });
+    const gone = mem(home, b, ['load', 'ad/notes/x', '--project', basename(a)], extra);
+    assert.deepEqual([gone.status, gone.stdout], [1, '']);
+    assert.match(gone.stderr, /worktree.*gone/);
+  });
+}

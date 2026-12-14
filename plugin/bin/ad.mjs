@@ -16,6 +16,7 @@ const COMMANDS = {
   remember: { summary: '[--global] "<text>". Keep one note in memory, for this project or for every project.', file: 'remember.mjs' },
   memory: { summary: 'list | load <key> | migrate --to <backend>. Read a memory by name, or copy agenticDaddy\'s own memories to another backend.', file: 'memory.mjs' },
   load: { summary: 'Print the last session record for this worktree, the handoff, the memory names and the plan line.', file: 'load.mjs' },
+  search: { summary: '<words> [--project <name>] [--days <n>] [--all]. Search every session record on this machine, and memory.', file: 'search.mjs' },
 };
 
 const WIDTH = Math.max(...Object.keys(COMMANDS).map((name) => name.length));

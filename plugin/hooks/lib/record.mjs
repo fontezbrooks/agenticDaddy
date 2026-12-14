@@ -64,3 +64,24 @@ export function parseHeader(text) {
   }
   return header;
 }
+
+// The titles buildRecord writes. A line in a summary or a message that only looks like a
+// heading is not one of them, so it stays in its section.
+const TITLES = new Set(['Summary', 'Notes', 'Rulings', 'Last message', 'Open questions', 'Changed files', 'Checks', 'Verbs typed', 'Learned skills used', 'Learned skills written', 'First prompt', 'Prompts typed']);
+
+// The header, the body under it, and the body's sections by title. Null when the text has no header.
+export function parseRecord(text) {
+  const header = parseHeader(text);
+  if (!header) return null;
+  const lines = String(text).split('\n');
+  const body = lines.slice(lines.indexOf('---', 1) + 1);
+  const sections = {};
+  let title = null;
+  for (const line of body) {
+    if (line.startsWith('## ') && TITLES.has(line.slice(3))) {
+      title = line.slice(3);
+      sections[title] = [];
+    } else if (title) sections[title].push(line);
+  }
+  return { header, body: body.join('\n'), sections: Object.fromEntries(Object.entries(sections).map(([name, text]) => [name, text.join('\n').trim()])) };
+}
