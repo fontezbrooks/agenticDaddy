@@ -8,7 +8,8 @@ const SESSION_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const KINDS = new Set(['attended', 'bot', 'headless']);
 
 const DEFAULTS = Object.freeze({
-  changed: [], // files edited this session, outside Markdown and text
+  changed: [], // files edited this session, outside Markdown and text. The verify rule reads it.
+  edited: [], // every file an edit tool wrote this session, in a git repo. `ad.mjs changed` reads it.
   unverified: false, // an edit happened and no check has passed since
   lastCheck: null, // { command, exit }
   checks: [], // every check run this session, newest last
@@ -18,6 +19,7 @@ const DEFAULTS = Object.freeze({
   summary: '',
   kind: null, // attended | bot | headless
   activePlan: null,
+  taskGrant: null, // when a person typed /ad:task this turn. It approves one standard plan (plugin spec 6.9).
 });
 
 export function root(env = process.env) {

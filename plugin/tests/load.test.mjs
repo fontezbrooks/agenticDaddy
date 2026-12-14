@@ -7,6 +7,7 @@ import { buildRecord } from '../hooks/lib/record.mjs';
 import { dispatch, fixture, gitRepo, tmp, write, readState, writeState, SESSION } from './helpers.mjs';
 
 const start = fixture('SessionStart/startup.json');
+const stopEvent = fixture('Stop/stop.json');
 const repo = gitRepo();
 const project = basename(repo);
 
@@ -298,4 +299,21 @@ test('with a plan line, the output is still never over 6,000 characters and the 
 
 test('load is silent when the plugin is switched off', () => {
   assert.equal(load(tmp(), { extra: { AGENTICDADDY: 'off' } }), '');
+});
+
+// --- phase 3, T1 ---
+
+// The whole path: the save rule writes the record from a Stop event, the load rule prints it at the next start.
+// Catches: a long brainstorm reply whose Landed block never reaches the next session, also when the record is trimmed to fit the cap.
+test('startup prints the Landed line of the last record when the record is trimmed to fit the cap', () => {
+  const home = tmp();
+  const line = (i) => JSON.stringify({ type: 'user', timestamp: '2026-12-10T10:00:00.000Z', message: { role: 'user', content: `prompt ${i} ${'q'.repeat(300)}` } });
+  const transcript = write(join(home, 't.jsonl'), Array.from({ length: 30 }, (_, i) => line(i)).join('\n'));
+  const block = 'Landed: keep accents, fold case.\nOpen: nothing\nNext: /ad:implement';
+  const saved = dispatch(['Stop', 'save'], { ...stopEvent, session_id: 'brainstorm-session', cwd: repo, transcript_path: transcript, last_assistant_message: `${'x'.repeat(2900)}\n\n${block}` }, home);
+  assert.deepEqual([saved.status, saved.stdout], [0, '']);
+  const out = load(home);
+  assert.ok(out.includes('[record trimmed]'), 'the record was long enough to be trimmed');
+  assert.ok(out.includes(`## Last message\n${block}\n`), out);
+  assert.ok(out.length <= 6000);
 });

@@ -3,7 +3,7 @@
 // A Bash command that exits 0 arrives as PostToolUse. One that exits non-zero arrives as
 // PostToolUseFailure with error "Exit code N" (spike S4).
 import { readFileSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join, dirname, normalize, isAbsolute } from 'node:path';
 import { update, gitInfo } from '../lib/state.mjs';
 import { recordCheck } from '../lib/checks.mjs';
 import { parts, segments, words } from '../lib/shell.mjs';
@@ -15,15 +15,31 @@ const CHECK = /\b(tests?|vitest|jest|pytest|tsc|lint|eslint)\b|--test\b/;
 // Replace with a list of known runners if a false pass ever shows up.
 const NOT_A_RUNNER = new Set(['test', '[', '[[', 'ls', 'cat', 'echo', 'printf', 'git', 'gh', 'mkdir', 'cd', 'rm', 'cp', 'mv', 'touch', 'grep', 'rg', 'find', 'head', 'tail', 'sed', 'awk', 'wc', 'open', 'code', 'which', 'export']);
 
-export function projectChecks(cwd) {
+// .agenticdaddy.json at the repo root, or {} when there is none or it can't be read.
+function projectConfig(cwd) {
   const root = gitInfo(cwd)?.root;
-  if (!root) return [];
+  if (!root) return {};
   try {
-    const checks = JSON.parse(readFileSync(join(root, '.agenticdaddy.json'), 'utf8')).checks;
-    return Array.isArray(checks) ? checks.filter((c) => typeof c === 'string' && c !== '') : [];
+    return JSON.parse(readFileSync(join(root, '.agenticdaddy.json'), 'utf8')) ?? {};
   } catch {
-    return [];
+    return {};
   }
+}
+
+export function projectChecks(cwd) {
+  const { checks } = projectConfig(cwd);
+  return Array.isArray(checks) ? checks.filter((c) => typeof c === 'string' && c !== '') : [];
+}
+
+const DESIGN_DIR = 'docs/design';
+
+// Where /ad:design writes (plugin spec 6.3), relative to the repo root: `designDir`, else
+// docs/design. A value that is absolute or leaves the repo is ignored.
+export function projectDesignDir(cwd) {
+  const { designDir } = projectConfig(cwd);
+  if (typeof designDir !== 'string') return DESIGN_DIR;
+  const dir = normalize(designDir).replace(/[\\/]+$/, '');
+  return dir === '' || dir === '.' || isAbsolute(dir) || dir.split(/[\\/]/).includes('..') ? DESIGN_DIR : dir;
 }
 
 // "npm install eslint" names a check tool but runs none.
@@ -65,8 +81,16 @@ function successProvesCheck(command, cwd) {
 
 function recordEdit(input) {
   const path = input.tool_input?.file_path ?? input.tool_input?.notebook_path;
-  if (typeof path !== 'string' || NO_CHECK_NEEDED.test(path) || !gitInfo(dirname(path))) return;
-  update(input.session_id, (s) => ({ ...s, changed: s.changed.includes(path) ? s.changed : [...s.changed, path], unverified: true }));
+  if (typeof path !== 'string' || !gitInfo(dirname(path))) return;
+  const add = (list) => (list.includes(path) ? list : [...list, path]);
+  // Markdown and text go into `edited` only, so a docs-only session still stops freely.
+  const needsCheck = !NO_CHECK_NEEDED.test(path);
+  update(input.session_id, (s) => ({
+    ...s,
+    edited: add(s.edited),
+    changed: needsCheck ? add(s.changed) : s.changed,
+    unverified: needsCheck ? true : s.unverified,
+  }));
 }
 
 function recordBash(input, failed) {

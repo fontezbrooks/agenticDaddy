@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { read, update, kind, gitInfo, project, currentSessionId } from '../hooks/lib/state.mjs';
-import { tmp, gitRepo, git, write } from './helpers.mjs';
+import { tmp, gitRepo, git, write, writeState } from './helpers.mjs';
 
 function withHome(fn) {
   const before = process.env.HOME;
@@ -93,3 +93,10 @@ test('the CLI session id comes from --session, then CLAUDE_CODE_SESSION_ID, then
   assert.equal(currentSessionId({ CLAUDE_SESSION_ID: 'old' }, []), 'old');
   assert.equal(currentSessionId({}, []), null);
 });
+
+// Phase 3, T2. Catches: a session that was running when the plugin was updated crashing ad.mjs changed on a missing list.
+test('a state file written before this change reads with edited as an empty list', () => withHome((home) => {
+  writeState(home, { changed: ['/r/a.ts'], unverified: true, notes: ['n1'] }, 'old-session');
+  const s = read('old-session');
+  assert.deepEqual([s.edited, s.changed, s.notes], [[], ['/r/a.ts'], ['n1']]);
+}));

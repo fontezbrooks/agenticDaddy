@@ -13,6 +13,10 @@ Adapted files:
   from skills/test-driven-development/writing-good-tests.md
 - plugin/skills/verify/reviewer.md
   in part from skills/requesting-code-review/code-reviewer.md
+- plugin/skills/brainstorm/SKILL.md
+  in part from skills/brainstorming/SKILL.md
+- plugin/skills/troubleshoot/SKILL.md
+  in part from skills/systematic-debugging/SKILL.md
 
 --------------------------------------------------------------------------------
 ecc (https://github.com/affaan-m/ECC)
@@ -21,6 +25,17 @@ Copyright (c) 2026 Affaan Mustafa
 Adapted files:
 - plugin/skills/verify/reviewer.md
   in part from agents/code-reviewer.md
+
+--------------------------------------------------------------------------------
+SuperClaude Framework (https://github.com/SuperClaude-Org/SuperClaude_Framework)
+Copyright (c) 2024 SuperClaude Framework Contributors
+
+No file is copied. These skills keep the command names and the argument habits
+(execute, --fix, --smart-commit) of the SuperClaude commands they replace:
+- plugin/skills/design/SKILL.md, after commands/design.md
+- plugin/skills/task/SKILL.md, after commands/task.md
+- plugin/skills/git/SKILL.md, after commands/git.md
+- plugin/skills/troubleshoot/SKILL.md, after commands/troubleshoot.md
 
 --------------------------------------------------------------------------------
 MIT License

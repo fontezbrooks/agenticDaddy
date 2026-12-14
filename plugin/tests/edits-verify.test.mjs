@@ -49,7 +49,9 @@ test('Edit of notes.md or a .txt file does not set unverified', () => {
   const home = tmp();
   edit(home, join(repo, 'docs', 'notes.md'));
   edit(home, join(repo, 'todo.TXT'));
-  assert.equal(existsSync(statePath(home)), false);
+  // Phase 3, T2: the state is written now, because both paths go into `edited`.
+  const s = readState(home);
+  assert.deepEqual([s.changed, s.unverified], [[], false]);
 });
 
 test('Edit outside a git repo does not set unverified', () => {
@@ -337,4 +339,54 @@ test('observe: edits still records changes', () => {
   const home = tmp();
   edit(home, A, 'Edit', { AGENTICDADDY_PROFILE: 'observe' });
   assert.equal(readState(home).unverified, true);
+});
+
+// --- phase 3, T2: `edited`, the list /ad:git stages from ---
+
+// Catches: a Markdown file the session wrote missing from the list /ad:git stages,
+// and a Markdown edit setting unverified, which would make the Stop hook block a docs-only session.
+test('an edit to README.md is in edited, is not in changed, and leaves unverified false', () => {
+  const home = tmp();
+  edit(home, join(repo, 'README.md'));
+  const s = readState(home);
+  assert.deepEqual([s.edited, s.changed, s.unverified], [[join(repo, 'README.md')], [], false]);
+});
+
+test('an edit to src/a.ts is in edited and in changed, and sets unverified', () => {
+  const home = tmp();
+  edit(home, join(repo, 'src', 'a.ts'));
+  const s = readState(home);
+  assert.deepEqual([s.edited, s.changed, s.unverified], [[join(repo, 'src', 'a.ts')], [join(repo, 'src', 'a.ts')], true]);
+});
+
+test('a file outside any git repo is in neither list', () => {
+  const home = tmp();
+  edit(home, join(tmp(), 'vault', 'script.py'));
+  edit(home, join(tmp(), 'vault', 'notes.md'));
+  assert.equal(existsSync(statePath(home)), false);
+});
+
+test('the same path edited twice is listed once in edited', () => {
+  const home = tmp();
+  edit(home, join(repo, 'README.md'));
+  edit(home, join(repo, 'src', 'a.ts'));
+  edit(home, join(repo, 'README.md'), 'Write');
+  assert.deepEqual(readState(home).edited, [join(repo, 'README.md'), join(repo, 'src', 'a.ts')]);
+});
+
+test('a Stop after a Markdown-only session is not blocked', () => {
+  const home = tmp();
+  edit(home, join(repo, 'README.md'));
+  edit(home, join(repo, 'docs', 'guide.md'), 'Write');
+  assert.equal(readState(home).edited.length, 2);
+  assert.equal(stop(home), null);
+});
+
+// Catches: a Markdown edit after a code edit clearing the flag the code edit set.
+test('a Markdown edit after a code edit leaves unverified set', () => {
+  const home = tmp();
+  edit(home, join(repo, 'src', 'a.ts'));
+  edit(home, join(repo, 'README.md'));
+  const s = readState(home);
+  assert.deepEqual([s.changed, s.unverified], [[join(repo, 'src', 'a.ts')], true]);
 });

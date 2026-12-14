@@ -105,3 +105,65 @@ test('repeated stops with unchecked edits leave one verify note, and real notes 
   const notes = readState(home).notes;
   assert.deepEqual(notes, ['a real note', 'verify: the turn stopped with unchecked edits (1 file(s)).']);
 });
+
+// --- phase 3, T4: note --list ---
+
+// Catches: a plain note printed as something that was tried.
+test('--list --tried prints only the tried notes, oldest first', () => {
+  const home = tmp();
+  note(home, ['--tried', 'the cache is stale -> no, same failure with it off']);
+  note(home, ['the staging tenant is tenant-b']);
+  note(home, ['--tried', 'fix: bump the timeout -> failed: still times out']);
+  const r = note(home, ['--list', '--tried']);
+  assert.deepEqual([r.status, r.stdout], [0, 'Tried:\n- the cache is stale -> no, same failure with it off\n- fix: bump the timeout -> failed: still times out\n']);
+});
+
+test('--list prints every note', () => {
+  const home = tmp();
+  note(home, ['--tried', 'restarting the daemon, no change']);
+  note(home, ['the staging tenant is tenant-b']);
+  const r = note(home, ['--list']);
+  assert.deepEqual([r.status, r.stdout], [0, 'Notes:\n- tried: restarting the daemon, no change\n- the staging tenant is tenant-b\n']);
+});
+
+// Catches: troubleshoot opening with "Shell command failed" in a session that has no notes yet. The skill injects this command.
+test('--list --tried with no notes prints Tried: none and exits 0', () => {
+  const home = tmp();
+  assert.deepEqual([note(home, ['--list', '--tried']).status, note(home, ['--list', '--tried']).stdout], [0, 'Tried: none\n']);
+  note(home, ['a plain note']);
+  assert.equal(note(home, ['--list', '--tried']).stdout, 'Tried: none\n');
+  assert.equal(note(tmp(), ['--list']).stdout, 'Notes: none\n');
+});
+
+test('--list with no session id prints Notes: none and exits 0', () => {
+  const none = { CLAUDE_CODE_SESSION_ID: '' };
+  const r = note(tmp(), ['--list'], none);
+  assert.deepEqual([r.status, r.stdout, r.stderr], [0, 'Notes: none\n', '']);
+  assert.deepEqual([note(tmp(), ['--list', '--tried'], none).status, note(tmp(), ['--list', '--tried'], none).stdout], [0, 'Tried: none\n']);
+});
+
+test('--list with text, or with --ruling, exits 2 and stores nothing', () => {
+  const home = tmp();
+  for (const args of [['--list', 'some text'], ['--list', '--tried', 'x'], ['--list', '--ruling'], ['--list', '--ruling', 'x']]) {
+    const r = note(home, args);
+    assert.deepEqual([r.status, r.stdout], [2, ''], JSON.stringify(args));
+  }
+  assert.equal(readState(home), null);
+});
+
+test('the verify rule\'s stop note is not printed by --list --tried', () => {
+  const home = tmp();
+  note(home, ['--tried', 'one thing']);
+  writeState(home, { ...readState(home), changed: [join(repo, 'src', 'a.ts')], unverified: true });
+  dispatch(['Stop', 'verify'], { ...fixture('Stop/stop.json'), session_id: SESSION, cwd: repo, stop_hook_active: true }, home);
+  assert.equal(readState(home).notes.length, 2);
+  assert.equal(note(home, ['--list', '--tried']).stdout, 'Tried:\n- one thing\n');
+});
+
+// Catches: reading the list writing a state file for a session that had none.
+test('--list writes nothing', () => {
+  const home = tmp();
+  note(home, ['--list']);
+  note(home, ['--list', '--tried']);
+  assert.equal(readState(home), null);
+});

@@ -4,6 +4,8 @@ import { mask } from './mask.mjs';
 
 const HEADER = ['session', 'kind', 'project', 'worktree', 'branch', 'date', 'start', 'end', 'plan', 'progress'];
 const LIMITS = { prompt: 200, verbArgs: 200, lastMessage: 1000 };
+// The first word of the block a brainstorm ends with (plugin spec 6.1). The next session plans from it.
+const LANDED = /^Landed:/gm;
 
 const oneLine = (value) => String(value ?? '').replace(/\s*[\r\n]+\s*/g, ' ').trim();
 const list = (items, render = (item) => item) => (items?.length ? items.map((item) => `- ${oneLine(render(item))}`).join('\n') : '- none');
@@ -14,9 +16,16 @@ function learnedUses(skills = []) {
   return [...counts].map(([name, n]) => `${name} (${n})`);
 }
 
+// The part of the last message the record keeps: from the last line that starts with
+// "Landed:" when there is one, so a long reply does not lose its block, else from the start.
+function kept(message) {
+  const from = [...message.matchAll(LANDED)].at(-1)?.index ?? 0;
+  return message.slice(from, from + LIMITS.lastMessage);
+}
+
 export function buildRecord(fields) {
   const f = { ...fields, date: String(fields.start ?? fields.end ?? '').slice(0, 10) };
-  const lastMessage = String(f.lastMessage ?? '').slice(0, LIMITS.lastMessage);
+  const lastMessage = kept(String(f.lastMessage ?? ''));
   const questions = lastMessage.split('\n').map((line) => line.trim()).filter((line) => line.endsWith('?'));
   const prompts = (f.prompts ?? []).map((p) => String(p).slice(0, LIMITS.prompt));
   const text = [

@@ -50,6 +50,6 @@ The plan for this worktree, read from disk just now:
 
 ## Stop
 
-When `ad.mjs done` says the plan is done: run the verify skill, then list the rulings made in this run, each in one line. Last line: "Next: /ad:git." That command arrives in a later version of this plugin. Until then the line is: "Done and verified. Commit when you say so."
+When `ad.mjs done` says the plan is done: run the verify skill, then list the rulings made in this run, each in one line. Last line: "Next: /ad:git."
 
 If the run stopped early, the last line says which task is next and why it stopped.
