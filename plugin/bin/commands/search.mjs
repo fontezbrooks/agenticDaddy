@@ -9,6 +9,8 @@ import { context, UsageError, EXIT } from './context.mjs';
 const SHOWN = 5;
 const LINE_LENGTH = 200;
 const LINES_SHOWN = 2;
+// How much of a long line is shown before the word that matched.
+const EXCERPT_LEAD = 40;
 const CAP = 4000;
 const DAY_MS = 86400000;
 // Other projects whose memory one search opens, newest first.
@@ -32,6 +34,15 @@ function match(record, words) {
   return { record, every: held.length === words.length, count: matching.length, lines: matching.slice(0, LINES_SHOWN) };
 }
 
+// 200 characters of a line, placed so they show the first word that matched. A long reply is one line.
+function excerpt(line, words) {
+  const text = line.trim();
+  const lower = text.toLowerCase();
+  const at = Math.min(...words.map((word) => lower.indexOf(word)).filter((i) => i >= 0));
+  const start = at > LINE_LENGTH - EXCERPT_LEAD ? at - EXCERPT_LEAD : 0;
+  return `${start ? '...' : ''}${text.slice(start, start + LINE_LENGTH)}`;
+}
+
 // Records that hold every word first, then the most matching lines, then the newest.
 function sessions(records, words, { project, days, all }) {
   const since = days ? new Date(Date.now() - days * DAY_MS).toISOString() : '';
@@ -46,7 +57,7 @@ function sessions(records, words, { project, days, all }) {
     ...found.slice(0, SHOWN).flatMap(({ record, lines }) => [
       `- ${record.header.date} ${record.header.project} ${record.header.branch}`,
       `  first prompt: ${record.sections['First prompt'] ?? 'none'}`,
-      ...lines.map((line) => `  > ${line.trim().slice(0, LINE_LENGTH)}`),
+      ...lines.map((line) => `  > ${excerpt(line, words)}`),
       `  ${record.file}`,
     ]),
     ...(found.length > SHOWN ? [`[${found.length - SHOWN} more sessions matched]`] : []),

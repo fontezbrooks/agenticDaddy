@@ -51,7 +51,7 @@ What this session changed, read from its state and from git just now:
    - The notes alone are too long: keep the long part with `ad.mjs remember`, and name that note under `Notes:`.
    - The handoff was not written: the summary is still in the session record. Say so, with the reason.
 
-7. **If the stop is then blocked because edits are unchecked:** do not run a check and do not change code. Say in one line that the edits are unchecked, and stop.
+7. **If the stop is then blocked because edits are unchecked:** do not run a check and do not change code. Say in one line that the edits are unchecked, and end again with "Saved. Safe to /clear."
 
 ## Where the handoff is kept
 

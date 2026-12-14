@@ -122,6 +122,16 @@ test('a matching line is cut at 200 characters', () => {
   assert.ok(search(home, tmp(), ['vpn']).stdout.includes(`\n  > vpn ${'y'.repeat(196)}\n`));
 });
 
+// A reply is often one long paragraph. Catches: an excerpt that does not show the word that matched.
+test('a long matching line is cut to 200 characters around the word', () => {
+  const home = tmp();
+  record(home, 's1', { lastMessage: `${'filler '.repeat(60)}the vpn is down ${'tail '.repeat(60)}` });
+  const line = search(home, tmp(), ['vpn']).stdout.split('\n').find((l) => l.startsWith('  > '));
+  assert.ok(line.startsWith('  > ...'), line);
+  assert.ok(line.includes('the vpn is down'), line);
+  assert.equal(line.length, '  > ...'.length + 200);
+});
+
 test('a sixth match is counted and not printed', () => {
   const home = tmp();
   for (let i = 1; i <= 7; i++) record(home, `s${i}`, { end: `2026-12-0${i}T10:00:00.000Z`, lastMessage: 'vpn' });
