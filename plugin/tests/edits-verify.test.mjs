@@ -206,6 +206,22 @@ test('a pattern from .agenticdaddy.json checks counts as a check', () => {
   assert.equal(readState(other), null, 'the pattern belongs to the repo that declares it');
 });
 
+// ad.mjs red exits 0 when the check failed. Catches: that reading as a passed check.
+test('a Bash command that runs ad.mjs red from a path that holds the word test does not clear unverified', () => {
+  for (const command of ['/Users/dev/test/plugin/bin/ad.mjs red T1', 'node "/Users/dev/tests/plugin/bin/ad.mjs" done T2', 'ad.mjs note "run the test again"']) {
+    const home = tmp();
+    edit(home, join(repo, 'src', 'a.ts'));
+    bash(home, command);
+    const s = readState(home);
+    assert.deepEqual([command, s.unverified, s.checks], [command, true, []]);
+  }
+  // A real check joined to it still counts.
+  const home = tmp();
+  edit(home, join(repo, 'src', 'a.ts'));
+  bash(home, '/Users/dev/test/plugin/bin/ad.mjs note x && npm test');
+  assert.equal(readState(home).unverified, false);
+});
+
 test('an interrupted check is not recorded as a failure', () => {
   const home = tmp();
   dispatch('PostToolUseFailure', { ...bashFail, session_id: SESSION, cwd: repo, tool_input: { command: 'npm test' }, error: 'interrupted', is_interrupt: true }, home);
