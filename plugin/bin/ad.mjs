@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The agenticDaddy CLI: a router. Each command is its own file under commands/, loaded
-// only when it is called. Phases 3 to 5 add changed, search, remember, memory, learn.
+// only when it is called. Phases 4 and 5 add search, remember, memory, learn.
 // Exit codes: 0 only on success, 1 for a refusal (with the reason in one line), 2 for a
 // wrong call. A skill must never read a refusal or a typo as success.
 import { root, currentSessionId } from '../hooks/lib/state.mjs';
@@ -11,6 +11,7 @@ const COMMANDS = {
   red: { summary: '<task>. Run the task\'s check before the change and record that it fails.', file: 'run.mjs' },
   done: { summary: '<task>. Run the task\'s check and tick the box only on exit 0.', file: 'run.mjs' },
   note: { summary: '[--ruling | --tried] "<text>". Keep a note or a ruling across compaction.', file: 'note.mjs' },
+  changed: { summary: '[--stage [<path>...]]. List the files this session changed, or stage exactly those.', file: 'changed.mjs' },
 };
 
 const usage = () => [

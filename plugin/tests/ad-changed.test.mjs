@@ -1,0 +1,312 @@
+// Tests for `ad.mjs changed` (plugin spec 6.10). Phase 3 plan T3.
+// Every test runs the real CLI in a real git repo, with the session state written by the real edits rule.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { rmSync, mkdirSync, symlinkSync } from 'node:fs';
+import { ad, dispatch, fixture, git, gitRepo, tmp, write, SESSION } from './helpers.mjs';
+
+const editEvent = fixture('PostToolUse/edit.json');
+const bashOk = fixture('PostToolUse/bash-exit0.json');
+const bashFail = fixture('PostToolUseFailure/bash-exit1.json');
+
+// The edit tool wrote `relative` in `repo`: the file is written, then the edits rule is told.
+function edit(home, repo, relative, text = 'changed\n') {
+  const file = write(join(repo, relative), text);
+  const r = dispatch('PostToolUse', { ...editEvent, session_id: SESSION, cwd: repo, tool_input: { ...editEvent.tool_input, file_path: file } }, home);
+  assert.deepEqual([r.status, r.stdout], [0, '']);
+  return file;
+}
+const changed = (home, repo, args = [], extra = {}) => ad(['changed', ...args], { home, cwd: repo, extra });
+const staged = (repo) => git(repo, 'diff', '--cached', '--name-only', '--no-renames').split('\n').filter(Boolean).sort();
+const commit = (repo, message = 'more') => { git(repo, 'add', '-A'); git(repo, 'commit', '-qm', message); };
+
+const UNVERIFIED = 'Unverified: files changed and no check has passed since.\n';
+
+test('a file the session edited and git reports as modified is listed', () => {
+  const home = tmp();
+  const repo = gitRepo();
+  edit(home, repo, 'src/a.ts');
+  const r = changed(home, repo);
+  assert.deepEqual([r.status, r.stdout], [0, `Changed this session:\n- src/a.ts (modified)\n${UNVERIFIED}`], r.stderr);
+});
+
+// Catches: a file that is already in a commit being offered for the next one.
+test('a session file that was committed since is not listed', () => {
+  const home = tmp();
+  const repo = gitRepo();
+  edit(home, repo, 'README.md');
+  commit(repo);
+  assert.deepEqual([changed(home, repo).status, changed(home, repo).stdout], [0, 'Changed: none\n']);
+});
+
+test('a new untracked session file is listed as new, and a deleted one as deleted', () => {
+  const home = tmp();
+  const repo = gitRepo();
+  edit(home, repo, 'notes/new.md');
+  rmSync(edit(home, repo, 'src/a.ts'));
+  assert.equal(changed(home, repo).stdout, `Changed this session:\n- notes/new.md (new)\n- src/a.ts (deleted)\n${UNVERIFIED}`);
+});
+
+// Catches: /ad:git committing a file this session never touched.
+test('a dirty file the session did not edit is in the also-changed group and not in the first', () => {
+  const home = tmp();
+  const repo = gitRepo();
+  edit(home, repo, 'README.md');
+  write(join(repo, 'src', 'a.ts'), 'someone else changed this\n');
+  write(join(repo, 'package-lock.json'), '{}\n');
+  assert.equal(changed(home, repo).stdout, [
+    'Changed this session:',
+    '- README.md (new)',
+    'Also changed in this worktree, not by this session\'s edit tools:',
+    '- package-lock.json (new)',
+    '- src/a.ts (modified)',
+    '',
+  ].join('\n'));
+});
+
+// Catches: a file from another worktree's session listed here.
+test('a session path in another worktree is not listed', () => {
+  const home = tmp();
+  const repo = gitRepo();
+  const other = gitRepo();
+  edit(home, other, 'README.md');
+  assert.equal(changed(home, repo).stdout, 'Changed: none\n');
+  assert.equal(changed(home, other).stdout, 'Changed this session:\n- README.md (new)\n');
+});
+
+test('an untracked session file under docs/design is in the design group', () => {
+  const home = tmp();
+  const repo = gitRepo();
+  edit(home, repo, 'docs/design/2026-12-14-cache-design.md');
+  edit(home, repo, 'docs/guide.md');
+  assert.equal(changed(home, repo).stdout, [
+    'Changed this session:',
+    '- docs/guide.md (new)',
+    'Design docs written this session, not staged unless named:',
+    '- docs/design/2026-12-14-cache-design.md',
+    '',
+  ].join('\n'));
+});
+
+// A design doc that is already tracked was named before: a change to it is staged like any other file.
+test('a tracked design doc the session revised is in the first group', () => {
+  const home = tmp();
+  const repo = gitRepo();
+  write(join(repo, 'docs', 'design', 'old-design.md'), 'v1\n');
+  commit(repo);
+  edit(home, repo, 'docs/design/old-design.md', 'v2\n');
+  assert.equal(changed(home, repo).stdout, 'Changed this session:\n- docs/design/old-design.md (modified)\n');
+});
+
+test('designDir in .agenticdaddy.json moves the design group', () => {
+  const home = tmp();
+  const repo = gitRepo();
+  write(join(repo, '.agenticdaddy.json'), JSON.stringify({ designDir: 'claudedocs/design/' }));
+  commit(repo);
+  edit(home, repo, 'claudedocs/design/x-design.md');
+  edit(home, repo, 'docs/design/y-design.md');
+  assert.equal(changed(home, repo).stdout, [
+    'Changed this session:',
+    '- docs/design/y-design.md (new)',
+    'Design docs written this session, not staged unless named:',
+    '- claudedocs/design/x-design.md',
+    '',
+  ].join('\n'));
+});
+
+// Catches: a designDir that points out of the repo making every session file a "design doc" that is never staged.
+test('a designDir that is absolute or leaves the repo is ignored', () => {
+  for (const designDir of ['/', '..', '../x', '', 7]) {
+    const home = tmp();
+    const repo = gitRepo();
+    write(join(repo, '.agenticdaddy.json'), JSON.stringify({ designDir }));
+    commit(repo);
+    edit(home, repo, 'docs/design/y-design.md');
+    edit(home, repo, 'notes.md');
+    assert.equal(changed(home, repo).stdout, 'Changed this session:\n- notes.md (new)\nDesign docs written this session, not staged unless named:\n- docs/design/y-design.md\n', JSON.stringify(designDir));
+  }
+});
+
+test('--stage stages exactly the first group', () => {
+  const home = tmp();
+  const repo = gitRepo();
+  edit(home, repo, 'src/a.ts');
+  edit(home, repo, 'notes/n.md');
+  edit(home, repo, 'docs/design/d-design.md');
+  write(join(repo, 'b.txt'), 'not this session\n');
+  const r = changed(home, repo, ['--stage']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(staged(repo), ['notes/n.md', 'src/a.ts']);
+  assert.equal(r.stdout, [
+    'Staged:',
+    '- notes/n.md',
+    '- src/a.ts',
+    'Left out:',
+    '- docs/design/d-design.md (a design doc: staged only when named)',
+    '- b.txt (not changed by this session\'s edit tools)',
+    '',
+  ].join('\n'));
+});
+
+// Catches: a path with a space staged as two paths.
+test('--stage with a path that has a space stages that one file', () => {
+  const home = tmp();
+  const repo = gitRepo();
+  write(join(repo, 'my'), 'x\n');
+  write(join(repo, 'notes.md'), 'x\n');
+  commit(repo);
+  write(join(repo, 'my'), 'dirty\n');
+  write(join(repo, 'notes.md'), 'dirty\n');
+  edit(home, repo, 'docs/my notes.md');
+  assert.equal(changed(home, repo, ['--stage']).status, 0);
+  assert.deepEqual(staged(repo), ['docs/my notes.md']);
+});
+
+// Catches: a session file with * in its name staging other files that match it. git reads each argument as a pattern.
+test('--stage of a deleted session file named file*.txt does not stage a modified file-other.txt the session never edited', () => {
+  const home = tmp();
+  const repo = gitRepo();
+  write(join(repo, 'file*.txt'), 'star\n');
+  write(join(repo, 'file-other.txt'), 'other\n');
+  commit(repo);
+  rmSync(edit(home, repo, 'file*.txt'));
+  write(join(repo, 'file-other.txt'), 'changed by someone else\n');
+  const r = changed(home, repo, ['--stage']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(staged(repo), ['file*.txt']);
+});
+
+test('--stage with a named design doc stages it, and a named file from the also-changed group too', () => {
+  const home = tmp();
+  const repo = gitRepo();
+  edit(home, repo, 'notes.md');
+  edit(home, repo, 'docs/design/d-design.md');
+  write(join(repo, 'package-lock.json'), '{}\n');
+  write(join(repo, 'unrelated.txt'), 'x\n');
+  const r = changed(home, repo, ['--stage', 'docs/design/d-design.md', join(repo, 'package-lock.json')]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(staged(repo), ['docs/design/d-design.md', 'notes.md', 'package-lock.json']);
+  assert.ok(r.stdout.endsWith('Left out:\n- unrelated.txt (not changed by this session\'s edit tools)\n'), r.stdout);
+});
+
+test('--stage with a path outside the worktree, or one git does not report as changed, exits 1 and the index is unchanged', () => {
+  const home = tmp();
+  const repo = gitRepo();
+  edit(home, repo, 'notes.md');
+  const outside = write(join(tmp(), 'elsewhere.md'), 'x\n');
+  for (const [path, why] of [[outside, /outside this worktree/], ['../x.md', /outside this worktree/], ['src/a.ts', /not a path git reports as changed/], ['nope.md', /not a path git reports as changed/]]) {
+    const r = changed(home, repo, ['--stage', path]);
+    assert.equal(r.status, 1, path);
+    assert.match(r.stderr, why);
+    assert.equal(r.stdout, '');
+    assert.deepEqual(staged(repo), [], path);
+  }
+});
+
+test('--stage with nothing to stage exits 1', () => {
+  const home = tmp();
+  const repo = gitRepo();
+  write(join(repo, 'b.txt'), 'not this session\n');
+  edit(home, repo, 'docs/design/d-design.md');
+  const r = changed(home, repo, ['--stage']);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /Nothing to stage/);
+  assert.deepEqual(staged(repo), []);
+  assert.equal(changed(home, tmp(), ['--stage']).status, 1, 'outside a git repo');
+});
+
+// A commit takes the whole index. The command can only say what was in it before.
+test('a file staged before the command is named in the already-staged group', () => {
+  const home = tmp();
+  const repo = gitRepo();
+  edit(home, repo, 'notes.md');
+  write(join(repo, 'b.txt'), 'staged by the person\n');
+  write(join(repo, 'src', 'a.ts'), 'staged, then changed again\n');
+  git(repo, 'add', 'b.txt', 'src/a.ts');
+  write(join(repo, 'src', 'a.ts'), 'changed again\n');
+  assert.equal(changed(home, repo).stdout, [
+    'Changed this session:',
+    '- notes.md (new)',
+    'Also changed in this worktree, not by this session\'s edit tools:',
+    '- src/a.ts (modified)',
+    'Already staged before this command:',
+    '- b.txt',
+    '- src/a.ts',
+    '',
+  ].join('\n'));
+});
+
+// Review focus of T3: a rename shows in git's output as two paths. The new one is listed and staged.
+test('a session file moved with git mv is listed under its new path, and --stage keeps the rename', () => {
+  const home = tmp();
+  const repo = gitRepo();
+  edit(home, repo, 'src/a.ts', 'export const a = 1;\n// a comment\n');
+  git(repo, 'mv', 'src/a.ts', 'src/b.ts');
+  assert.equal(changed(home, repo).stdout, `Changed this session:\n- src/b.ts (renamed from src/a.ts)\n${UNVERIFIED}`);
+  assert.equal(changed(home, repo, ['--stage']).status, 0);
+  assert.deepEqual(staged(repo), ['src/a.ts', 'src/b.ts']);
+});
+
+test('the session\'s checks are printed with their exit codes, and the unverified line appears only when the state says so', () => {
+  const home = tmp();
+  const repo = gitRepo();
+  const bash = (command, exit) => (exit === 0
+    ? dispatch('PostToolUse', { ...bashOk, session_id: SESSION, cwd: repo, tool_input: { command } }, home)
+    : dispatch('PostToolUseFailure', { ...bashFail, session_id: SESSION, cwd: repo, tool_input: { command }, error: `Exit code ${exit}` }, home));
+  edit(home, repo, 'src/a.ts');
+  bash('npm test', 1);
+  assert.equal(changed(home, repo).stdout, `Changed this session:\n- src/a.ts (modified)\nChecks this session:\n- \`npm test\` exit 1\n${UNVERIFIED}`);
+  bash('npm test', 0);
+  assert.equal(changed(home, repo).stdout, 'Changed this session:\n- src/a.ts (modified)\nChecks this session:\n- `npm test` exit 1\n- `npm test` exit 0\n');
+});
+
+// Catches: /ad:git opening with an error text in a session that has no state. The skill injects this command.
+test('with no session id it prints Changed: none and exits 0', () => {
+  const r = changed(tmp(), gitRepo(), [], { CLAUDE_CODE_SESSION_ID: '' });
+  assert.deepEqual([r.status, r.stdout, r.stderr], [0, 'Changed: none\n', '']);
+});
+
+test('outside a git repo it exits 0', () => {
+  const dir = tmp();
+  mkdirSync(join(dir, 'plain'));
+  const r = changed(tmp(), join(dir, 'plain'));
+  assert.deepEqual([r.status, r.stdout, r.stderr], [0, 'Changed: none\n', '']);
+});
+
+test('a path without --stage, or an unknown option, is a usage error', () => {
+  const home = tmp();
+  const repo = gitRepo();
+  edit(home, repo, 'notes.md');
+  assert.equal(changed(home, repo, ['notes.md']).status, 2);
+  assert.equal(changed(home, repo, ['--all']).status, 2);
+  assert.deepEqual(staged(repo), []);
+});
+
+// 300 new files. Each line is "- notes/nNNN.md (new)", and the heading is one more line: 301 lines in all.
+test('the output is capped at 4,000 characters, with a count of what was cut', () => {
+  const home = tmp();
+  const repo = gitRepo();
+  for (let i = 0; i < 300; i++) edit(home, repo, `notes/n${String(i).padStart(3, '0')}.md`);
+  const out = changed(home, repo).stdout;
+  assert.ok(out.length <= 4000, `${out.length} characters`);
+  const lines = out.trimEnd().split('\n');
+  const cut = Number(lines.at(-1).match(/^\[cut: (\d+) more lines\. Run git status for the rest\.\]$/)?.[1]);
+  assert.equal(lines.length - 1 + cut, 301, lines.at(-1));
+  assert.equal(lines[1], '- notes/n000.md (new)');
+});
+
+// macOS: /tmp is a link to /private/tmp. The edit tool may name a file through the link while the shell's folder is the real one.
+// Catches: a session file missing from the list because its path was written through a symlinked folder.
+test('a session path written through a symlinked folder is still this worktree\'s file', () => {
+  const home = tmp();
+  const repo = gitRepo();
+  const link = join(tmp(), 'link');
+  symlinkSync(repo, link);
+  write(join(repo, 'notes.md'), 'x\n');
+  const viaLink = { ...editEvent, session_id: SESSION, cwd: link, tool_input: { ...editEvent.tool_input, file_path: join(link, 'notes.md') } };
+  assert.equal(dispatch('PostToolUse', viaLink, home).status, 0);
+  assert.equal(changed(home, repo).stdout, 'Changed this session:\n- notes.md (new)\n');
+  assert.equal(changed(home, link, ['--stage']).status, 0);
+  assert.deepEqual(staged(repo), ['notes.md']);
+});
