@@ -16,7 +16,7 @@ plugin/rules/
   vue/            Vue 3 single-file components
 ```
 
-Every pack but `common` extends it, and every one of its files starts with `paths:` front matter. Claude Code loads such a file only when it reads, writes or edits a file that matches. `common` loads at the start of every session.
+Every pack but `common` extends it, and every one of its files starts with `paths:` front matter. A pack can extend others too, named in its `pack.json`: `react` and `vue` extend `typescript`; `nextjs` and `react-native` extend `react` and `typescript`. Install brings along what a pack extends, and uninstall will not remove a pack that an installed one extends. Claude Code loads such a file only when it reads, writes or edits a file that matches. `common` loads at the start of every session.
 
 ## Install, list, uninstall
 
@@ -27,7 +27,7 @@ In a session, type `/ad:rules`, `/ad:rules install typescript react`, or `/ad:ru
 ```
 ad rules list                                  every pack, what is installed where, what each costs
 ad rules install typescript react              for you; common comes along
-ad rules install --project nextjs              for the project you are in (its git root)
+ad rules install --project nextjs              for the project you are in (its git root); react and typescript come along
 ad rules install typescript --dry-run          say what it would do, write nothing
 ad rules install typescript                    again: updates files you did not edit, keeps the ones you did
 ad rules install typescript --force            replaces your edits too
@@ -105,7 +105,7 @@ ECC has packs for angular, arkts, cpp, csharp, dart, fsharp, golang, java, kotli
 ## Adding a pack
 
 1. Make `plugin/rules/<name>/`, with a lower-case name of letters, digits and dashes.
-2. Add `pack.json`: `{ "summary": "...", "detect": { "files": [], "deps": [], "ext": [] } }`. `detect` is how `list` suggests the pack: a file or folder name, a `package.json` dependency, or a file extension. Add `"scope": "project"` when its `paths:` would also match another framework's files.
+2. Add `pack.json`: `{ "summary": "...", "extends": [], "detect": { "files": [], "deps": [], "ext": [] } }`. `extends` names the other packs its files link to, besides `common`. `detect` is how `list` suggests the pack: a file or folder name, a `package.json` dependency, or a file extension. Add `"scope": "project"` when its `paths:` would also match another framework's files.
 3. Add one to three `.md` files. Each starts with `paths:` front matter as a list of double-quoted globs, then a line that says which `common` file it extends. Keep each under 4 KB.
 4. Run `node --test plugin/tests/rule-packs.test.mjs`. The command finds the folder by itself.
 

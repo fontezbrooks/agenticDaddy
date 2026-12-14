@@ -47,7 +47,7 @@ Constraints:
 - A file the pack no longer ships is removed if unedited.
 - When nothing would change, nothing is written, the record included.
 - Uninstall touches only files the record names, and removes one only while its hash still matches. A kept file makes it exit 1.
-- `common` comes along with any pack, and cannot be removed while another pack is installed.
+- `common` comes along with any pack, and so does every pack the named one extends (its `pack.json` says which). Neither can be removed while a pack that extends it is installed.
 - A link at or under `rules/agenticdaddy` is refused, for install and uninstall. The `rules` folder itself may be a link.
 - A pack name must match `^[a-z0-9][a-z0-9-]*$`.
 - A record that cannot be read stops both. So does one that names anything but pack names, single `.md` file names and hashes: the record is data from disk, and a project's record comes with the repo.

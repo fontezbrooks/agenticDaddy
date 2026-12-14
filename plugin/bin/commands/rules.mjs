@@ -41,8 +41,15 @@ function install(ctx, dir, all) {
   if (names.length === 0 || ctx.values.all) throw new UsageError(USAGE);
   const unknown = names.filter((name) => !all.has(name));
   if (unknown.length) return refuse(`unknown pack: ${unknown.join(', ')}. The packs are: ${[...all.keys()].join(', ')}.`);
-  // Every pack extends common, so common comes along, as in ECC.
-  const wanted = [...new Set([BASE_PACK, ...names])].filter((name) => all.has(name)).sort().map((name) => all.get(name));
+  // Every pack extends common, so common comes along, as in ECC. So does any pack a named one extends.
+  const closure = new Set();
+  const add = (name) => {
+    if (closure.has(name) || !all.has(name)) return;
+    closure.add(name);
+    all.get(name).extends.forEach(add);
+  };
+  [BASE_PACK, ...names].forEach(add);
+  const wanted = [...closure].sort().map((name) => all.get(name));
   const dry = ctx.values['dry-run'];
   const plan = planInstall(dir, wanted, { force: ctx.values.force });
   const changes = plan.actions.some((a) => a.action === 'add' || a.action === 'update' || a.action === 'remove');
@@ -70,7 +77,7 @@ function uninstall(ctx, dir, all) {
   const names = packNames(ctx.positionals);
   if (ctx.values.all ? names.length > 0 : names.length === 0) throw new UsageError(USAGE);
   const dry = ctx.values['dry-run'];
-  const plan = planUninstall(dir, ctx.values.all ? null : names, { force: ctx.values.force });
+  const plan = planUninstall(dir, ctx.values.all ? null : names, { force: ctx.values.force, extendsOf: (name) => all.get(name)?.extends ?? [] });
   const unknown = plan.notInstalled.filter((name) => !all.has(name));
   if (unknown.length) return refuse(`unknown pack: ${unknown.join(', ')}. Nothing was removed.`);
   if (!dry) applyUninstall(plan);

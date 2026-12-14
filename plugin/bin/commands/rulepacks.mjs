@@ -67,6 +67,7 @@ function readPack(dir, name) {
     name,
     summary: String(meta.summary ?? ''),
     detect: meta.detect ?? {},
+    extends: (Array.isArray(meta.extends) ? meta.extends : []).filter(isPackName), // packs its files build on; install brings them along
     scope: meta.scope ?? null, // 'project' for a pack whose paths also match other frameworks' files
     files,
     tokens: { always: size(false), scoped: size(true) },
@@ -195,14 +196,16 @@ export function apply(plan) {
 
 // What removing `names` (null: every installed pack) from `dir` would do. Reads only.
 // Only files the record names are touched, and only while they still hold what was installed.
-export function planUninstall(dir, names, { force = false } = {}) {
+// `extendsOf(name)` gives the packs a pack builds on; one of those cannot go while it stays.
+export function planUninstall(dir, names, { force = false, extendsOf = () => [] } = {}) {
   const base = baseDir(dir);
   const was = readRecord(base, []);
   const installed = was?.packs ?? {};
   const going = (names ?? Object.keys(installed)).filter((name) => installed[name]);
   const staying = Object.keys(installed).filter((name) => !going.includes(name));
-  if (going.includes(BASE_PACK) && staying.length > 0) {
-    throw new RulesError(`${BASE_PACK} stays while other packs are installed, because they extend it: ${staying.join(', ')}. Name them too, or use --all.`);
+  for (const name of going) {
+    const needing = staying.filter((other) => name === BASE_PACK || extendsOf(other).includes(name));
+    if (needing.length > 0) throw new RulesError(`${name} stays while packs that extend it are installed: ${needing.join(', ')}. Name them too, or use --all.`);
   }
   refuseLinks(base, going.flatMap((name) => [join(base, name), ...Object.keys(installed[name]).map((file) => join(base, name, file))]));
 

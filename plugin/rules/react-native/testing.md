@@ -6,7 +6,7 @@ paths:
 ---
 # React Native and Expo tests
 
-> Extends [common/testing.md](../common/testing.md).
+> Extends [react/testing.md](../react/testing.md) and [common/testing.md](../common/testing.md).
 
 - Jest with the `jest-expo` preset and `@testing-library/react-native`. Query by role, label or text; `testID` is the last resort.
 - Read the installed `@testing-library/react-native` version first. From version 14, `render`, `renderHook`, `fireEvent`, `act`, `rerender` and `unmount` are asynchronous: `await` every one, in an `async` test. Before 14 they are synchronous.

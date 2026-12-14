@@ -76,6 +76,18 @@ test('every relative link in a rule file leads to a rule file that is shipped', 
   }
 });
 
+// Catches: a file that says it extends a pack the install does not bring along.
+test('every pack a rule file links to is common or one its pack.json says it extends', () => {
+  for (const pack of packs) {
+    const meta = JSON.parse(readFileSync(join(RULES, pack, 'pack.json'), 'utf8'));
+    const allowed = new Set([pack, 'common', ...(meta.extends ?? [])]);
+    for (const name of meta.extends ?? []) assert.ok(packs.includes(name), `${pack} extends ${name}, which is not shipped`);
+    for (const file of rulesOf(pack)) {
+      for (const [, target] of readFileSync(join(RULES, pack, file), 'utf8').matchAll(/\]\(\.\.\/([a-z0-9-]+)\//g)) assert.ok(allowed.has(target), `${pack}/${file} links to ${target}`);
+    }
+  }
+});
+
 // Each is something ECC's rules point to that agenticDaddy does not have, or a rule that contradicts
 // how it works: its agents and commands, mandatory coverage, AI attribution, npm where the bun rule applies.
 const NOT_OURS = [/tdd-guide/, /code-reviewer/, /security-reviewer/, /-reviewer\b/, /\bplanner\b/, /\/security-scan/, /skills?\//i, /See skill/i, /\bECC\b/, /Co-Authored/i, /80\s?%/, /\bnpm (install|i|audit|ci)\b/];

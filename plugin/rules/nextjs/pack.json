@@ -1,5 +1,6 @@
 {
   "summary": "Next.js, App Router first",
+  "extends": ["react", "typescript"],
   "scope": "project",
   "detect": { "deps": ["next"], "files": ["next.config.js", "next.config.mjs", "next.config.ts"] }
 }

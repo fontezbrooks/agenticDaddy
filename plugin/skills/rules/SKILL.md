@@ -15,7 +15,7 @@ Request: $ARGUMENTS
 
 1. **No request, or `list`:** run `ad.mjs rules list` and show what it prints. When it prints "This project shows", pass on that line and the command under it, and stop. A suggestion is not a request: install nothing.
 
-2. **`install <pack>...`:** run `ad.mjs rules install <pack>...`. Add `--project` when the request says "here", "this project" or `--project`; otherwise the packs go to the person's user rules. Add `--dry-run` when the person asks to see first. `common` comes along with any pack.
+2. **`install <pack>...`:** run `ad.mjs rules install <pack>...`. Add `--project` when the request says "here", "this project" or `--project`; otherwise the packs go to the person's user rules. Add `--dry-run` when the person asks to see first. `common` comes along with any pack, and so does a pack the named one extends (`nextjs` brings `react` and `typescript`).
 
 3. **`uninstall <pack>...` or `uninstall --all`:** run it the same way. It removes only files the install wrote that still hold what was installed.
 

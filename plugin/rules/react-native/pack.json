@@ -1,5 +1,6 @@
 {
   "summary": "React Native and Expo",
+  "extends": ["react", "typescript"],
   "scope": "project",
   "detect": { "deps": ["expo", "react-native"] }
 }

@@ -503,6 +503,30 @@ test('install and list say so when ECC\'s rules are in the same rules folder, an
   assert.doesNotMatch(setup().rules('list').stdout, /ECC/);
 });
 
+// Catches: a pack installed without a pack its files say they extend, leaving links to rules that are not there.
+test('install brings along every pack the named one extends, and uninstall will not take one a remaining pack extends', () => {
+  const t = setup();
+  write(join(t.packs, 'react', 'pack.json'), JSON.stringify({ summary: 'React', extends: ['typescript'] }));
+  write(join(t.packs, 'react', 'coding-style.md'), STYLE);
+  write(join(t.packs, 'next', 'pack.json'), JSON.stringify({ summary: 'Next', extends: ['react'] }));
+  write(join(t.packs, 'next', 'coding-style.md'), STYLE);
+
+  const r = t.rules('install', 'next');
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(Object.keys(t.record().packs).sort(), ['common', 'next', 'react', 'typescript']);
+  assert.match(r.stdout, /typescript\s+2 added/);
+
+  const before = tree(t.home);
+  const refused = t.rules('uninstall', 'typescript');
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /typescript stays.*react/);
+  assert.deepEqual(tree(t.home), before);
+
+  assert.equal(t.rules('uninstall', 'next').status, 0);
+  assert.deepEqual(Object.keys(t.record().packs).sort(), ['common', 'react', 'typescript'], 'what it extends stays, as common does');
+  assert.equal(t.rules('uninstall', 'react', 'typescript').status, 0);
+});
+
 // Catches: a framework pack going to the user rules with nobody told that it then loads in other projects too.
 test('a pack marked for one project says so when it is installed for the user, and not with --project', () => {
   const t = setup();
