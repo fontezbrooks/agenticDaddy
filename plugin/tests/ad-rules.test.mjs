@@ -341,6 +341,7 @@ test('a record that names a path, or holds anything but hashes, stops install an
   const hash = sha('victim\n');
   const bad = [
     { packs: { typescript: { '../../../victim.md': hash } } },
+    { packs: { typescript: { '../../../../victim.txt': hash } } },
     { packs: { typescript: { 'sub/victim.md': hash } } },
     { packs: { '../..': { 'victim.md': hash } } },
     { packs: { typescript: { 'notes.txt': hash } } },
@@ -360,6 +361,20 @@ test('a record that names a path, or holds anything but hashes, stops install an
       assert.match(r.stderr, /installed\.json/);
     }
     assert.deepEqual(tree(t.home), before, JSON.stringify(record));
+    assert.equal(readFileSync(victim, 'utf8'), 'victim\n');
+  }
+});
+
+// The case the review reproduced: a record checked into a repo, naming a file at the repo root with its real hash.
+test('uninstall --all --project does not delete a file a checked-in record points to outside the rules folder', () => {
+  const t = setup();
+  const repo = gitRepo();
+  const victim = write(join(repo, 'victim.txt'), 'victim\n');
+  write(join(repo, '.claude', 'rules', 'agenticdaddy', 'installed.json'), JSON.stringify({ version: 1, packs: { typescript: { '../../../../victim.txt': sha('victim\n') } } }));
+  for (const force of [[], ['--force']]) {
+    const r = ad(['rules', 'uninstall', '--all', '--project', ...force], { home: t.home, cwd: repo, extra: { AGENTICDADDY_RULES_DIR: t.packs } });
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /installed\.json/);
     assert.equal(readFileSync(victim, 'utf8'), 'victim\n');
   }
 });
