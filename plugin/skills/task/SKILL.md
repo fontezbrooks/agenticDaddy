@@ -1,6 +1,6 @@
 ---
 name: task
-description: Use when one described job should be done from start to finish in one go, with nobody to ask along the way. The verb for unattended runs.
+description: Use when one described job should be done from start to finish in one go, with no stop on the way. The verb for unattended and bot runs.
 allowed-tools: Bash(ad.mjs:*), Read, Grep, Glob
 ---
 
