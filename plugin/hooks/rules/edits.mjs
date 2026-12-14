@@ -65,8 +65,16 @@ function successProvesCheck(command, cwd) {
 
 function recordEdit(input) {
   const path = input.tool_input?.file_path ?? input.tool_input?.notebook_path;
-  if (typeof path !== 'string' || NO_CHECK_NEEDED.test(path) || !gitInfo(dirname(path))) return;
-  update(input.session_id, (s) => ({ ...s, changed: s.changed.includes(path) ? s.changed : [...s.changed, path], unverified: true }));
+  if (typeof path !== 'string' || !gitInfo(dirname(path))) return;
+  const add = (list) => (list.includes(path) ? list : [...list, path]);
+  // Markdown and text go into `edited` only, so a docs-only session still stops freely.
+  const needsCheck = !NO_CHECK_NEEDED.test(path);
+  update(input.session_id, (s) => ({
+    ...s,
+    edited: add(s.edited),
+    changed: needsCheck ? add(s.changed) : s.changed,
+    unverified: needsCheck ? true : s.unverified,
+  }));
 }
 
 function recordBash(input, failed) {
