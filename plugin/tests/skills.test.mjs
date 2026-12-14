@@ -4,7 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
-import { PLUGIN, dispatch, fixture, gitRepo, tmp, SESSION } from './helpers.mjs';
+import { spawnSync } from 'node:child_process';
+import { PLUGIN, dispatch, env, fixture, gitRepo, tmp, SESSION } from './helpers.mjs';
 
 const SKILLS = join(PLUGIN, 'skills');
 const MAX_BYTES = 8 * 1024;
@@ -52,4 +53,19 @@ test('load at startup prints one /ad: line per skill folder, each with its whole
   const printed = r.stdout.split('\n').filter((line) => line.startsWith('- /ad:'));
   assert.deepEqual(printed, names.map((name) => `- /ad:${name}: ${frontMatter(name).description}`));
   assert.ok(printed.length > 0);
+});
+
+// A skill line of the form !`command` is run by Claude Code when the skill loads, and its output replaces the line.
+// Spike S3: a command that holds a shell variable is refused, and a non-zero exit replaces the whole skill with an error.
+// Catches: a skill that opens with an error instead of the plan, and ad.mjs losing its executable bit.
+test('every command a skill injects holds no variable and exits 0 in a worktree with no plan', () => {
+  const injected = names.flatMap((name) => [...readFileSync(join(SKILLS, name, 'SKILL.md'), 'utf8').matchAll(/^!`(.+)`$/gm)].map((m) => [name, m[1]]));
+  assert.deepEqual(injected.map(([name]) => name), ['implement', 'verify'], 'implement and verify open with the plan on disk');
+  for (const [name, command] of injected) {
+    assert.equal(command.includes('$'), false, `${name}: ${command}`);
+    // Claude Code puts the plugin's bin folder on the path.
+    const path = `${join(PLUGIN, 'bin')}:${process.env.PATH}`;
+    const r = spawnSync('sh', ['-c', command], { cwd: gitRepo(), env: { ...env(tmp()), PATH: path }, encoding: 'utf8' });
+    assert.deepEqual([name, r.status, r.stdout], [name, 0, 'Plan: none\n'], r.stderr);
+  }
 });
