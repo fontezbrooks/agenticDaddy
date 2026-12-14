@@ -138,7 +138,7 @@ Spikes come first. Each one records its result under "Rulings" at the end of thi
 
 Sizes use the tiers in plugin spec 6.2, applied to one task: trivial (one file, a few lines), small (up to 5 files), standard (more).
 
-The three open questions at the end change T3, T7, T9, T10 and T11. The tasks are written to the recommended answers.
+Fontez answered the three questions at the end on 2026-12-14. They shaped T3, T7, T9, T10 and T11, and the tasks are written to his answers.
 
 ## SPIKES: WHAT CLAUDE CODE MUST DO FOR THE SKILLS TO WORK
 
@@ -190,7 +190,7 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
   Files: `plugin/bin/ad.mjs`, `plugin/bin/commands/changed.mjs` (new), `plugin/hooks/rules/edits.mjs`, `plugin/tests/ad-changed.test.mjs` (new), `plugin/tests/ad-cli.test.mjs`
   Change:
   - `changed` reads `edited` from the session state and keeps the paths under this worktree. It runs one `git status --porcelain -z --untracked-files=all` in the worktree and keeps only the paths git reports. So a file that was edited and then committed, or edited back, is not listed.
-  - It prints up to five groups, each left out when empty: "Changed this session" (path and what git says: modified, new, deleted, renamed). "Design docs written this session, not staged unless named" (a session path under the design folder that git reports as untracked. See question 3). "Also changed in this worktree, not by this session's edit tools". "Already staged before this command". "Checks this session", with each command and its exit code, and one line "Unverified: files changed and no check has passed since." when the state says so.
+  - It prints up to five groups, each left out when empty: "Changed this session" (path and what git says: modified, new, deleted, renamed). "Design docs written this session, not staged unless named" (a session path under the design folder that git reports as untracked. See answer 3). "Also changed in this worktree, not by this session's edit tools". "Already staged before this command". "Checks this session", with each command and its exit code, and one line "Unverified: files changed and no check has passed since." when the state says so.
   - With nothing in any group it prints `Changed: none`. With no session id, or outside a git repo, it prints what it can and exits 0, because `/ad:git` opens with it.
   - `changed --stage [<path>...]` stages the first group, plus each path given. It passes them to `git --literal-pathspecs add --` as separate arguments. Literal, because git reads each argument as a pattern: without it a file named `file*.txt` would also stage `file-other.txt`. A path given by name may be in any group, the design group included. It refuses, exits 1 and stages nothing when a named path is outside the worktree or is not a path git reports as changed, or when there is nothing to stage. It prints what it staged and what it left out.
   - The design folder is `designDir` from `.agenticdaddy.json`, else `docs/design`. The reader sits beside `projectChecks` in `edits.mjs`.
@@ -258,7 +258,7 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
   - Sections: goal, non-goals, the approaches considered with a recommendation, the design, testing, open questions with a recommended answer each.
   - Read the code before writing. A design that names a file or a function has opened it.
   - Unattended: ask nothing. Every choice is a recommendation, and every question has a recommended answer.
-  - Never commit. The doc is not staged by a bare `/ad:git` (question 3): say that in the stop line.
+  - Never commit. The doc is not staged by a bare `/ad:git` (answer 3): say that in the stop line.
   - Stop point: the path. Then "Next: /ad:plan. Pass the doc with --design."
   `plan/SKILL.md` rule 9 loses "arrives in a later version": a large job with no design doc is told to run `/ad:design` first. `NOTICE` names SuperClaude's `commands/design.md` if any of its text is used.
   Test: none Catches: n/a. The static test covers the file. Its behaviour is point 7 of T11.
@@ -295,14 +295,15 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
   - Large: write the plan with `--size large`, stop, and say that it is large, where the plan is, and that `/ad:design` comes first.
   - Run the tasks the way `${CLAUDE_PLUGIN_ROOT}/skills/implement/SKILL.md` rules 6 to 8 say: `ad.mjs red` for a new test, `ad.mjs done` for every task, rulings and not stalls, and the four things that always stop a run.
   - Do not end the turn to ask a question before the plan is written. Decide and log a ruling, or use the question tool when a person is here.
-  - Work whose result lives in another system (a ticket, a sheet, a message): every task still needs a `Check` command (question 1). Save the evidence to a file outside the repo, in the system temp folder: the link, the id, the row count, or the screenshot. The `Check` tests that file, for example that it holds a ticket link. The evidence block names the file and what is in it.
+  - Work whose result lives outside the code (a Linear ticket, a Google Sheet, a spreadsheet file, a message): every task still needs a `Check` command (answer 1). After the change, read the result back: through the connector that is linked for that system, or from the spreadsheet file itself. Save what was read to an evidence file outside the repo, in the system temp folder. The `Check` tests that file for the result the task asked for, for example that the ticket read back has the new status, or that the sheet read back has the new rows. The evidence block names the file, where it was read from, and what is in it.
+  - No connector linked for that system: if the job can't be done without it, stop and name the connector to link. Unattended, `ad.mjs note "stopped: no <system> connector"` and end. If the change was made another way (a CLI such as `gh`, an API call), read it back the same way. If nothing can read it back, save what the change returned (the link, the id), and say "not read back" in the evidence block.
   - Never commit.
   - Stop point: run the verify skill. Then the rulings, one line each, and what was done. "Next: /ad:git."
   The table in `skills.test.mjs` gets the `task` row, with `Plan: none`. `NOTICE` names SuperClaude's `commands/task.md` if any of its text is used.
   Test: changed Catches: the same break as T8, for the `task` row. Why changed: the same table.
   Red first: the `task` row in the table. It fails until the skill exists.
   Check: `node --test 'plugin/tests/skills.test.mjs' 'plugin/tests/load.test.mjs'` Expected: exit 0, all pass.
-  Review focus: the evidence file is written by the model, so its `Check` proves that the model saved evidence, not that the ticket exists. That is the weak spot question 1 is about. The verify skill's evidence block, with the link in it, is what a person checks.
+  Review focus: the evidence file holds what the model read back from the system after the change, so its `Check` tests the real result and not the model's memory of it. The file is still saved by the model, because a `Check` is a shell command and can't call a connector. That is the limit answer 1 accepts. The verify skill's evidence block, with the link in it, is what a person checks. Connector tools are not pre-approved by this skill: they go through the person's permission settings. A "not read back" line is the weak case: name it in the PR as untested until phase 7.
 
 - [ ] T10 Skill `git`, and the stop lines that name it
   Goal: `/ad:git` commits this session's work when a person types it, and nothing else commits (plugin spec 6.10).
@@ -311,8 +312,8 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
   Change: frontmatter: a "Use when" description that says a person types it, the typed-only line S1 confirmed, and `allowed-tools: Bash(ad.mjs:*), Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git commit:*)`. The skill opens with the output of `ad.mjs changed`. The text, rules first:
   - The default is one commit. `commit` and `--smart-commit` after the command are habits and are ignored. Do not push and do not open a PR unless the request says so.
   - Stage only with `ad.mjs changed --stage`, plus the paths the person named. Never `git add -A`, `git add .`, `git add -u` or `git commit -a`.
-  - Files in the "also changed" group (question 2): stage one by name only when a command this session ran made or changed it, such as a lockfile after an install, a generated file or a rename. Name each one in the reply. Leave every other file out and list it.
-  - A design doc in its own group is left out unless the person named it (question 3).
+  - Files in the "also changed" group (answer 2): stage one by name only when a command this session ran made or changed it, such as a lockfile after an install, a generated file or a rename. Name each one in the reply. Leave every other file out and list it.
+  - A design doc in its own group is left out unless the person named it (answer 3).
   - "Already staged before this command" is not empty: a commit would take those files too. With a person here, show them and ask. With nobody here, `ad.mjs note "stopped: files were already staged"` and end.
   - "Unverified" is printed: say so first. With a person here, ask whether to run `/ad:verify` first. With nobody here, run the verify skill, then go on only if it passes.
   - "Changed: none": say that this session's edit tools changed nothing, show what git reports, and ask which files to commit. With nobody here, record that and end (decision 14).
@@ -359,44 +360,28 @@ As commands:
 3. Points 1 to 5 of T11 hold in a scratch repo, in live `claude --plugin-dir` sessions: a brainstorm's block is in the record, a new session's start text prints it, a bare `/ad:implement` in that session plans from it and finishes the plan, and the record of that run is printed at the next start.
 4. Points 6 to 9 of T11 hold: `git`, `design`, `task` and `troubleshoot` each work once.
 
-## OPEN QUESTIONS
+## ANSWERED BY FONTEZ, 2026-12-14
 
-Three. Each is for Fontez alone, because each is about how his own rule or his own commits should work. The tasks above are written to the recommended answer.
+Three questions were open when this plan was written. Fontez answered all three on 2026-12-14, each with the recommended answer. The tasks above are written to them.
 
-1. **`/ad:task` and the rule that every plan task needs a command.**
+1. **`/ad:task` and the rule that every plan task needs a command. Decided: no change. `/ad:task` follows the same rule.**
 
-   Your ruling in phase 2: every task in a plan has a command that proves it is done, and for work that is not code the command checks that the evidence exists. The discussion then named `/ad:task` as the place where the rule could be loosened. `/ad:task` is where the rule costs most. It is the verb for one-off jobs and for bot runs, and many of those jobs end in another system: a Linear ticket, a row in a sheet, a comment. A shell command can't look inside those systems. Only the model can, through an MCP tool. So for that kind of task the command can only test a file the model saved itself.
+   The ruling from phase 2 stands in every verb: every task in a plan has a command that proves it is done, and for work that is not code the command checks that the evidence exists. Trivial work gets no plan, so it has no tasks and no commands (plugin spec 6.2).
 
-   What is already loose, in every verb: trivial work gets no plan, so it has no tasks and no commands (plugin spec 6.2).
+   Fontez's words: "A, however, a user can link linear to claude. I do it all the time so that's not a blocker. Same with google sheets if that's what the user is doing or standalone spreadsheets. All work fine".
 
-   - **A. No change. `/ad:task` follows the same rule.** For a result that lives in another system, the task saves the evidence (the link, the id, the count, the screenshot) to a file outside the repo, and its command tests that file. No code changes. The weak spot: the command proves the model saved the evidence, not that the ticket exists.
-   - **B. Loosen it inside `/ad:task` only.** A plan written after a typed `/ad:task` may hold a task with `Check: evidence`. `ad.mjs done T2 --evidence "<link or count>"` ticks it and writes the text into the `Done:` line. No command runs. `plan new` refuses `Check: evidence` in any other plan, and in a task marked `Test: new` or `Test: changed`.
-   - **C. No plan file for a small `/ad:task` job.** Only a standard or large task job gets a plan. A small one is done and verified like trivial work, and the evidence block is its only proof.
+   What that means for a `/ad:task` job whose result is a Linear ticket, a Google Sheet or a spreadsheet file: Claude can see the result, through the linked connector or by reading the file. So after the change the task reads the result back, saves what it read as the evidence file, and the task's command runs on that file. The proof is the system's own answer, not a link the model wrote down. When no connector is linked: a job that can't be done without it stops and names the connector. A change made another way (a CLI, an API call) is read back the same way. If nothing can read it back, the evidence file holds what the change returned and the evidence block says "not read back". All of this is in T9.
 
-   **Recommendation: A.** It is your ruling as you gave it, and it needs no code. B is not stronger where A is weak: in both, the proof is the model's word. B also adds the one thing phase 2 was built to prevent, a box that is ticked with no script having run anything. C removes the record of what a job did, which is what you read after a bot run. If the temp-file step turns out to be pure ceremony in real use, the week in the `observe` profile (phase 8) will show it with real jobs, and B is then a small change.
+   Not chosen: a `Check: evidence` task that `ad.mjs done` ticks with no command run, and no plan file for a small task job. If the evidence-file step turns out to be pure ceremony in real use, the week in the `observe` profile (phase 8) will show it with real jobs.
 
-   **What the answer changes.** A: T9 as written. B: T9's text, and new work in `plugin/hooks/lib/plans.mjs` (`validatePlan`), `plugin/bin/commands/run.mjs` (`done`), `plugin/bin/commands/plan.mjs` and `plugin/skills/plan/SKILL.md`, with tests, as one more task after T5. C: T9's text, and the size table in the `plan` skill gets an exception for `task`. T5 does not change.
+2. **What a bare `/ad:git` stages, beyond the files the edit tools wrote. Decided: also a file that a command in this session made or changed.**
 
-2. **What may a bare `/ad:git` stage, beyond the files the edit tools wrote?**
+   The `edits` hook sees only the edit tools. It does not see `package-lock.json` after an install, a generated file, or a file moved with `git mv`. Those are part of the session's work, and a commit without them can be broken. So `/ad:git` stages such a file by name, on the model's reading of its own session, and names each one in the reply before the commit line. Any other changed file is listed and left out. This is one rule in T10. The script in T3 only takes named paths.
 
-   The design says `/ad:git` stages "the files this session changed", from the `edits` hook's list, "or the files the person names", and "never sweeps in unrelated work". The hook sees only the edit tools. It does not see a file that a command made or changed: `package-lock.json` after an install, a generated file, a file moved with `git mv`. Those are part of the session's work too, and a commit without them can be broken.
+   Not chosen: only the edit tools' files, and everything git reports as changed in the worktree.
 
-   - **A. Only the edit tools' files, and files you name.** Everything else is listed and left out. A commit after an install then needs you to name the lockfile.
-   - **B. Also a file that a command in this session made or changed, on the model's reading of its own session.** Each one is named in the reply. Any other changed file is listed and left out.
-   - **C. Everything git reports as changed in the worktree.**
+3. **A design doc that `/ad:design` wrote in this session. Decided: a bare `/ad:git` does not stage it.**
 
-   **Recommendation: B.** It is what "the files this session changed" means, and it keeps the commit whole. The cost is that it rests on the model's judgment, for a commit that is yours. Two things limit that: every such file is named in the reply before the commit line, and files it can't tie to a command of its own are left out. C is the sweep the design rules out, and you corrected overstepping in 15 sessions.
+   It is listed in its own group and staged only when the person names it: `/ad:git <path>`. This is in T3, T7 and T10, and T11 point 7 checks it.
 
-   **What the answer changes.** A or B: one rule in T10's text. The script in T3 is the same for both, because `--stage` takes named paths either way. C: T3 too (`--stage` would take everything), and the "also changed" group goes away.
-
-3. **Does a bare `/ad:git` stage a design doc that `/ad:design` wrote in this session?**
-
-   `/ad:design` writes its doc into the repo, under `docs/design/` or the repo's `designDir`. T2 puts every edited file on the list, so without a rule the doc goes into the next commit. In this repo you keep `docs/design/` untracked on purpose. In a work repo, a design doc in a commit is a file in a team's history that nobody asked for.
-
-   - **A. Yes, like any other file the session wrote.**
-   - **B. No. It is listed in its own group and staged only when you name it.**
-   - **C. Per repo: a `commitDesign` setting in `.agenticdaddy.json`, off by default.**
-
-   **Recommendation: B.** It matches what you do in this repo, and leaving a doc out is the mistake that is easy to see and to fix: the reply names the file, and `/ad:git <path>` commits it. C is B plus a setting nobody has asked for yet. It can be added when a repo wants its design docs committed every time.
-
-   **What the answer changes.** A: T3 loses the design group and the `designDir` reader, T7 and T10 each lose one line, and T11 point 7 expects the doc in the commit. B: as written. C: T3 reads one more setting, with two more tests.
+   Not chosen: staging it like any other file, and a `commitDesign` setting in `.agenticdaddy.json`. The setting can be added when a repo wants its design docs committed every time.
