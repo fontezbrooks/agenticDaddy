@@ -37,6 +37,12 @@ test('every SKILL.md is under 8 KB', () => {
   }
 });
 
+// brainstorm is typed many times in one session, and its text is loaded each time (phase 3 plan, T6).
+// Catches: the brainstorm text growing until ten uses in a session cost more context than the conversation.
+test('brainstorm\'s SKILL.md is under 3 KB', () => {
+  assert.ok(statSync(join(SKILLS, 'brainstorm', 'SKILL.md')).size < 3 * 1024);
+});
+
 // Catches: a description that spans two lines, which load would print as an empty verb line.
 test('every description is one line of at most 160 characters starting with Use when', () => {
   for (const name of names) {
@@ -56,16 +62,25 @@ test('load at startup prints one /ad: line per skill folder, each with its whole
 });
 
 // A skill line of the form !`command` is run by Claude Code when the skill loads, and its output replaces the line.
-// Spike S3: a command that holds a shell variable is refused, and a non-zero exit replaces the whole skill with an error.
-// Catches: a skill that opens with an error instead of the plan, and ad.mjs losing its executable bit.
-test('every command a skill injects holds no variable and exits 0 in a worktree with no plan', () => {
+// Spike S3 (phase 2): a command that holds a shell variable is refused, and a non-zero exit replaces the whole skill with an error.
+// Each row: the skill, the command it opens with, and what that command prints in a clean worktree with no session state.
+const INJECTED = [
+  ['git', 'ad.mjs changed', 'Changed: none\n'],
+  ['implement', 'ad.mjs plan status', 'Plan: none\n'],
+  ['task', 'ad.mjs plan status', 'Plan: none\n'],
+  ['troubleshoot', 'ad.mjs note --list --tried', 'Tried: none\n'],
+  ['verify', 'ad.mjs plan status', 'Plan: none\n'],
+];
+
+// Catches: a skill that opens with an error instead of its plan or its log, and ad.mjs losing its executable bit.
+test('every command a skill injects holds no variable and exits 0 in a clean worktree', () => {
   const injected = names.flatMap((name) => [...readFileSync(join(SKILLS, name, 'SKILL.md'), 'utf8').matchAll(/^!`(.+)`$/gm)].map((m) => [name, m[1]]));
-  assert.deepEqual(injected.map(([name]) => name), ['implement', 'verify'], 'implement and verify open with the plan on disk');
-  for (const [name, command] of injected) {
+  assert.deepEqual(injected, INJECTED.map(([name, command]) => [name, command]), 'the skills that open with a command, and the command each opens with');
+  for (const [name, command, printed] of INJECTED) {
     assert.equal(command.includes('$'), false, `${name}: ${command}`);
     // Claude Code puts the plugin's bin folder on the path.
     const path = `${join(PLUGIN, 'bin')}:${process.env.PATH}`;
     const r = spawnSync('sh', ['-c', command], { cwd: gitRepo(), env: { ...env(tmp()), PATH: path }, encoding: 'utf8' });
-    assert.deepEqual([name, r.status, r.stdout], [name, 0, 'Plan: none\n'], r.stderr);
+    assert.deepEqual([name, r.status, r.stdout], [name, 0, printed], r.stderr);
   }
 });

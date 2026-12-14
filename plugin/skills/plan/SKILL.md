@@ -38,7 +38,7 @@ Request: $ARGUMENTS
 
 8. **Unattended** (the session rules say nobody is here to answer): ask nothing. State each choice as a recommendation, and put open questions in a numbered table with a recommended answer each, before the plan is written.
 
-9. **Large work with no design doc.** Say that `/ad:design` comes first and that it arrives in a later version of this plugin. Until then write the plan with `--size large`, which records `design: none`, and say that in one line. When a design doc exists, pass `--design <path>`.
+9. **Large work with no design doc.** Say that `/ad:design` comes first, and stop. Write the plan with `--size large` only when the request says to go on without a design doc: that records `design: none`, and say so in one line. When a design doc exists, pass `--design <path>`.
 
 10. **One plan waits per worktree.** Writing a new plan retires an older draft for this worktree. If `ad.mjs plan status` showed a draft, say that it will be retired before you write the new one.
 
