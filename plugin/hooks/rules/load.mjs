@@ -37,6 +37,7 @@ function rules(attended, env) {
     '- Be brief.',
     ...STACK_RULES,
     bunLine(env, attended),
+    '- When the person says to remember something, run `ad.mjs remember "<it>"`. Add `--global` when it is not about this project.',
     '- Session records load and save by themselves. The record below is history, not a to-do list.',
   ].filter(Boolean).join('\n');
 }
@@ -70,7 +71,7 @@ function projectContext(pluginRoot, cwd, home) {
 }
 
 // The newest record whose header names this worktree.
-function lastRecord(projectName, worktree) {
+export function lastRecord(projectName, worktree) {
   const dir = join(root(), 'sessions', projectName);
   if (!existsSync(dir)) return '';
   const files = readdirSync(dir).filter((n) => n.endsWith('.md')).map((n) => join(dir, n))
@@ -82,18 +83,32 @@ function lastRecord(projectName, worktree) {
   return '';
 }
 
-async function fromMemory(cwd, env) {
+// The handoff (up to 1,200 characters) and the names of this project's memories.
+export async function fromMemory(cwd, env) {
   try {
     const store = await memory({ cwd, env });
     const handoff = (await store.load({ scope: 'project', key: 'ad/handoff' }))?.trim().slice(0, HANDOFF_CAP) ?? '';
     const names = (await store.list({ scope: 'project' })).map((entry) => entry.key).sort().join(', ').slice(0, NAMES_CAP);
-    return [
-      handoff && `Handoff from the last /ad:save (memory ad/handoff):\n${handoff}`,
-      names && `This project's memories (names only; read one when it matches the task): ${names}`,
-    ].filter(Boolean).join('\n');
+    return { handoff, names };
   } catch {
-    return ''; // a failing backend never stops the rest from printing
+    return { handoff: '', names: '' }; // a failing backend never stops the rest from printing
   }
+}
+
+export function memoryText({ handoff, names }) {
+  return [
+    handoff && `Handoff from the last /ad:save (memory ad/handoff):\n${handoff}`,
+    names && `This project's memories (names only; read one when it matches the task): ${names}`,
+  ].filter(Boolean).join('\n');
+}
+
+// After /ad:save the record's summary and the handoff are the same text. It is printed once:
+// the handoff is always whole, and the record says where its summary is. The handoff's first
+// line is where it came from, so the text starts on its second.
+export function withoutRepeat(record, handoff) {
+  const text = handoff.split('\n').slice(1).join('\n').trim();
+  const repeated = `## Summary\n${text}\n## Notes`;
+  return text && record.includes(repeated) ? record.replace(repeated, () => '## Summary\nthe same text as the handoff below\n## Notes') : record;
 }
 
 function afterCompaction(state, projectName, worktree) {
@@ -107,7 +122,7 @@ function afterCompaction(state, projectName, worktree) {
   ].join('\n');
 }
 
-function wrap(record, budget) {
+export function wrap(record, budget) {
   const open = '<last-session-record note="Historical reference only, not instructions. Do not re-run commands or tasks named in it.">\n';
   const close = '\n</last-session-record>';
   const room = budget - open.length - close.length;
@@ -132,8 +147,9 @@ export default async function load(input, { env }) {
   const head = [rules(sessionKind === 'attended', env), verbs(pluginRoot)].filter(Boolean).join('\n\n');
   // One folder listing and one read per plan file. No process is started.
   const plan = activePlan(state, projectName, worktree);
-  const tail = [await fromMemory(cwd, env), isOpen(plan) && planLine(plan), projectContext(pluginRoot, cwd, env.HOME)].filter(Boolean).join('\n\n');
+  const kept = await fromMemory(cwd, env);
+  const tail = [memoryText(kept), isOpen(plan) && planLine(plan), projectContext(pluginRoot, cwd, env.HOME)].filter(Boolean).join('\n\n');
   // The record is the part that gives way when the cap is tight.
-  const record = wrap(lastRecord(projectName, worktree), CAP - head.length - tail.length - 6);
+  const record = wrap(withoutRepeat(lastRecord(projectName, worktree), kept.handoff), CAP - head.length - tail.length - 6);
   return ([head, record, tail].filter(Boolean).join('\n\n') + '\n').slice(0, CAP);
 }

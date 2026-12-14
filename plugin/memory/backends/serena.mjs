@@ -7,10 +7,9 @@
 // wrote. It reads, lists and searches all of them. It never creates .serena in a repo.
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileStore, backend } from '../store.mjs';
+import { fileStore, backend, OURS } from '../store.mjs';
 
-const OURS = 'ad/';
-const FALLBACK = 'ad/projects/';
+const FALLBACK = `${OURS}projects/`;
 
 // Serena can keep a project's data folder somewhere else (serena_config.yml,
 // project_serena_folder_location, placeholders $projectDir and $projectFolderName).

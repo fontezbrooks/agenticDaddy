@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { projectDesignDir } from '../../hooks/rules/edits.mjs';
+import { memory } from '../../memory/index.mjs';
 import { context, refuse, UsageError, EXIT } from './context.mjs';
 
 const CAP = 4000;
@@ -34,6 +35,17 @@ function realDir(dir) {
 function inside(worktree, path) {
   const rel = relative(worktree, real(path));
   return rel === '' || rel.startsWith('..') || isAbsolute(rel) ? null : rel;
+}
+
+// The folder this project's own memories are in, relative to the worktree, or null when it is
+// outside it. In a repo with a .serena folder the handoff and the notes are files in the repo.
+// They show in `git status` (phase 4, question 1), and this command never lists or stages one.
+async function memoryFolder(worktree) {
+  try {
+    return inside(worktree, (await memory({ cwd: worktree })).ownDirs.project);
+  } catch {
+    return null;
+  }
 }
 
 // What git reports as changed: Map of path -> { index, tree, from }. With -z a path is
@@ -71,12 +83,14 @@ function groups(ctx, status) {
   const designDir = `${projectDesignDir(ctx.worktree)}/`;
   const all = [...status.keys()].sort();
   // A file the session edited and then moved with `git mv` is reported under its new path.
-  const fromSession = (path) => edited.has(path) || edited.has(status.get(path).from);
+  // A memory file is in no group that can be staged. One a person staged is still named under
+  // "Already staged": a commit would take it, and the git skill has to say so.
+  const fromSession = (path) => !ctx.isMemory(path) && (edited.has(path) || edited.has(status.get(path).from));
   const isDesign = (path) => isUntracked(status.get(path)) && path.startsWith(designDir);
   return {
     session: all.filter((path) => fromSession(path) && !isDesign(path)),
     design: all.filter((path) => fromSession(path) && isDesign(path)),
-    other: all.filter((path) => !fromSession(path) && hasUnstaged(status.get(path))),
+    other: all.filter((path) => !ctx.isMemory(path) && !fromSession(path) && hasUnstaged(status.get(path))),
     // Every path in the index, the session's own included: a commit takes what the person
     // staged in a file before the session edited it.
     staged: all.filter((path) => isStaged(status.get(path))),
@@ -136,6 +150,7 @@ function stage(ctx, status) {
   for (const name of ctx.positionals) {
     const path = inside(worktree, resolve(name));
     if (path === null) return refuse(`${name} is outside this worktree. Nothing was staged.`);
+    if (ctx.isMemory(path)) return refuse(`${name} is an agenticDaddy memory file. This command never stages one. Nothing was staged.`);
     if (!status.has(path)) return refuse(`${name} is not a path git reports as changed. Nothing was staged.`);
     named.push(path);
   }
@@ -153,9 +168,12 @@ function stage(ctx, status) {
   return EXIT.ok;
 }
 
-export default function changed(_name, args) {
+export default async function changed(_name, args) {
   const ctx = context(args, { stage: { type: 'boolean' } });
   if (!ctx.values.stage && ctx.positionals.length) throw new UsageError('Usage: ad.mjs changed [--stage [<path>...]]');
-  const status = ctx.git ? gitStatus(ctx.worktree) : new Map();
-  return ctx.values.stage ? stage(ctx, status) : show(ctx, status);
+  const own = ctx.git ? await memoryFolder(realDir(ctx.worktree)) : null;
+  const isMemory = (path) => own !== null && path.startsWith(`${own}/`);
+  // A memory file that is not staged is left out here, so `--stage <path>` can't name one either.
+  const status = new Map([...(ctx.git ? gitStatus(ctx.worktree) : [])].filter(([path, entry]) => !isMemory(path) || isStaged(entry)));
+  return ctx.values.stage ? stage({ ...ctx, isMemory }, status) : show({ ...ctx, isMemory }, status);
 }

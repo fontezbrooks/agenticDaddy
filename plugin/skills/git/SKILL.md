@@ -43,6 +43,6 @@ What this session changed, read from its state and from git just now:
 
 ## Stop
 
-The commit's short hash, its subject and its files. Then every file left out, with why. Last line: "Next: /ad:save." That command arrives in a later version of this plugin. Until then the line is: "Committed."
+The commit's short hash, its subject and its files. Then every file left out, with why. Last line: "Next: /ad:save."
 
 If nothing was committed, the last line says why.

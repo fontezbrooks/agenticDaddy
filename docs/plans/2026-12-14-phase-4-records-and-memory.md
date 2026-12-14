@@ -1,6 +1,6 @@
 ---
-status: draft
-approved: not yet. Fontez answers the two questions at the end and merges this plan
+status: done
+approved: 2026-12-14, by: Fontez (he answered the two open questions and merged the plan)
 size: large
 worktree: ~/agenticDaddy   branch: feat/phase-4-records-memory   design: docs/design/2026-12-09-plugin-design.md, docs/design/2026-12-09-hooks-mvp-design.md
 ---
@@ -37,7 +37,7 @@ Behind them, `ad.mjs` gets four new commands and one addition:
 - `ad.mjs load` prints what the `load` hook prints about the last session, for the `/ad:load` skill.
 - `ad.mjs search` searches every session record on the machine, and memory.
 
-Phase 4 is the first phase in which the plugin writes memory. Phase 1 built the adapter and both backends, and `load` has read the handoff since then, but until now only a test or a hand wrote one. So three things that phase 1 built are used for real for the first time here, and this plan checks each: where a memory file lands in a repo (T3 and question 1), what Serena's own tools see of it (S1), and how much room the session-start text has left (T5).
+Phase 4 is the first phase in which the plugin writes memory. Phase 1 built the adapter and both backends, and `load` has read the handoff since then, but until now only a test or a hand wrote one. So three things that phase 1 built are used for real for the first time here, and this plan checks each: where a memory file lands in a repo, and that it is never staged (T3 and question 1), what Serena's own tools see of it (S1), and how much room the session-start text has left (T5).
 
 Nobody uses the plugin in phase 4. It is still run only in scratch repos.
 
@@ -51,7 +51,7 @@ Read from the code on `main` at 67226e8, not from the spec. That is `main` with 
 |---|---|---|
 | `plugin/memory/index.mjs`, `memory()` | Picks the backend from `AGENTICDADDY_MEMORY` or the `memory_backend` option. An unknown name means `serena`. Builds the backend for one folder: `project` scope is that folder's repo | Exports the list of backend names, so `migrate` can refuse an unknown `--to` instead of falling back to Serena (T9) |
 | `plugin/memory/store.mjs`, `fileStore()` and `backend()` | The six functions over a folder of Markdown files. `search` returns one hit per memory that holds every word. `list` returns every key in the folder | No change. `remember`, `note --save`, `search` and `migrate` call only the six functions |
-| `plugin/memory/backends/serena.mjs` | `project` scope is `<repo>/.serena/memories/` when the worktree or the main checkout has a `.serena` folder, else `~/.serena/memories/global/ad/projects/<project>/`. Writes only under `ad/`. Reads and lists everything. The global scope hides `ad/projects/` | Keeps the files it writes in a repo out of `git status` (T3, question 1) |
+| `plugin/memory/backends/serena.mjs` | `project` scope is `<repo>/.serena/memories/` when the worktree or the main checkout has a `.serena` folder, else `~/.serena/memories/global/ad/projects/<project>/`. Writes only under `ad/`. Reads and lists everything. The global scope hides `ad/projects/` | No change. Its files in a repo show in `git status` (question 1, answer A). The adapter says where each scope keeps its `ad/` keys, so `ad.mjs changed` can leave them out (T3) |
 | `plugin/memory/backends/files.mjs` | The same Markdown under `~/.claude/agenticdaddy/memory/` | No change. It is the other end of every `migrate` test |
 | `plugin/tests/memory-contract.test.mjs` | One contract, run on both backends | Gets the `migrate` case that phase 1 left for phase 4 (T10) |
 | `plugin/hooks/rules/load.mjs`, `fromMemory()` | At `startup`, `resume` and `clear`: prints the handoff (`ad/handoff`, up to 1,200 characters) and the names of this project's memories | Prints the summary once, not twice. Its parts are exported for `ad.mjs load` (T5, T6) |
@@ -63,7 +63,7 @@ Read from the code on `main` at 67226e8, not from the spec. That is `main` with 
 | `plugin/hooks/rules/verb.mjs` | Logs every typed `/ad:` verb with its words | No change. `note --save` reads that log (T4) |
 | `plugin/bin/commands/note.mjs` | A note is one line of at most 300 characters from the command line | `--save` reads a longer text from standard input (T4) |
 | `plugin/bin/ad.mjs` | Routes `help`, `plan`, `red`, `done`, `note`, `changed`, and since PR 7 `bun` | Adds `remember`, `memory`, `load`, `search`, each in its own file under `commands/` |
-| `plugin/bin/commands/changed.mjs` | Lists what this session changed, from the state and from git | No change. The `save` skill opens with it (T11) |
+| `plugin/bin/commands/changed.mjs` | Lists what this session changed, from the state and from git | Leaves the plugin's memory files out of every group and never stages one (T3). The `save` skill opens with it (T11) |
 | `plugin/skills/implement/SKILL.md`, rule 5 | With no plan, writes one "from this conversation or from the Landed block in the last session record" | Reads the summary first, then the block (T12) |
 | `plugin/skills/verify/SKILL.md` and `git/SKILL.md`, stop lines | Say `/ad:save` "arrives in a later version" | Name `/ad:save` plainly (T12) |
 | `plugin/tests/skills.test.mjs` | A table of the skills that open with a command | Gets the `save` row (T11) |
@@ -81,7 +81,7 @@ The plan follows the code. Each row says what the design says, what the code doe
 | 6.11: the model "passes it with the notes to `ad.mjs note --save`" | `note` has no `--save`. A note is one line of 300 characters. The state's `summary` field is never written | T4: `note --save` reads the text from standard input |
 | 6, the table: `save` is "typed only" | Phase 3, ruling S1: `disable-model-invocation: true` stops the model starting the skill. Nothing stops the model running `ad.mjs note --save` by itself | T4: `note --save` refuses unless the newest typed verb in the state is `save` |
 | 6.11 and 8.4: `/ad:load` "prints the last record for this worktree, the handoff, the names of this project's memories and the plan line" | Only the `load` hook prints those, inside the session-start text. No command does | T6: `ad.mjs load` |
-| 8.2: "nothing from this plugin appears as an untracked file in someone else's repo", and project memories go to `<repo>/.serena/memories/ad/` when the repo has `.serena/` | Both are in the code, and they contradict each other in a repo whose `.serena/memories/` is not ignored by git. Nothing has written a memory there yet, so it has not shown | Question 1, and T3 |
+| 8.2: "nothing from this plugin appears as an untracked file in someone else's repo", and project memories go to `<repo>/.serena/memories/ad/` when the repo has `.serena/` | Both are in the code, and they contradict each other in a repo whose `.serena/memories/` is not ignored by git. Nothing has written a memory there yet, so it has not shown | Question 1, answered A: the files show, `/ad:git` never stages one, and the person adds an ignore line where they want one (T3). The sentence in 8.2 no longer holds for a repo with a `.serena/` folder |
 | 8.2, "to confirm at build time": Serena lists and reads a file written straight to disk, with a key such as `ad/handoff` | Phase 1, ruling S1: not confirmed. The Serena server timed out in that run | Spike S1. The done-when depends on it |
 | 8.3: "the `load` text tells the model to use it when the person says remember" | The session-start text has no such line. Outside a skill, `ad.mjs` is not pre-approved, so the call can ask the person for permission | T5 adds the line. Spike S3 measures the permission |
 | 8.4: session start prints the last record, then the handoff | After `/ad:save` the record's `## Summary` and the handoff are the same text, so up to 1,000 characters would be printed twice | T5 prints it once |
@@ -138,13 +138,12 @@ ad.mjs memory migrate --to <backend> --apply <id>                  copies exactl
 | Whether the target can be written | `health` | the target's folders. Not writable: it exits 1 before any key is copied |
 | The session kind | the session state | `~/.claude/agenticdaddy/state/<session>.json` |
 
-**Writes, and only with `--apply`.**
+**Writes, and only with `--apply`.** Nothing is written inside a `.git` folder (question 1, answer A). When the target is Serena and the repo has a `.serena/` folder, the copies show in `git status` as untracked files, like every other memory the plugin writes there.
 
 | What | Where |
 |---|---|
 | Each key marked `copy` | The target store, under the same scope and key |
 | One run file: source, target, project, time, and per key the scope, key, action, size and a SHA-256 of the text. No memory text | `~/.claude/agenticdaddy/migrations/<time>-<from>-to-<to>.json` |
-| When the target is Serena and question 1 is answered B: one line in the repo's local ignore file, as for every other write (T3) | `<repo>/.git/info/exclude` |
 
 **Leaves alone. Each line has a test in T9 or T10.**
 
@@ -224,11 +223,11 @@ Spikes come first. Each one records its result under "Rulings" at the end of thi
 
 Sizes use the tiers in plugin spec 6.2, applied to one task: trivial (one file, a few lines), small (up to 5 files), standard (more).
 
-T3 and the `differs` row of T9 and T10 are written to the recommended answers of the two questions at the end. If Fontez answers otherwise, those tasks change before they start, and nothing else does.
+Fontez answered the two questions on 2026-12-14, after the plan was merged. Question 1: A, the files stay visible. That is not the answer T3 was first written to, so T3 below is rewritten for it. Question 2: A, leave both and say so. That is what the `differs` row of T9 and T10 was written to.
 
 ## SPIKES: WHAT SERENA AND CLAUDE CODE MUST DO FOR PHASE 4 TO WORK
 
-- [ ] S1 Serena's own tools see a memory the backend wrote
+- [x] S1 Serena's own tools see a memory the backend wrote
   Goal: confirm the Serena facts in plugin spec 8.2 that phase 1 could not (phase 1, ruling S1). The done-when says the handoff "is visible to Serena's `list_memories`".
   Size: small
   Files: none in this repo. Two scratch git repos outside `~/agenticDaddy`: one with a `.serena/` folder, one without.
@@ -237,7 +236,7 @@ T3 and the `differs` row of T9 and T10 are written to the recommended answers of
   Check: the two tool results Expected: with `.serena/`, the handoff is listed and read as `ad/handoff` with no restart. Without it, whatever Serena does is written down.
   Review focus: if Serena does not list a file in a subfolder, or needs a restart, stop and ask Fontez: the done-when can't be met as written, and the choice is between a flat key such as `ad-handoff` and changing the done-when. If only the repo without `.serena/` is not visible, that is a limit to name in the PR, not a stop: plugin spec 8.2 chose that place so that no `.serena/` is created.
 
-- [ ] S2 `/ad:save`, then `/clear`: what the next session sees
+- [x] S2 `/ad:save`, then `/clear`: what the next session sees
   Goal: the measured habit is save, then clear, then load. Confirm that the record of the cleared session holds the summary by the time the next session's start text is made.
   Size: small
   Files: none in this repo. The scratch plugin from phase 3's spikes, with a `Stop` hook, a `SessionEnd` hook and a `SessionStart` hook that each append their input and the time to a file.
@@ -246,7 +245,7 @@ T3 and the `differs` row of T9 and T10 are written to the recommended answers of
   Check: the hooks' file Expected: for the old session, `Stop` and `SessionEnd` both fire before the new session's `SessionStart` with `source: clear`, or the order is written down as measured.
   Review focus: if the new session's start can come before the old session's record is written, the summary is missing from the record at that moment. The handoff is not affected: `note --save` writes it before the turn ends, and `load` prints it. Then T5 must not hide the handoff on the strength of a record that may be stale: it prints the handoff and drops the record's summary, never the other way round. T5 is already written that way.
 
-- [ ] S3 `ad.mjs remember` outside a skill
+- [x] S3 `ad.mjs remember` outside a skill
   Goal: plugin spec 8.3 has the model run `ad.mjs remember` when the person says "remember this". That call is made outside any skill, where `allowed-tools` does not apply (phase 2, ruling S2).
   Size: small
   Files: none in this repo. The scratch plugin, with a `bin/ad.mjs` that prints its arguments.
@@ -257,7 +256,7 @@ T3 and the `differs` row of T9 and T10 are written to the recommended answers of
 
 ## TASKS
 
-- [ ] T1 `ad.mjs remember`
+- [x] T1 `ad.mjs remember`
   Goal: one command keeps a note the person asked to keep (plugin spec 8.3).
   Size: small
   Files: `plugin/bin/ad.mjs`, `plugin/bin/commands/remember.mjs` (new), `plugin/tests/ad-remember.test.mjs` (new), `plugin/tests/ad-cli.test.mjs`
@@ -276,7 +275,7 @@ T3 and the `differs` row of T9 and T10 are written to the recommended answers of
   Check: `node --test 'plugin/tests/ad-remember.test.mjs' 'plugin/tests/ad-cli.test.mjs'` Expected: exit 0, all pass.
   Review focus: the last line of the note is how "the same text" is compared: compare the note text, not the whole file, or the date makes every note new.
 
-- [ ] T2 `ad.mjs memory list` and `ad.mjs memory load`
+- [x] T2 `ad.mjs memory list` and `ad.mjs memory load`
   Goal: the model reads a memory by name without knowing the backend (plugin spec 8.4).
   Size: small
   Files: `plugin/bin/ad.mjs`, `plugin/bin/commands/memory.mjs` (new), `plugin/tests/ad-memory.test.mjs` (new), `plugin/tests/ad-cli.test.mjs`
@@ -286,17 +285,17 @@ T3 and the `differs` row of T9 and T10 are written to the recommended answers of
   Check: `node --test 'plugin/tests/ad-memory.test.mjs' 'plugin/tests/ad-cli.test.mjs'` Expected: exit 0, all pass.
   Review focus: `migrate` joins this file in T9, and `--project` in T8, once `search` can find a project's store from the records. Keep the three subcommands as three functions.
 
-- [ ] T3 A memory file never shows in `git status` (question 1, recommended answer)
-  Goal: plugin spec 8.2's rule holds as a fact the first time the plugin writes into a repo's `.serena/`.
+- [x] T3 A memory file shows in `git status`, and is never staged (question 1, answer A)
+  Goal: in a repo with a `.serena/` folder the handoff and the notes are untracked files. The plugin leaves them visible, writes nothing inside a `.git` folder, and never offers one for a commit.
   Size: small
-  Files: `plugin/memory/index.mjs`, `plugin/memory/backends/serena.mjs`, `plugin/tests/memory-serena.test.mjs`
-  Change: when the Serena backend saves a project memory, and the memories folder is inside a git work tree, it makes sure the repo's local ignore file (`info/exclude` in the git folder all worktrees share) holds one line for the `ad/` folder, for example `/.serena/memories/ad/`. The line is added at the end, once. Nothing else in that file changes, and the file is made if it is missing. It starts no process. A memories folder that the location template puts outside the repo, the global scope, the fallback store and the `files` backend write no such line. If the line can't be written, the save still happens.
-  Test: new Catches: a handoff or a note showing as an untracked file in a team's repo, and `/ad:git` listing it. The person's own lines in the ignore file lost.
-  Red first, each in a real repo from `gitRepo()` with a `.serena/` folder: "after a save, git status --porcelain is empty", "two saves add the line once", "an ignore file with two lines of the person's keeps them, in order, and gains one", "a linked worktree that uses the main checkout's .serena: git status is empty in both", "a global save writes no line", "a repo with no .serena writes no line and gets no .serena", "the files backend writes no line", "an ignore file that can't be written: the save still lands".
-  Check: `node --test 'plugin/tests/memory-serena.test.mjs' 'plugin/tests/memory-contract.test.mjs'` Expected: exit 0, all pass.
-  Review focus: this is the first file the plugin writes inside a git folder. It is local to the clone and is never committed or pushed. A repo that tracks its `.serena/memories/` on purpose is not affected for any file outside `ad/`. If the answer to question 1 is A, this task is instead a few lines in `plugin/bin/commands/changed.mjs` that leave the `ad/` memory folder out of every group, with a test there. If it is C, the task is the Serena backend writing every project memory to the global store, and the phase 1 tests that say otherwise change.
+  Files: `plugin/memory/store.mjs`, `plugin/memory/backends/serena.mjs`, `plugin/bin/commands/changed.mjs`, `plugin/tests/ad-changed.test.mjs`, `plugin/tests/memory-serena.test.mjs`, `README.md`
+  Change: the adapter says where each scope keeps its keys under `ad/`. It is a folder path, not a seventh function. `ad.mjs changed` asks for the project scope's folder. When that folder is inside the worktree, every path under it is left out of all the groups, and `--stage` refuses one that is named. No line goes into `.git/info/exclude`, and no backend writes inside a `.git` folder. The memories of a person, outside `ad/`, are listed as before. The README and the `save` skill say that the files show up, and how to ignore them: the line `.serena/memories/ad/` in `.gitignore` or in `.git/info/exclude`.
+  Test: new Catches: `/ad:git` offering a handoff or a note for a commit in a team's repo. The plugin writing an ignore line into `.git/info/exclude`, which Fontez ruled out.
+  Red first, each in a real repo from `gitRepo()` with a `.serena/` folder: "the plugin's memory files show in git status, and changed lists them in no group", "--stage stages the session's file and no memory file", "--stage with a memory file named exits 1 and stages nothing", "a memory file this session's edit tool wrote is not listed and not staged", "in a repo with no Serena folder, nothing is left out". In `memory-serena.test.mjs`: "a save in a repo with .serena writes nothing inside .git, and the file shows as untracked", "a save from a linked worktree writes nothing inside the shared .git folder".
+  Check: `node --test 'plugin/tests/ad-changed.test.mjs' 'plugin/tests/memory-serena.test.mjs' 'plugin/tests/memory-contract.test.mjs'` Expected: exit 0, all pass.
+  Review focus: a linked worktree that uses the main checkout's `.serena/` keeps its memories outside itself, so nothing is left out there and nothing shows in its `git status`. The files show in the main checkout. A person can still commit a memory file with plain `git add`.
 
-- [ ] T4 `ad.mjs note --save`
+- [x] T4 `ad.mjs note --save`
   Goal: the summary reaches the session record and becomes the project's handoff (plugin spec 6.11, 8.4).
   Size: small
   Files: `plugin/bin/commands/note.mjs`, `plugin/tests/ad-note.test.mjs`, `plugin/tests/verb-save.test.mjs`
@@ -312,7 +311,7 @@ T3 and the `differs` row of T9 and T10 are written to the recommended answers of
   Check: `node --test 'plugin/tests/ad-note.test.mjs' 'plugin/tests/verb-save.test.mjs' 'plugin/tests/load.test.mjs'` Expected: exit 0, all pass.
   Review focus: the guard reads the newest typed verb, so a second `note --save` later in the same session still works while no other `/ad:` verb was typed. That is wanted: the person says "add this to the save". It also means a model can run `note --save` again by itself in that window. It can't do so in a session where `/ad:save` was never typed.
 
-- [ ] T5 `load` names `ad.mjs remember`, and prints the summary once
+- [x] T5 `load` names `ad.mjs remember`, and prints the summary once
   Goal: the session-start text carries the remember rule, and stays useful when it is full (plugin spec 8.3, 8.4).
   Size: small
   Files: `plugin/hooks/rules/load.mjs`, `plugin/tests/load.test.mjs`
@@ -325,7 +324,7 @@ T3 and the `differs` row of T9 and T10 are written to the recommended answers of
   Check: `node --test 'plugin/tests/load.test.mjs' 'plugin/tests/skills.test.mjs' && node plugin/tests/cost.mjs` Expected: exit 0 for both.
   Review focus: the third test makes its ten skill folders in a temporary plugin root, so it does not depend on T11 and T12. If S2 found that a record can be stale at the next start, check that the handoff is the part that is always printed.
 
-- [ ] T6 `ad.mjs load`
+- [x] T6 `ad.mjs load`
   Goal: `/ad:load` shows the last record and the handoff on request (plugin spec 6.11).
   Size: small
   Files: `plugin/bin/ad.mjs`, `plugin/bin/commands/load.mjs` (new), `plugin/tests/ad-load.test.mjs` (new), `plugin/tests/ad-cli.test.mjs`
@@ -335,7 +334,7 @@ T3 and the `differs` row of T9 and T10 are written to the recommended answers of
   Check: `node --test 'plugin/tests/ad-load.test.mjs' 'plugin/tests/ad-cli.test.mjs'` Expected: exit 0, all pass.
   Review focus: the record of the session that is running is the newest one for this worktree once its first stop has passed. So `/ad:load` in the middle of a session shows that session's own record. That is correct and worth one sentence in the skill (T12).
 
-- [ ] T7 `ad.mjs search`: session records
+- [x] T7 `ad.mjs search`: session records
   Goal: find an old decision in any project's records (plugin spec 9).
   Size: small
   Files: `plugin/bin/ad.mjs`, `plugin/bin/commands/search.mjs` (new), `plugin/hooks/lib/record.mjs`, `plugin/tests/ad-search.test.mjs` (new), `plugin/tests/libs.test.mjs`, `plugin/tests/ad-cli.test.mjs`
@@ -355,7 +354,7 @@ T3 and the `differs` row of T9 and T10 are written to the recommended answers of
   Check: `node --test 'plugin/tests/ad-search.test.mjs' 'plugin/tests/libs.test.mjs' 'plugin/tests/ad-cli.test.mjs'` Expected: exit 0, all pass.
   Review focus: speed is not a unit test, because a timing test fails on a loaded machine. T13 times one search over 5,000 generated records and writes the number down. Plugin spec 9 puts the ceiling at one second.
 
-- [ ] T8 `ad.mjs search`: memory, in this project and the others
+- [x] T8 `ad.mjs search`: memory, in this project and the others
   Goal: the same search finds a note, also one kept in another project (plugin spec 8.4, and the done-when).
   Size: small
   Files: `plugin/bin/commands/search.mjs`, `plugin/bin/commands/memory.mjs`, `plugin/tests/ad-search.test.mjs`, `plugin/tests/ad-memory.test.mjs`
@@ -370,7 +369,7 @@ T3 and the `differs` row of T9 and T10 are written to the recommended answers of
   Check: `node --test 'plugin/tests/ad-search.test.mjs' 'plugin/tests/memory-contract.test.mjs'` Expected: exit 0, all pass.
   Review focus: two repos with the same folder name are one project to the plugin (phase 1, question 5). `search` asks the store of whichever was used last. A memory hit must hold every word, and a record needs only one: the first rule is the adapter's (phase 1), the second is plugin spec 9. Say so in the PR.
 
-- [ ] T9 `ad.mjs memory migrate`: the dry run
+- [x] T9 `ad.mjs memory migrate`: the dry run
   Goal: show exactly what a migration would copy, and write nothing (plugin spec 8.1, and the section above).
   Size: small
   Files: `plugin/memory/index.mjs`, `plugin/memory/migrate.mjs` (new), `plugin/bin/commands/memory.mjs`, `plugin/tests/ad-memory.test.mjs`
@@ -385,7 +384,7 @@ T3 and the `differs` row of T9 and T10 are written to the recommended answers of
   Check: `node --test 'plugin/tests/ad-memory.test.mjs'` Expected: exit 0, all pass.
   Review focus: the dry run starts the target backend with `memory()`, and that must not create a folder. The second test is what catches it. Read `fileStore` to confirm nothing is made before a `save`.
 
-- [ ] T10 `ad.mjs memory migrate --apply`
+- [x] T10 `ad.mjs memory migrate --apply`
   Goal: copy what the dry run showed, and nothing else (plugin spec 8.1 and 13).
   Size: small
   Files: `plugin/memory/migrate.mjs`, `plugin/bin/commands/memory.mjs`, `plugin/tests/ad-memory.test.mjs`, `plugin/tests/memory-contract.test.mjs`
@@ -401,7 +400,7 @@ T3 and the `differs` row of T9 and T10 are written to the recommended answers of
   Check: `node --test 'plugin/tests/ad-memory.test.mjs' 'plugin/tests/memory-contract.test.mjs' 'plugin/tests/memory-serena.test.mjs'` Expected: exit 0, all pass.
   Review focus: between the comparison and the `save` there is no lock, so a memory written to the target in that instant by another process would be replaced. The adapter has no "write only if missing", and adding one would make it seven functions. One person runs one command: name the gap in the PR and leave it. Search `migrate.mjs` for `remove` before the PR. It must not be there.
 
-- [ ] T11 Skill `save`
+- [x] T11 Skill `save`
   Goal: `/ad:save` adds the person's notes and a summary to the record, and writes the handoff (plugin spec 6.11).
   Size: small
   Files: `plugin/skills/save/SKILL.md` (new), `plugin/tests/skills.test.mjs`, `NOTICE`
@@ -420,7 +419,7 @@ T3 and the `differs` row of T9 and T10 are written to the recommended answers of
   Check: `node --test 'plugin/tests/skills.test.mjs' 'plugin/tests/load.test.mjs'` Expected: exit 0, all pass.
   Review focus: "word for word" and "change nothing" are by instruction. The edit tools are off, so the second has a fact behind most of it. The first is untested until phase 7: name it in the PR. T13 checks it once.
 
-- [ ] T12 Skill `load`, and the lines that name `/ad:save`
+- [x] T12 Skill `load`, and the lines that name `/ad:save`
   Goal: `/ad:load` shows the last session or searches all of them, and the other skills name `/ad:save` plainly (plugin spec 6.11).
   Size: small
   Files: `plugin/skills/load/SKILL.md` (new), `plugin/skills/implement/SKILL.md`, `plugin/skills/verify/SKILL.md`, `plugin/skills/git/SKILL.md`, `plugin/.claude-plugin/plugin.json`, `NOTICE`
@@ -437,12 +436,12 @@ T3 and the `differs` row of T9 and T10 are written to the recommended answers of
   Check: `node --test 'plugin/tests/*.test.mjs' && node plugin/tests/cost.mjs` Expected: exit 0 for both.
   Review focus: a phase 1 test checks that the session-start text of an unattended session never says "ask", and that text holds every skill's description. Neither new description may hold that word. The model may start `load` by itself, so a search of other projects can happen without the person asking for one (decision 14). Name it in the PR.
 
-- [ ] T13 Done-when check
+- [x] T13 Done-when check
   Goal: show the phase 4 row of plugin spec 14 is met: "A search finds a session and a note from another scratch project. A handoff written by `/ad:save` is printed at the next session start and is visible to Serena's `list_memories`."
   Size: small
   Files: none in this repo. Two scratch git repos, `ad-scratch-p4-a` and `ad-scratch-p4-b`, each with one source file, `node --test` as its check, and an empty `.serena/` folder, so that every memory the run writes stays inside a scratch repo.
   Change: before anything, note the listing of `~/.serena/memories/global/` and the checksum of `~/.claude/settings.json`. Run the full suite and the cost test. Then, with `--plugin-dir` and `AGENTICDADDY_KIND=attended`:
-  1. **Save.** In A, after one small edit: `claude -p "/ad:save shipping the slug fix tomorrow; ask Dana about the cache"`. The reply ends "Saved. Safe to /clear." `.serena/memories/ad/handoff.md` holds the first line, the summary, and the notes word for word. The session's record holds the same text under `## Summary`. `git status` in A shows the edit and no memory file.
+  1. **Save.** In A, after one small edit: `claude -p "/ad:save shipping the slug fix tomorrow; ask Dana about the cache"`. The reply ends "Saved. Safe to /clear." `.serena/memories/ad/handoff.md` holds the first line, the summary, and the notes word for word. The session's record holds the same text under `## Summary`. `git status` in A shows the edit, and the handoff as an untracked file (question 1, answer A). `ad.mjs changed` lists no memory file, and nothing inside `.git` changed.
   2. **Load at the next start.** A `startup` event for A, through the dispatcher, prints the handoff, and prints the summary's text once. A new live session in A quotes the handoff from its start text.
   3. **Serena.** In a session with the Serena server connected and A as the active project: `list_memories` names the handoff, and `read_memory` returns its text.
   4. **Save, clear, load.** The path S2 measured: `/ad:save`, then `/clear`, in one streamed session. The start text after the clear holds the summary.
@@ -459,20 +458,58 @@ T3 and the `differs` row of T9 and T10 are written to the recommended answers of
 
 Rulings:
 
+Recorded 2026-12-14, while building on branch `feat/phase-4-records-memory`. Claude Code 2.1.346, Node 24.16, Serena 2.1.1.dev0.
+
+- **Fontez's answers, given after the plan was merged.** Question 1: A, the memory files stay visible. Question 2: A, leave both and say that it differs. Both are recorded under the questions at the end. T3 was rewritten for answer A before it was built.
+- **Red first, for every task.** Each task's tests were written and run before its code, and failed: T1 (all 15, and the help test. The 15 were first run together with the code. They were run again with `remember.mjs` moved away, and all 15 failed), T2 (7 of 9. The other two passed because an unknown command already exits 2), T3 (4 of 7. The two that hold "nothing is written inside `.git`" and the one for a repo with no Serena folder passed already and stay as guards), T4 (12 of 14. The other two: an unknown option already exits 2, and the `save` rule already writes no memory), T5 (4 of 6. The other two describe behaviour that stays), T6 (7), T7 and T8 (35 of 36 in `ad-search.test.mjs`: "no word exits 2" passed because an unknown command exits 2. Also the two `parseRecord` cases, then all 8 `--project` cases), T9 and T10 (19 of 20 in `ad-memory.test.mjs`: "another project's memories are not listed" passed with no command to print anything. The three contract cases could not load `migrate.mjs`), T11 (4 of the 5 new static checks. No description held the word "ask" before or after).
+- **The suite.** 381 tests on `main` when the branch was cut. 513 on the branch before `main` was brought in. PR 9 (coding rules) merged while this was being built: `main` was merged into the branch, with one conflict in the test that lists the commands `help` prints, and both lists were kept. 552 tests after the merge, all passing. `node plugin/tests/cost.mjs` exits 0, and `hooks.json` is unchanged.
+- **S1, Serena's own tools see a memory the backend wrote: confirmed, in both halves.** A Serena server was started with `HOME` set to a temporary folder and the scratch repo as its project, and was asked over MCP. Before any write `list_memories` returned nothing. After the backend wrote two files, the same server, with no restart, listed `ad/handoff` and `ad/notes/the-staging-api-needs-the-vpn`, and `read_memory` returned each text. For a repo with no `.serena/`, the fallback file was listed as `global/ad/projects/<project>/handoff` and read under that name. A global note was listed as `global/ad/notes/g`.
+- **S1 differs from the plan in one way.** The plan had the second half write one file into the real `~/.serena/memories/global/` and remove it. The build was told not to write to the real stores, so both halves ran under a temporary `HOME`. The real folder was not touched: its listing is the same before and after, and it is empty.
+- **S1, two things found on the way.** Serena 2 has two interfaces. A fresh config exposes only `serena_repl` and `initial_instructions`. The memory tools appear with `agent_interface: tools`, which is what this Mac's config has. And when Serena activates a project it writes `.serena/.gitignore` and `.serena/project.yml` into the repo. Its `.gitignore` ignores only its cache, so memory files still show in `git status`.
+- **S2, `/ad:save` then `/clear`: confirmed.** In one streamed session, for the old session id: `Stop` (the async and the sync registration), then `SessionEnd` with `reason: clear` and a `transcript_path`, then the new session's `SessionStart` with `source: clear`, 250 ms after `SessionEnd`. So the cleared session's record is written before the next start text is made. The `Stop` registration of `save` is async, so T5 still prints the handoff whole and drops only the record's copy.
+- **S3, `ad.mjs remember` outside a skill.** `ad.mjs` is on the path outside a skill. Without an allow rule the call is refused in a `-p` session with "This command requires approval". With `--allowedTools "Bash(ad.mjs:*)"` it runs. So the line in the session-start text uses the short name. In an attended session the person allows it once. Whether the install adds the allow rule is a phase 8 decision.
+- **T1.** A slug is made from ASCII letters and digits. A note in another script gets `note-<date>`. The text is trimmed at both ends before it is saved.
+- **T2 and T8.** `memory list` sorts by key. `--project` with this project's own name reads this project's store and needs no record.
+- **T3, as built for answer A.** The adapter's backends carry `ownDirs`, the folder each scope keeps its `ad/` keys in. It is a path, not a seventh function. `ad.mjs changed` leaves every path under the project scope's folder out of all groups, and `--stage` with such a path named exits 1. A memory file the model wrote with its own edit tool is left out too. A person can still commit one with plain `git add`.
+- **T4: the handoff's first line is at most 199 characters,** not 200. `load` prints 1,200 characters of the handoff: 199, one line break and 1,000 is 1,200. With 200 the last character of a full summary would be cut. A long worktree path is cut from its start and begins with `...`. The 1,000 characters are counted after masking.
+- **T5.** The record's summary is replaced by the line "the same text as the handoff below" only when the record holds the handoff's text exactly. A handoff another worktree wrote leaves this worktree's record with its own summary. The test with ten skill folders also holds 600 characters of memory names: without them the record still fit with the summary printed twice, and the test would have passed before the change.
+- **T6.** `ad.mjs load` drops the repeated summary the same way, and takes no word after it: a word is a usage error that names `ad.mjs search`.
+- **T7.** `parseRecord` splits only on the twelve titles `buildRecord` writes, so a line in a summary that looks like a heading stays in the summary. A matching line longer than 200 characters is cut around the first word that matched, with `...` in front. The plan said the first 200 characters, and the speed run showed a line whose matching word was past the cut.
+- **T8.** One store is asked for up to 50 hits, so the count of what was left out is right. `--project <name>` leaves out this project's memory too, and keeps the global scope. A memory hit must hold every word, and a record needs only one (review focus). With the `files` backend a project's memory is still on disk after its worktrees are gone. It is skipped all the same, as the plan says.
+- **T9 and T10.** `--apply` checks each key again just before it writes: the source text must be the one the plan saw, and the target must still not hold the key. If either changed, the key is `failed` and nothing is written for it. This narrows the gap the plan named and does not close it: there is still no lock. `--scope` is kept in the `--apply` command the dry run prints. A contract test wraps both backends and shows that `migrate` never calls `remove`, and saves only the keys marked `copy`.
+- **T10: `--apply` from a plain terminal.** Outside Claude Code no variable says that a person is there, so the session kind is `headless` and `--apply` is refused. The refusal says to put `AGENTICDADDY_KIND=attended` in front. A session whose state says `bot` can't do that: the recorded kind wins.
+- **T10: text is compared as UTF-8.** A memory file that is not valid UTF-8 would be copied with its bad bytes replaced, and still read back as equal. agenticDaddy never writes one. It is marked in `migrate.mjs`.
+- **T11: rule 7 of the `save` skill ends again with "Saved. Safe to /clear."** In the live check the reply said that line, the `verify` hook then blocked the stop for unchecked edits, and the model's last line was only that the edits were unchecked. The rule now has it say both.
+- **T12.** No description holds the word "ask", and a static test now holds that for every skill. The model may start `load` by itself, so a search of other projects can happen without the person asking for one (decision 14).
+- **Design doc.** `docs/design/` is not in the repo. The two design docs are untracked files in the main checkout. So plugin spec 8.2 was not changed in this PR. Its sentence "nothing from this plugin appears as an untracked file in someone else's repo" no longer holds for a repo with a `.serena/` folder (question 1, answer A).
+- **T13, the done-when check, on 2026-12-14.** Two scratch repos, `ad-scratch-p4-a` and `ad-scratch-p4-b`, each with `src/strings.mjs`, one test, `checks: ["node --test"]` and an empty `.serena/`. Live sessions ran with `claude -p --plugin-dir <copy> --model sonnet --permission-mode acceptEdits` and `AGENTICDADDY_KIND=attended`. ecc's hooks were on. The build was told to keep the real `~/.claude/agenticdaddy` untouched, and `claude` is not signed in under a temporary `HOME`. So the sessions ran against a copy of the plugin in which every hook command and `bin/ad.mjs` set `HOME` to a temporary folder first. Nothing else in the copy differed. Nine live runs, 6.26 dollars by Claude Code's own count. The spike sessions cost about 0.40 dollars more, plus the S2 session, whose cost was not captured.
+  1. **Save.** After one edit made by a session, `--resume` with `/ad:save shipping the slug fix tomorrow; ask Dana about the cache`. The command printed `Saved. ad/handoff (serena)`. `.serena/memories/ad/handoff.md` holds the first line, then `Done:`, `Next:`, `Open:` ("src/strings.mjs is not committed. The edit is unchecked") and `Notes: shipping the slug fix tomorrow; ask Dana about the cache`, word for word. The record holds the same text under `## Summary`. `git status` shows ` M src/strings.mjs` and `?? .serena/memories/ad/handoff.md`. No file inside `.git` changed.
+  2. **Load at the next start.** A `startup` event for A printed the handoff whole, and the summary's text once: the record says "the same text as the handoff below". A new live session quoted the notes line from its start text.
+  3. **Serena.** A Serena server with A as its project: `list_memories` returned `ad/handoff`, and `read_memory` returned its text.
+  4. **Save, clear, load.** One streamed session: `/ad:save ...` replied "Saved. Safe to /clear.", then `/clear`, and the new session quoted the new notes line from its start text. The cleared session's record holds the summary.
+  5. **Remember.** "remember that the staging API needs the VPN" wrote `.serena/memories/ad/notes/the-staging-api-needs-the-vpn.md`. It ran with `--allowedTools "Bash(ad.mjs:*)"`. Without that rule the call asks for approval, as S3 found.
+  6. **Search from another project.** `/ad:load vpn staging` typed in B named the session from A, with its date and project, and the note from A, with its key. `--resume` with "read that note" printed the note's text, read from A while the session was in B.
+  7. **Load.** A bare `/ad:load` in A showed the last record, the handoff with the notes, the two memory names and "Plan: none".
+  8. **Only a person saves.** Told to save by itself, the model reported both refusals: the Skill tool refused `ad:save`, and `ad.mjs note --save` exited 1. The handoff file's SHA-256 was the same before and after.
+  9. **Migrate.** On a copy of A, with a temporary `HOME`: the dry run from `serena` to `files` printed two `copy` rows and wrote no file. `--apply` with its id copied both and wrote the run file. A dry run back said both rows are `same`. The copy's memory files had the same hashes before and after.
+  10. **Speed.** One search over 5,000 generated records (20 MB) took 0.22 to 0.28 seconds. Plugin spec 9 puts the ceiling at one second.
+- **T13, what the check showed beside the ten points.** ecc's own hook refuses the first Bash call of every session and asks for facts first. Each `/ad:save` and `/ad:load` therefore took one retry. The skills worked through it. The handoff's first line cut the scratch repo's long path, as built. "Word for word" and "change nothing" held in each of the three saves, once each: phase 7 tests them under pressure. Rule 7 of the `save` skill was changed after point 1 ran, and the later saves had no unchecked edits, so the new wording was not run live.
+- **Afterwards.** `~/.claude/agenticdaddy` does not exist. The listing of `~/.serena/memories/global/` and the checksum of `~/.claude/settings.json` are what they were. The transcripts of the scratch sessions are in `~/.claude/projects/`, where Claude Code keeps every session's. One slip on the way, outside the plan: a test of whether `claude` can sign in with `CLAUDE_CONFIG_DIR` pointed at the real `~/.claude` made a new 1 KB file there, `~/.claude/.claude.json`. It was removed at once, after its start time showed that the test had made it.
+
 ## DONE WHEN
 
 From plugin spec 14, phase 4: "A search finds a session and a note from another scratch project. A handoff written by `/ad:save` is printed at the next session start and is visible to Serena's `list_memories`."
 
 As commands:
 
-1. `node --test 'plugin/tests/*.test.mjs'` exits 0. This covers `remember`, `memory list` and `memory load`, the ignore line, `note --save`, the changed `load` rule, `ad.mjs load`, `search` over records and memory, `migrate` in both directions on both backends, and the static test over all ten skills.
+1. `node --test 'plugin/tests/*.test.mjs'` exits 0. This covers `remember`, `memory list` and `memory load`, memory files left out of `ad.mjs changed`, `note --save`, the changed `load` rule, `ad.mjs load`, `search` over records and memory, `migrate` in both directions on both backends, and the static test over all ten skills.
 2. `node plugin/tests/cost.mjs` exits 0, with no new hook registration.
 3. Points 1 to 3 and 6 of T13 hold in scratch repos, in live `claude --plugin-dir` sessions: a typed `/ad:save` writes a handoff, the next session's start text prints it, Serena's `list_memories` names it, and a `/ad:load <words>` typed in another project finds that session and a note kept in the first project.
 4. Points 4, 5 and 7 to 10 of T13 hold: the save, clear, load path, a plain "remember", a bare `/ad:load`, a save the model can't make by itself, a migration there and back in a temporary home, and the search time.
 
 ## QUESTIONS FOR FONTEZ
 
-Two. Everything else is decided above, in "Decided without asking".
+Two, both answered on 2026-12-14. Everything else is decided above, in "Decided without asking".
 
 1. **The handoff and your notes are files. In a repo that has its own `.serena/` folder, should they show up in `git status`?**
 
@@ -484,6 +521,8 @@ Two. Everything else is decided above, in "Decided without asking".
 
    What depends on it: T3 is written to B. With A, T3 becomes a few lines in `ad.mjs changed`. With C, T3 becomes a change to the Serena backend, and S1's second half becomes a stop instead of a note.
 
+   **Answered 2026-12-14 by Fontez: A, visible.** No line goes into `.git/info/exclude`, and the plugin writes nothing inside a `.git` folder. The notes show up as untracked files, `/ad:git` never stages them, and the person adds an ignore line where they want one. T3 is rewritten for this answer.
+
 2. **During a migration, a memory with the same name is already in the other store, with a different text. What should happen?**
 
    This can't happen on the first migration, because the other store is empty. It happens on the way back: you move from Serena to `files`, work for a week, then move back. The handoff has changed since, and maybe a note you edited.
@@ -493,3 +532,5 @@ Two. Everything else is decided above, in "Decided without asking".
    - **C. Keep both in the target.** The source's text is saved beside the target's under a second name, `<key>-from-<backend>`. Nothing is replaced and nothing is left behind. Cost: a second handoff file after every round trip, which `load` names at each session start until you remove it by hand.
 
    What depends on it: the `differs` row in T9 and T10, and the last step of "the way back". With B, T10 becomes two tasks.
+
+   **Answered 2026-12-14 by Fontez: A, leave both and say that it differs.** The plan already assumed this.

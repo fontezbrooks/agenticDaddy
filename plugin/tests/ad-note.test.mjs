@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join, basename } from 'node:path';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, mkdirSync, chmodSync } from 'node:fs';
+import { memory } from '../memory/index.mjs';
 import { ad, body, task, plansDir, dispatch, fixture, gitRepo, tmp, readState, writeState, SESSION } from './helpers.mjs';
 
 const repo = gitRepo();
@@ -166,4 +167,157 @@ test('--list writes nothing', () => {
   note(home, ['--list']);
   note(home, ['--list', '--tried']);
   assert.equal(readState(home), null);
+});
+
+// --- phase 4, T4: note --save ---
+
+const expansion = fixture('verb/user-prompt-expansion.json');
+const stopEvent = fixture('Stop/stop.json');
+const FILES = { AGENTICDADDY_MEMORY: 'files' };
+const SUMMARY = 'Done: the slug fix, in src/strings.mjs.\nNext: ship it.\nNotes: ask Dana about the cache';
+
+// A person typed /ad:<verb>: the real verb hook writes it into the session state.
+function typed(home, verb, { cwd = repo, session = SESSION } = {}) {
+  const r = dispatch('UserPromptExpansion', { ...expansion, session_id: session, cwd, command_name: `ad:${verb}`, command_args: '', prompt: `/ad:${verb}` }, home);
+  assert.deepEqual([r.status, r.stdout], [0, '']);
+}
+const save = (home, text, { cwd = repo, extra = FILES, args = [] } = {}) => ad(['note', '--save', ...args], { home, cwd, input: text, extra });
+const handoff = async (home, cwd = repo) => (await memory({ cwd, env: { HOME: home, ...FILES } })).load({ scope: 'project', key: 'ad/handoff' });
+
+test('after a typed /ad:save, note --save writes the summary to the state and the handoff to memory', async () => {
+  const home = tmp();
+  typed(home, 'save');
+  const r = save(home, `${SUMMARY}\n`);
+  assert.deepEqual([r.status, r.stdout], [0, 'Saved. ad/handoff (files)\n'], r.stderr);
+  assert.equal(readState(home).summary, SUMMARY);
+  const lines = (await handoff(home)).split('\n');
+  assert.equal(lines.slice(1).join('\n'), `${SUMMARY}\n`);
+});
+
+test('the handoff\'s first line names the branch, the worktree and the session', async () => {
+  const home = tmp();
+  typed(home, 'save');
+  save(home, SUMMARY);
+  assert.match((await handoff(home)).split('\n')[0], new RegExp(`^Saved ${TIME}\\. Branch main\\. Worktree ${repo}\\. Session ${SESSION}\\.$`));
+});
+
+// Catches: a summary that is in the handoff and not in the record.
+test('a Stop event after it writes a record whose Summary is the text', () => {
+  const home = tmp();
+  typed(home, 'save');
+  save(home, SUMMARY);
+  dispatch(['Stop', 'save'], { ...stopEvent, session_id: SESSION, cwd: repo }, home);
+  const dir = join(home, '.claude', 'agenticdaddy', 'sessions', project);
+  const record = readFileSync(join(dir, readdirSync(dir).find((name) => name.endsWith('.md'))), 'utf8');
+  assert.ok(record.includes(`## Summary\n${SUMMARY}\n## Notes\n`), record);
+});
+
+// Catches: a handoff too long for load to print whole. load prints 1,200 characters of it.
+test('a startup event in a new session prints the handoff whole: 1,000 characters, in a worktree whose path is 150 characters long', async () => {
+  const home = tmp();
+  const base = tmp();
+  const long = gitRepo(join(base, 'w'.repeat(150 - base.length - 1)));
+  assert.equal(long.length, 150);
+  typed(home, 'save', { cwd: long });
+  const text = `START ${'s'.repeat(988)} FINIS`;
+  assert.equal(text.length, 1000);
+  assert.equal(save(home, text, { cwd: long }).status, 0);
+  const saved = await handoff(home, long);
+  const first = saved.split('\n')[0];
+  // The whole line would be 229 characters. The worktree path is cut from its start.
+  assert.ok(first.length <= 199, `${first.length}`);
+  assert.ok(first.endsWith(`${'w'.repeat(40)}. Session ${SESSION}.`), first);
+  assert.ok(saved.trim().length <= 1200, `${saved.trim().length}`);
+  const out = dispatch('SessionStart', { ...fixture('SessionStart/startup.json'), session_id: 'next-session', cwd: long }, home, FILES).stdout;
+  assert.ok(out.includes(saved.trim()), 'the start text holds the whole handoff');
+  assert.ok(out.includes('s FINIS'));
+});
+
+// Catches: the model replacing a project's handoff when nobody typed /ad:save.
+test('with no typed verb it exits 1 and writes neither', async () => {
+  const home = tmp();
+  const r = save(home, SUMMARY);
+  assert.deepEqual([r.status, r.stdout], [1, '']);
+  assert.match(r.stderr, /typed \/ad:save/);
+  assert.equal(readState(home)?.summary ?? '', '');
+  assert.equal(await handoff(home), null);
+});
+
+test('after a typed /ad:save and then a typed /ad:plan it exits 1', async () => {
+  const home = tmp();
+  typed(home, 'save');
+  typed(home, 'plan');
+  assert.equal(save(home, SUMMARY).status, 1);
+  assert.deepEqual([readState(home).summary, await handoff(home)], ['', null]);
+});
+
+test('a text of 1,001 characters exits 1 and the old handoff is unchanged', async () => {
+  const home = tmp();
+  typed(home, 'save');
+  assert.equal(save(home, 'x'.repeat(1000)).status, 0);
+  const before = await handoff(home);
+  const r = save(home, 'y'.repeat(1001));
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /1,000/);
+  assert.equal(await handoff(home), before);
+  assert.equal(readState(home).summary, 'x'.repeat(1000));
+});
+
+// The person says "add this to the save": no other /ad: verb was typed since.
+test('a second note --save replaces both', async () => {
+  const home = tmp();
+  typed(home, 'save');
+  save(home, 'first summary');
+  assert.equal(save(home, 'second summary').status, 0);
+  assert.equal(readState(home).summary, 'second summary');
+  assert.equal((await handoff(home)).split('\n').slice(1).join('\n'), 'second summary\n');
+});
+
+test('a token is masked in the state and in the handoff', async () => {
+  const home = tmp();
+  typed(home, 'save');
+  save(home, 'Next: rotate ghp_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789 today');
+  assert.equal(readState(home).summary, 'Next: rotate [masked] today');
+  assert.equal((await handoff(home)).includes('ghp_'), false);
+});
+
+// Catches: a failed handoff reported as saved. The summary is still in the record.
+test('when the memory folder can\'t be written it exits 1, and the state holds the summary', async (t) => {
+  const home = tmp();
+  const dir = join(home, '.claude', 'agenticdaddy', 'memory');
+  mkdirSync(dir, { recursive: true });
+  chmodSync(dir, 0o555);
+  t.after(() => chmodSync(dir, 0o755));
+  typed(home, 'save');
+  const r = save(home, SUMMARY);
+  assert.deepEqual([r.status, r.stdout], [1, '']);
+  assert.match(r.stderr, /summary is in the session record.*handoff was not written/i);
+  assert.equal(readState(home).summary, SUMMARY);
+});
+
+test('with no session id it exits 1', () => {
+  const home = tmp();
+  typed(home, 'save');
+  const r = save(home, SUMMARY, { extra: { ...FILES, CLAUDE_CODE_SESSION_ID: '' } });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /no session/i);
+});
+
+test('--save with words after it, with another flag, or with no text exits 2 and writes nothing', async () => {
+  const home = tmp();
+  typed(home, 'save');
+  for (const args of [['some words'], ['--ruling'], ['--tried'], ['--list']]) assert.equal(save(home, SUMMARY, { args }).status, 2, JSON.stringify(args));
+  assert.equal(save(home, ' \n').status, 2);
+  assert.deepEqual([readState(home).summary, await handoff(home)], ['', null]);
+});
+
+test('Serena: in a repo with .serena the handoff is the file .serena/memories/ad/handoff.md', () => {
+  const home = tmp();
+  const own = gitRepo();
+  mkdirSync(join(own, '.serena'));
+  typed(home, 'save', { cwd: own });
+  const r = save(home, SUMMARY, { cwd: own, extra: {} });
+  assert.deepEqual([r.status, r.stdout], [0, 'Saved. ad/handoff (serena)\n'], r.stderr);
+  assert.ok(readFileSync(join(own, '.serena', 'memories', 'ad', 'handoff.md'), 'utf8').endsWith(`\n${SUMMARY}\n`));
+  assert.equal(existsSync(join(home, '.serena')), false);
 });

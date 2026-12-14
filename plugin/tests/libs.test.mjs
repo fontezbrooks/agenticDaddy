@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { mask } from '../hooks/lib/mask.mjs';
 import { readTranscript } from '../hooks/lib/transcript.mjs';
-import { buildRecord, parseHeader } from '../hooks/lib/record.mjs';
+import { buildRecord, parseHeader, parseRecord } from '../hooks/lib/record.mjs';
 import { tmp, write } from './helpers.mjs';
 
 const TRANSCRIPT = join(import.meta.dirname, 'fixtures', 'transcript', 'session.jsonl');
@@ -160,4 +160,28 @@ test('the word Landed: in the middle of a line does not count', () => {
 // Catches: a runaway block making every record huge. The kept text is still at most 1,000 characters.
 test('a Landed block longer than 1,000 characters is cut at 1,000', () => {
   assert.equal(lastMessageOf(buildRecord({ ...FIELDS, lastMessage: `intro\nLanded: ${'z'.repeat(1500)}` })), `Landed: ${'z'.repeat(992)}`);
+});
+
+// --- phase 4, T7: parseRecord ---
+
+// Catches: search printing a first prompt or a summary that is another section's text.
+test('parseRecord returns the first prompt and the summary of a record buildRecord made', () => {
+  const text = buildRecord({ session: 's1', kind: 'attended', project: 'alpha', worktree: '/w', branch: 'main', start: '2026-12-10T10:00:00.000Z', end: '2026-12-10T11:00:00.000Z',
+    summary: 'Done: the slug fix.\nNext: ship it.', notes: ['a note'], prompts: ['add a slugify helper', 'now test it'], lastMessage: 'Shipped.\nWhat about accents?' });
+  const record = parseRecord(text);
+  assert.deepEqual([record.header.project, record.header.branch, record.header.kind], ['alpha', 'main', 'attended']);
+  assert.equal(record.sections['First prompt'], 'add a slugify helper');
+  assert.equal(record.sections.Summary, 'Done: the slug fix.\nNext: ship it.');
+  assert.equal(record.sections['Last message'], 'Shipped.\nWhat about accents?');
+  assert.equal(record.sections.Notes, '- a note');
+  // The body is everything under the header: no header line is in it.
+  assert.ok(record.body.startsWith('# Session 2026-12-10 alpha\n## Summary\n'));
+  assert.equal(record.body.includes('kind: attended'), false);
+});
+
+test('parseRecord: a line in a summary that looks like a heading is not a section, and text with no header is null', () => {
+  const record = parseRecord(buildRecord({ session: 's1', project: 'alpha', start: '2026-12-10T10:00:00.000Z', summary: 'Done: x.\n## Decided\nuse bun', prompts: ['p1'] }));
+  assert.equal(record.sections.Summary, 'Done: x.\n## Decided\nuse bun');
+  assert.equal(record.sections['First prompt'], 'p1');
+  assert.equal(parseRecord('no header here'), null);
 });
