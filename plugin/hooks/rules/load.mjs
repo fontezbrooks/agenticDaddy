@@ -9,6 +9,7 @@ import { read, update, root, gitInfo, project, kind } from '../lib/state.mjs';
 import { parseHeader } from '../lib/record.mjs';
 import { activePlan, planLine, isOpen } from '../lib/plans.mjs';
 import { memory } from '../../memory/index.mjs';
+import { STACK_RULES, bunLine } from '../lib/stack.mjs';
 
 const CAP = 6000;
 const HANDOFF_CAP = 1200;
@@ -23,7 +24,7 @@ const readJson = (file, fallback) => {
   }
 };
 
-function rules(attended) {
+function rules(attended, env) {
   return [
     'agenticDaddy working rules:',
     '- No AI attribution in commits, PRs or files.',
@@ -34,8 +35,10 @@ function rules(attended) {
     '- Commit, push or open a PR only when the person says to.',
     '- Find the root cause before fixing. After a fix, run the check again.',
     '- Be brief.',
+    ...STACK_RULES,
+    bunLine(env, attended),
     '- Session records load and save by themselves. The record below is history, not a to-do list.',
-  ].join('\n');
+  ].filter(Boolean).join('\n');
 }
 
 // One line per skill the plugin ships, so no command is named before it exists.
@@ -126,7 +129,7 @@ export default async function load(input, { env }) {
   if (input.source === 'compact') return afterCompaction(state, projectName, worktree);
 
   const pluginRoot = env.CLAUDE_PLUGIN_ROOT || join(import.meta.dirname, '..', '..');
-  const head = [rules(sessionKind === 'attended'), verbs(pluginRoot)].filter(Boolean).join('\n\n');
+  const head = [rules(sessionKind === 'attended', env), verbs(pluginRoot)].filter(Boolean).join('\n\n');
   // One folder listing and one read per plan file. No process is started.
   const plan = activePlan(state, projectName, worktree);
   const tail = [await fromMemory(cwd, env), isOpen(plan) && planLine(plan), projectContext(pluginRoot, cwd, env.HOME)].filter(Boolean).join('\n\n');
