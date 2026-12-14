@@ -310,3 +310,32 @@ test('a session path written through a symlinked folder is still this worktree\'
   assert.equal(changed(home, link, ['--stage']).status, 0);
   assert.deepEqual(staged(repo), ['notes.md']);
 });
+
+// Review of the PR, round 1. Rules 5 and 6 of the git skill act on these two warnings, and git status can't say whether a check passed.
+// Catches: a long file list pushing the already-staged group and the unverified line past the cap.
+test('with more files than fit the cap, the already-staged group and the unverified line are still printed', () => {
+  const home = tmp();
+  const repo = gitRepo();
+  for (let i = 0; i < 220; i++) edit(home, repo, `notes/n${String(i).padStart(3, '0')}.md`);
+  edit(home, repo, 'src/a.ts');
+  write(join(repo, 'b.txt'), 'staged by the person\n');
+  write(join(repo, 'design-notes.txt'), 'not this session\n');
+  git(repo, 'add', 'b.txt');
+  const out = changed(home, repo).stdout;
+  assert.ok(out.length <= 4000, `${out.length} characters`);
+  assert.ok(out.includes('\nAlso changed in this worktree, not by this session\'s edit tools:\n- design-notes.txt (new)\n'), out.slice(-600));
+  assert.ok(out.includes('\nAlready staged before this command:\n- b.txt\n'), out.slice(-600));
+  assert.ok(out.includes(`\n${UNVERIFIED}`), out.slice(-600));
+  assert.match(out, /\n\[cut: \d+ more lines\. Run git status for the rest\.\]\n$/);
+});
+
+// Review of the PR, round 1: the fact behind rule 7 of the git skill. /ad:design tells the person to type /ad:git <path>.
+test('in a session that wrote only a design doc, --stage with the doc named stages it', () => {
+  const home = tmp();
+  const repo = gitRepo();
+  edit(home, repo, 'docs/design/d-design.md');
+  assert.equal(changed(home, repo).stdout, 'Changed: none\nDesign docs written this session, not staged unless named:\n- docs/design/d-design.md\n');
+  const r = changed(home, repo, ['--stage', 'docs/design/d-design.md']);
+  assert.deepEqual([r.status, r.stdout], [0, 'Staged:\n- docs/design/d-design.md\n'], r.stderr);
+  assert.deepEqual(staged(repo), ['docs/design/d-design.md']);
+});

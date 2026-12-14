@@ -81,28 +81,48 @@ function groups(ctx, status) {
   };
 }
 
-// The lines cut to the cap, with a count of what was left out.
-function capped(lines) {
-  if (lines.join('\n').length + 1 <= CAP) return lines.join('\n');
+const KEPT_PER_GROUP = 5;
+
+// One group of the output: its title and its entries. Null when it has no entries.
+const group = (title, entries) => (entries.length ? { title, entries } : null);
+
+// The groups as text, cut to the cap with a count of what was left out. Every title, the
+// first entries of every group and the closing lines are always printed: the git skill
+// acts on "Already staged" and "Unverified", and git status can't stand in for either.
+// ponytail: with very long paths the kept lines alone can pass the cap. Cut the paths then.
+function capped(groups, closing = []) {
+  const lines = [
+    ...groups.filter(Boolean).flatMap(({ title, entries }) => [
+      { text: title, keep: true },
+      ...entries.map((entry, i) => ({ text: `- ${entry}`, keep: i < KEPT_PER_GROUP })),
+    ]),
+    ...closing.map((text) => ({ text, keep: true })),
+  ];
+  const whole = lines.map((line) => line.text).join('\n');
+  if (whole.length + 1 <= CAP) return whole;
   const cutLine = (n) => `[cut: ${n} more lines. Run git status for the rest.]`;
-  const room = CAP - cutLine(lines.length).length - 2;
-  let kept = 0;
-  for (let length = 0; kept < lines.length && length + lines[kept].length + 1 <= room; kept++) length += lines[kept].length + 1;
-  return [...lines.slice(0, kept), cutLine(lines.length - kept)].join('\n');
+  let room = CAP - cutLine(lines.length).length - 2 - lines.filter((line) => line.keep).reduce((sum, line) => sum + line.text.length + 1, 0);
+  let full = false;
+  const kept = lines.filter((line) => {
+    if (line.keep) return true;
+    full ||= line.text.length + 1 > room;
+    if (!full) room -= line.text.length + 1;
+    return !full;
+  });
+  return [...kept.map((line) => line.text), cutLine(lines.length - kept.length)].join('\n');
 }
 
 function show(ctx, status) {
   const g = groups(ctx, status);
-  const group = (title, paths, render = (path) => path) => (paths.length ? [title, ...paths.map((path) => `- ${render(path)}`)] : []);
+  const described = (paths) => paths.map((path) => `${path} (${describe(status.get(path))})`);
   const checks = ctx.state?.checks ?? [];
   console.log(capped([
-    ...(g.session.length ? group('Changed this session:', g.session, (path) => `${path} (${describe(status.get(path))})`) : [NONE]),
-    ...group('Design docs written this session, not staged unless named:', g.design),
-    ...group('Also changed in this worktree, not by this session\'s edit tools:', g.other, (path) => `${path} (${describe(status.get(path))})`),
-    ...group('Already staged before this command:', g.staged),
-    ...(checks.length ? ['Checks this session:', ...checks.map((check) => `- \`${check.command}\` exit ${check.exit}`)] : []),
-    ...(ctx.state?.unverified ? [UNVERIFIED] : []),
-  ]));
+    g.session.length ? group('Changed this session:', described(g.session)) : { title: NONE, entries: [] },
+    group('Design docs written this session, not staged unless named:', g.design),
+    group('Also changed in this worktree, not by this session\'s edit tools:', described(g.other)),
+    group('Already staged before this command:', g.staged),
+    group('Checks this session:', checks.map((check) => `\`${check.command}\` exit ${check.exit}`)),
+  ], ctx.state?.unverified ? [UNVERIFIED] : []));
   return EXIT.ok;
 }
 
@@ -123,12 +143,11 @@ function stage(ctx, status) {
   // "file*.txt" as a pattern and stage every file that matches it.
   const r = spawnSync('git', ['--literal-pathspecs', 'add', '--', ...paths], { cwd: ctx.worktree, encoding: 'utf8' });
   if (r.status !== 0) return refuse(`git add failed: ${(r.stderr || r.error?.message || '').trim()}`);
-  const left = (list, why) => list.filter((path) => !paths.includes(path)).map((path) => `- ${path} (${why})`);
-  const out = [
-    ...left(g.design, 'a design doc: staged only when named'),
-    ...left(g.other, 'not changed by this session\'s edit tools'),
-  ];
-  console.log(capped(['Staged:', ...paths.map((path) => `- ${path}`), ...(out.length ? ['Left out:', ...out] : [])]));
+  const left = (list, why) => list.filter((path) => !paths.includes(path)).map((path) => `${path} (${why})`);
+  console.log(capped([
+    group('Staged:', paths),
+    group('Left out:', [...left(g.design, 'a design doc: staged only when named'), ...left(g.other, 'not changed by this session\'s edit tools')]),
+  ]));
   return EXIT.ok;
 }
 

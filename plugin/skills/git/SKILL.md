@@ -33,7 +33,7 @@ What this session changed, read from its state and from git just now:
    - A person is here: ask whether to run `/ad:verify` first. Wait.
    - Nobody is here: run the verify skill, and go on only if it passes.
 
-7. **"Changed: none" is printed:** this session's edit tools changed nothing that git still reports. Say so, show what `git status` reports, and ask which files to commit. Nobody here: run `ad.mjs note "stopped: nothing from this session to commit"` and end. A session that began after a `/clear` does not know what was edited before it.
+7. **"Changed: none" is printed, and nothing is left to stage by rules 3 and 4:** this session's edit tools changed nothing that git still reports. Say so, show what `git status` reports, and ask which files to commit. Nobody here: run `ad.mjs note "stopped: nothing from this session to commit"` and end. A session that began after a `/clear` does not know what was edited before it. When the request names a path, or rule 3 names a file, this rule does not stop the commit: stage those with `ad.mjs changed --stage <path>` and go on.
 
 8. **The message.** Read `git diff --cached`, and write a conventional message from it: `<type>: <description>`, with a body only when the why is not obvious from the diff. Types: feat, fix, refactor, docs, test, chore, perf, ci. No attribution of any kind: no `Co-Authored-By`, no "Generated with" line. Run `git commit -m` with the message, and nothing else on the command line.
 
