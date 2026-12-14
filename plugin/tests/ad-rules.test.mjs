@@ -139,6 +139,18 @@ test('installing again updates unedited files, keeps an edited one and names it'
   assert.equal(t.record().packs.typescript['testing.md'], sha(`${TESTS}- New upstream rule.\n`));
 });
 
+// Catches: "everything is current" printed over a file that is not.
+test('installing again with only an edited file to keep does not call everything current', () => {
+  const t = setup();
+  t.rules('install', 'typescript');
+  write(join(t.base, 'typescript', 'coding-style.md'), 'mine\n');
+  const r = t.rules('install', 'typescript');
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stdout, /Everything is current/);
+  assert.match(r.stdout, /^Nothing was written\.$/m);
+  assert.match(r.stdout, /typescript\s+1 kept/);
+});
+
 test('install --force replaces an edited file', () => {
   const t = setup();
   t.rules('install', 'typescript');
@@ -177,7 +189,8 @@ test('a file the pack no longer ships is removed when unedited and kept when edi
   assert.equal(r.status, 0, r.stderr);
   assert.equal(existsSync(join(t.base, 'typescript', 'old.md')), false);
   assert.equal(readFileSync(join(t.base, 'typescript', 'old-edited.md'), 'utf8'), 'mine\n');
-  assert.deepEqual(Object.keys(t.record().packs.typescript), ['coding-style.md', 'testing.md']);
+  // The edited one stays in the record: it is still a file this command installed, and --force can still remove it.
+  assert.deepEqual(Object.keys(t.record().packs.typescript).sort(), ['coding-style.md', 'old-edited.md', 'testing.md']);
   assert.match(r.stdout, /typescript\s+1 removed, 1 kept/);
 });
 
@@ -197,8 +210,22 @@ test('uninstall removes only what it installed: an edited file and a file of the
   assert.match(r.stdout, /typescript\s+1 removed, 1 kept/);
   assert.match(r.stderr, /Kept[^\n]*\n\s+typescript\/coding-style\.md/);
   assert.deepEqual(readdirSync(join(t.base, 'typescript')).sort(), ['coding-style.md', 'my-own.md']);
-  assert.deepEqual(Object.keys(t.record().packs).sort(), ['common', 'python']);
   assert.equal(existsSync(join(t.base, 'python', 'coding-style.md')), true);
+  // The kept file stays in the record, so list still shows it and a later --force can finish the job.
+  assert.deepEqual(t.record().packs.typescript, { 'coding-style.md': sha(STYLE) });
+  assert.match(t.rules('list').stdout, /^ {2}typescript .* user: 1 edited$/m);
+});
+
+// Catches: an uninstall that kept a file and then forgot it, leaving a folder no command can clear.
+test('after uninstall kept an edited file, uninstall --force removes it and the home folder is as it was', () => {
+  const t = setup();
+  t.rules('install', 'typescript');
+  write(join(t.base, 'typescript', 'coding-style.md'), 'edited\n');
+  assert.equal(t.rules('uninstall', '--all').status, 1);
+  assert.deepEqual(Object.keys(t.record().packs), ['typescript']);
+  const r = t.rules('uninstall', '--all', '--force');
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(tree(t.home), []);
 });
 
 test('uninstall --force removes an edited file, and still not a file of the person\'s own', () => {

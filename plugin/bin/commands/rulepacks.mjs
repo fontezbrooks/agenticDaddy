@@ -137,13 +137,15 @@ export function planInstall(dir, wanted, { force = false } = {}) {
       else if (recorded[file]) next[file] = recorded[file]; // still "edited" the next time
       actions.push({ pack: pack.name, file, dest, action, bytes: source.bytes });
     }
-    // A file a newer plugin dropped from the pack: removed if untouched, else it becomes the person's.
+    // A file a newer plugin dropped from the pack: removed if untouched, else kept and still recorded.
     for (const file of Object.keys(recorded).filter((name) => !pack.files[name])) {
       const dest = join(base, pack.name, file);
       refuseLinks(base, [dest]);
       const there = kind(dest);
       if (there === null) continue;
-      actions.push({ pack: pack.name, file, dest, action: there === 'file' && (force || hashOf(dest) === recorded[file]) ? 'remove' : 'keep' });
+      const action = there === 'file' && (force || hashOf(dest) === recorded[file]) ? 'remove' : 'keep';
+      if (action === 'keep') next[file] = recorded[file];
+      actions.push({ pack: pack.name, file, dest, action });
     }
     packs[pack.name] = next;
   }
@@ -181,7 +183,9 @@ export function planUninstall(dir, names, { force = false } = {}) {
     const action = there === null ? 'gone' : there === 'file' && (force || hashOf(dest) === hash) ? 'remove' : 'keep';
     return { pack: name, file, dest, action };
   }));
-  const packs = Object.fromEntries(staying.map((name) => [name, installed[name]]));
+  // A kept file stays in the record: it is still one this command installed, and --force can remove it later.
+  const keptOf = (name) => Object.fromEntries(actions.filter((a) => a.pack === name && a.action === 'keep').map((a) => [a.file, installed[name][a.file]]));
+  const packs = Object.fromEntries([...staying.map((name) => [name, installed[name]]), ...going.map((name) => [name, keptOf(name)]).filter(([, files]) => Object.keys(files).length > 0)]);
   return { dir, base, actions, going, notInstalled: (names ?? []).filter((name) => !installed[name]), record: { ...was, packs }, made: was?.made ?? {} };
 }
 

@@ -51,10 +51,10 @@ function install(ctx, dir, all) {
   const width = column(wanted.map((pack) => pack.name));
   const lines = [];
   if (dry) lines.push('Dry run. Nothing was written.');
-  if (!changes && !plan.recordChanged) lines.push('Everything is current. Nothing was written.');
+  const keeping = kept(plan.actions);
+  if (!changes && !plan.recordChanged) lines.push(keeping.length ? 'Nothing was written.' : 'Everything is current. Nothing was written.');
   lines.push(`${dry ? 'Would install' : 'Installed'} in ${plan.base}:`);
   for (const pack of wanted) lines.push(`  ${pack.name.padEnd(width)}  ${counts(plan.actions.filter((a) => a.pack === pack.name), words) || 'current'}`);
-  const keeping = kept(plan.actions);
   if (keeping.length) lines.push('Kept, because it was edited after install or was not installed by this command (--force replaces it):', ...keeping);
   if (!ctx.values.project) {
     const narrow = wanted.filter((pack) => pack.scope === 'project' && names.includes(pack.name)).map((pack) => pack.name);
@@ -86,7 +86,7 @@ function uninstall(ctx, dir, all) {
   console.log(lines.join('\n'));
   const keeping = kept(plan.actions);
   if (keeping.length === 0) return EXIT.ok;
-  return refuse('Kept, because it was edited after install. It is yours now (--force removes it):', ...keeping);
+  return refuse('Kept, because it was edited after install (--force removes it):', ...keeping);
 }
 
 // One scope's state for a pack, as words. A record that cannot be trusted says so in place.
