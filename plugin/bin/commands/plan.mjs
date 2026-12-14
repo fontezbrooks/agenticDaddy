@@ -1,11 +1,11 @@
 // ad.mjs plan new | status | abandon (plugin spec 6.2, 6.4, 11).
 // plan new is the only way a plan file is written. It has no argument that approves a
-// plan: a plan is approved by its size, by an unattended session, or by the verb hook
-// when a person types /ad:implement.
+// plan: a plan is approved by its size, by an unattended session, by the verb hook when a
+// person types /ad:implement, or by the grant that hook sets when a person types /ad:task.
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { parsePlan, validatePlan, plansDir, plansFor, planLine, setFront, isStale, SIZES } from '../../hooks/lib/plans.mjs';
-import { writeAtomic, kind } from '../../hooks/lib/state.mjs';
+import { writeAtomic, update, kind } from '../../hooks/lib/state.mjs';
 import { context, findPlan, setActivePlan, refuse, oneLine, UsageError, EXIT } from './context.mjs';
 
 const STATUS_CAP = 4000;
@@ -44,7 +44,10 @@ function create(args) {
   // The kind the load rule recorded for this session, so a variable put in front of this
   // command can't turn an attended session into an unattended one.
   const sessionKind = ctx.state?.kind ?? kind();
-  const by = size === 'small' ? 'size' : sessionKind === 'attended' ? null : 'unattended';
+  // The order is size, then session kind, then the grant the verb hook set when a person
+  // typed /ad:task. The grant approves one standard plan, never a large one.
+  const granted = size === 'standard' && Boolean(ctx.state?.taskGrant);
+  const by = size === 'small' ? 'size' : sessionKind !== 'attended' ? 'unattended' : granted ? 'task' : null;
   const at = new Date().toISOString();
   const front = [
     '---',
@@ -60,6 +63,8 @@ function create(args) {
   for (const old of plansFor(ctx.project, ctx.worktree).filter((p) => p.status === 'draft')) {
     writeAtomic(old.file, setFront(readText(old.file), { status: 'abandoned' }));
   }
+  // Used up before the plan is written: if the write fails, the cost is one more typed command.
+  if (by === 'task') update(ctx.session, (s) => ({ ...s, taskGrant: null }));
   const file = freeFile(plansDir(ctx.project), plan.title, at.slice(0, 10));
   writeAtomic(file, `${front.join('\n')}\n${body}\n${/^Rulings:/m.test(body) ? '' : '\nRulings:\n'}`);
   setActivePlan(ctx, file);

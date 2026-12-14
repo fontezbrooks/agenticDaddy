@@ -300,3 +300,107 @@ test('plan abandon on a done plan exits 1 and changes nothing', () => {
 test('plan abandon with no plan exits 1', () => {
   assert.equal(ad(['plan', 'abandon'], { home: tmp(), cwd: repo }).status, 1);
 });
+
+// --- phase 3, T5: a typed /ad:task approves one standard plan ---
+// Each test drives the real verb hook (a person typed the command), the real CLI and the real save hook.
+
+const expansion = fixture('verb/user-prompt-expansion.json');
+function typed(home, verb, args = '') {
+  const r = dispatch('UserPromptExpansion', { ...expansion, session_id: SESSION, cwd: repo, command_name: `ad:${verb}`, command_args: args, prompt: `/ad:${verb} ${args}` }, home);
+  assert.deepEqual([r.status, r.stdout], [0, '']);
+}
+function stopTurn(home) {
+  const r = dispatch(['Stop', 'save'], { ...fixture('Stop/stop.json'), session_id: SESSION, cwd: repo, transcript_path: TRANSCRIPT }, home);
+  assert.deepEqual([r.status, r.stdout], [0, '']);
+}
+// The status and approved lines of the plan with this title.
+function approvalOf(home, title) {
+  const dir = plansDir(home, project);
+  const name = readdirSync(dir).find((n) => readFileSync(join(dir, n), 'utf8').includes(`# ${title}\n`));
+  return readFileSync(join(dir, name), 'utf8').split('\n').slice(1, 3);
+}
+const BY_TASK = /^approved: \d{4}-\d\d-\d\dT[\d:.]+Z, by: task$/;
+const DRAFT = ['status: draft', 'approved:'];
+
+test('after a typed /ad:task, a standard plan in an attended session is approved, by: task', () => {
+  const home = tmp();
+  typed(home, 'task', 'execute "add a truncate helper"');
+  const r = newPlan(home, [task(1), task(2), task(3), task(4)], { title: 'Truncate' });
+  assert.equal(r.status, 0, r.stderr);
+  const [status, approved] = approvalOf(home, 'Truncate');
+  assert.equal(status, 'status: approved');
+  assert.match(approved, BY_TASK);
+  assert.match(r.stdout, /Status: approved, by: task\./);
+  // The plan is one that ad.mjs done accepts.
+  assert.equal(ad(['done', 'T1'], { home, cwd: repo }).status, 0);
+});
+
+// Catches: one typed /ad:task approving a second plan.
+test('the second standard plan after the same typed /ad:task is a draft', () => {
+  const home = tmp();
+  typed(home, 'task', 'one job');
+  newPlan(home, [task(1), task(2)], { title: 'First' });
+  newPlan(home, [task(1), task(2)], { title: 'Second' });
+  assert.match(approvalOf(home, 'First')[1], BY_TASK);
+  assert.deepEqual(approvalOf(home, 'Second'), DRAFT);
+});
+
+test('a typed /ad:plan after /ad:task removes the grant, and the plan is a draft', () => {
+  const home = tmp();
+  typed(home, 'task', 'one job');
+  typed(home, 'plan', 'something else');
+  newPlan(home, [task(1), task(2)], { title: 'Later' });
+  assert.deepEqual(approvalOf(home, 'Later'), DRAFT);
+});
+
+// Catches: a plan the model wrote on a later turn approved by an /ad:task typed turns ago.
+test('a Stop event removes the grant, and the next standard plan is a draft', () => {
+  const home = tmp();
+  typed(home, 'task', 'one job');
+  stopTurn(home);
+  newPlan(home, [task(1), task(2)], { title: 'Next turn' });
+  assert.deepEqual(approvalOf(home, 'Next turn'), DRAFT);
+});
+
+// Catches: a large plan run without the stop the spec asks for (plugin spec 6.9).
+test('a large plan after a typed /ad:task is a draft, and the grant is not used up', () => {
+  const home = tmp();
+  typed(home, 'task', 'a big job');
+  newPlan(home, [task(1), task(2)], { size: 'large', title: 'Big' });
+  assert.deepEqual(approvalOf(home, 'Big'), DRAFT);
+  newPlan(home, [task(1), task(2)], { title: 'Standard after' });
+  assert.match(approvalOf(home, 'Standard after')[1], BY_TASK);
+});
+
+// This is the model starting the task skill itself: no UserPromptExpansion event, so no grant.
+test('with no typed verb at all, a standard plan is a draft', () => {
+  const home = tmp();
+  dispatch('SessionStart', { ...fixture('SessionStart/startup.json'), session_id: SESSION, cwd: repo }, home);
+  newPlan(home, [task(1), task(2)], { title: 'Untyped' });
+  assert.deepEqual(approvalOf(home, 'Untyped'), DRAFT);
+});
+
+test('a small plan after a typed /ad:task is approved by: size and leaves the grant set', () => {
+  const home = tmp();
+  typed(home, 'task', 'one job');
+  newPlan(home, [task(1)], { size: 'small', title: 'Small one' });
+  assert.match(approvalOf(home, 'Small one')[1], /, by: size$/);
+  assert.equal(typeof readState(home).taskGrant, 'string');
+});
+
+// The order is size, then session kind, then the grant.
+test('in a bot session a typed /ad:task changes nothing: the plan is approved by: unattended', () => {
+  const home = tmp();
+  typed(home, 'task', 'one job');
+  newPlan(home, [task(1), task(2)], { title: 'Bot job', extra: { AGENTICDADDY_KIND: 'bot' } });
+  assert.match(approvalOf(home, 'Bot job')[1], /, by: unattended$/);
+});
+
+// Catches: a rejected plan body using the grant up, so the corrected body comes back a draft.
+test('a plan new that is refused leaves the grant for the corrected body', () => {
+  const home = tmp();
+  typed(home, 'task', 'one job');
+  assert.equal(newPlan(home, [task(1, { check: '' }), task(2)], { title: 'Fixed' }).status, 1);
+  newPlan(home, [task(1), task(2)], { title: 'Fixed' });
+  assert.match(approvalOf(home, 'Fixed')[1], BY_TASK);
+});

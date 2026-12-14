@@ -19,6 +19,7 @@ const DEFAULTS = Object.freeze({
   summary: '',
   kind: null, // attended | bot | headless
   activePlan: null,
+  taskGrant: null, // when a person typed /ad:task this turn. It approves one standard plan (plugin spec 6.9).
 });
 
 export function root(env = process.env) {

@@ -1,5 +1,5 @@
-// verb (UserPromptExpansion): log each typed /ad: command, and stamp plan approval when
-// the person types /ad:implement (plugin spec 11). The event fires only for a typed
+// verb (UserPromptExpansion): log each typed /ad: command, stamp plan approval when the
+// person types /ad:implement (plugin spec 11), and set the grant when they type /ad:task. The event fires only for a typed
 // command, never when the model starts a skill (phase 1 spike S2), so the model can't
 // approve its own plan.
 // Only the bare command approves. With words after it, /ad:implement names a new job, and
@@ -32,6 +32,9 @@ export default function verb(input) {
     writeAtomic(draft.file, setFront(readFileSync(draft.file, 'utf8'), { status: 'approved', approved: `${at}, by: typed` }));
     approved = draft.file;
   }
-  update(input.session_id, (s) => ({ ...s, verbs: [...s.verbs, entry], activePlan: approved ?? s.activePlan }));
+  // A typed /ad:task is the approval for one standard plan (plugin spec 6.9): plan new uses
+  // the grant up, any other typed verb removes it, and so does the end of the turn (save).
+  const taskGrant = entry.verb === 'task' ? at : null;
+  update(input.session_id, (s) => ({ ...s, verbs: [...s.verbs, entry], activePlan: approved ?? s.activePlan, taskGrant }));
   return null;
 }

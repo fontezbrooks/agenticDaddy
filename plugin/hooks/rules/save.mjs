@@ -3,7 +3,7 @@
 // call, no output.
 import { existsSync, readdirSync, readFileSync, unlinkSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { read, root, gitInfo, project, kind, writeAtomic } from '../lib/state.mjs';
+import { read, update, root, gitInfo, project, kind, writeAtomic } from '../lib/state.mjs';
 import { readTranscript } from '../lib/transcript.mjs';
 import { readPlan } from '../lib/plans.mjs';
 import { buildRecord } from '../lib/record.mjs';
@@ -25,7 +25,16 @@ function prune(dir, names) {
   writeFileSync(marker, '');
 }
 
-export default function save(input, { env }) {
+// The end of the turn ends the grant a typed /ad:task set. The state is written only when
+// there is a grant to remove. This registration is async, so a slow run can still be going
+// when the person types the next /ad:task: a grant newer than this run is left alone.
+function endGrant(session, started) {
+  const isOld = (state) => state.taskGrant && !(Date.parse(state.taskGrant) > started);
+  if (isOld(read(session))) update(session, (s) => (isOld(s) ? { ...s, taskGrant: null } : s));
+}
+
+export default function save(input, { env, event }) {
+  const started = Date.now();
   const session = input.session_id;
   const state = read(session); // throws on a bad session id, before anything is written
   const cwd = input.cwd;
@@ -60,5 +69,6 @@ export default function save(input, { env }) {
     lastMessage: input.last_assistant_message ?? transcript.lastAssistant,
   }));
   prune(dir, names);
+  if (event === 'Stop') endGrant(session, started);
   return null;
 }

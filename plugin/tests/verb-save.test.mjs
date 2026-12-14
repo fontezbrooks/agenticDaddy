@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { join, basename } from 'node:path';
 import { readFileSync, readdirSync, existsSync, utimesSync, renameSync } from 'node:fs';
 import { parseHeader } from '../hooks/lib/record.mjs';
-import { ad, body, task, plansDir, dispatch, fixture, gitRepo, tmp, write, readState, writeState, SESSION } from './helpers.mjs';
+import { ad, body, task, plansDir, dispatch, fixture, gitRepo, tmp, write, readState, writeState, statePath, SESSION } from './helpers.mjs';
 
 const expansion = fixture('verb/user-prompt-expansion.json');
 const stopEvent = fixture('Stop/stop.json');
@@ -277,4 +277,52 @@ test('malformed input exits 0 with no output and writes nothing', () => {
 test('save still runs in the minimal profile', () => {
   const home = tmp();
   assert.equal(save(home, { extra: { AGENTICDADDY_PROFILE: 'minimal' } }).length, 1);
+});
+
+// --- phase 3, T5: the grant a typed /ad:task sets ---
+
+test('a typed /ad:task sets the grant, and any other typed verb removes it', () => {
+  const home = tmp();
+  typed(home, 'task', 'execute "one job"');
+  assert.match(readState(home).taskGrant, /^\d{4}-\d\d-\d\dT[\d:.]+Z$/);
+  typed(home, 'brainstorm', 'something');
+  assert.equal(readState(home).taskGrant, null);
+});
+
+test('a Stop event removes the grant after the record is written, and the record still lists /ad:task under Verbs typed', () => {
+  const home = tmp();
+  typed(home, 'task', 'execute "one job"');
+  const files = save(home);
+  assert.equal(readState(home).taskGrant, null);
+  assert.ok(readFileSync(join(sessionsDir(home), files[0]), 'utf8').includes('## Verbs typed\n- /ad:task execute "one job"\n'));
+  assert.deepEqual(readState(home).verbs.map((v) => v.verb), ['task'], 'nothing else in the state changes');
+});
+
+// Catches: the save rule rewriting the state at every Stop, where a late write could erase what the next turn stored.
+test('a Stop event with no grant leaves the state file byte-for-byte unchanged', () => {
+  const home = tmp();
+  writeState(home, { verbs: [{ verb: 'plan', args: '', at: '2026-12-14T10:00:00.000Z' }], notes: ['n1'], taskGrant: null });
+  const before = readFileSync(statePath(home));
+  save(home);
+  assert.deepEqual(readFileSync(statePath(home)), before);
+  const none = tmp();
+  save(none);
+  assert.equal(existsSync(statePath(none)), false, 'a session with no state gets none');
+});
+
+// The Stop registration for save is async. A slow one can still be running when the person types the next /ad:task.
+// Catches: a late save from the turn before removing the grant the new turn just set.
+test('a grant set after the save rule started is left alone', () => {
+  const home = tmp();
+  const later = new Date(Date.now() + 60000).toISOString();
+  writeState(home, { taskGrant: later });
+  save(home);
+  assert.equal(readState(home).taskGrant, later);
+});
+
+test('SessionEnd leaves the grant alone', () => {
+  const home = tmp();
+  typed(home, 'task', 'one job');
+  save(home, { event: 'SessionEnd' });
+  assert.equal(typeof readState(home).taskGrant, 'string');
 });
