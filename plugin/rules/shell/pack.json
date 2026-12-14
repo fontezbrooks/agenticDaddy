@@ -1,0 +1,4 @@
+{
+  "summary": "Bash, zsh and sh scripts",
+  "detect": { "ext": [".sh", ".bash", ".zsh"] }
+}

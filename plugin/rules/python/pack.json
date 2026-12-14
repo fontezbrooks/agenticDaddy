@@ -1,0 +1,4 @@
+{
+  "summary": "Python",
+  "detect": { "files": ["pyproject.toml", "requirements.txt", "setup.py", "uv.lock"], "ext": [".py"] }
+}

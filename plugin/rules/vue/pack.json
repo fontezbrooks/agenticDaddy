@@ -1,0 +1,4 @@
+{
+  "summary": "Vue 3 single-file components",
+  "detect": { "deps": ["vue", "nuxt"], "ext": [".vue"] }
+}

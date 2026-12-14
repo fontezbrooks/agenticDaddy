@@ -1,0 +1,5 @@
+{
+  "summary": "Next.js, App Router first",
+  "scope": "project",
+  "detect": { "deps": ["next"], "files": ["next.config.js", "next.config.mjs", "next.config.ts"] }
+}

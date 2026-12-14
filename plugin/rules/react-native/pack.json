@@ -1,0 +1,5 @@
+{
+  "summary": "React Native and Expo",
+  "scope": "project",
+  "detect": { "deps": ["expo", "react-native"] }
+}

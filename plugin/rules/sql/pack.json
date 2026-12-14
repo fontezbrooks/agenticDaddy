@@ -1,0 +1,4 @@
+{
+  "summary": "SQL and migrations, Postgres first",
+  "detect": { "files": ["dbt_project.yml", "supabase", "migrations"], "ext": [".sql"] }
+}
