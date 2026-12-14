@@ -19,7 +19,14 @@ export const STACK_RULES = [
 // The person said no to installing bun. `ad.mjs bun no` writes it, `ad.mjs bun ask` removes it.
 export const declinedPath = (env = process.env) => join(root(env), 'no-bun');
 
-const isFile = (path) => statSync(path, { throwIfNoEntry: false })?.isFile() === true;
+// A folder this user may not search throws (EACCES): that is "not here", not a failed session start.
+function isFile(path) {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
 
 // Where bun's installer and Homebrew put it. A hook's PATH can miss these: the installer adds
 // ~/.bun/bin to the shell profile, which a running session has not read.

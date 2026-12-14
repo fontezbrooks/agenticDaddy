@@ -170,3 +170,20 @@ test('the only thing bun no writes is the marker under the given home', () => {
   ad(['bun', 'no'], { home, cwd: repo, extra: where(tmp()) });
   assert.deepEqual(readdirSync(join(home, '.claude', 'agenticdaddy')), ['no-bun']);
 });
+
+// Catches: one PATH folder this user may not search (EACCES) throwing in the lookup, so the
+// dispatcher drops the whole session-start text: rules, verbs and record.
+test('a PATH folder that cannot be searched is skipped, and the rest of PATH is still looked in', { skip: process.getuid?.() === 0 }, () => {
+  const locked = tmp();
+  chmodSync(locked, 0o000);
+  try {
+    const found = load(tmp(), where(`${locked}:${binWithBun()}`));
+    assert.match(found, /agenticDaddy working rules:/);
+    assert.equal(/not installed/.test(found), false, found);
+    const missing = load(tmp(), where(locked));
+    assert.match(missing, /agenticDaddy working rules:/);
+    assert.match(missing, /bun is not installed/);
+  } finally {
+    chmodSync(locked, 0o700);
+  }
+});
