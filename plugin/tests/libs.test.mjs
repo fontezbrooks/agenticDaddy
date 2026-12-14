@@ -124,3 +124,40 @@ test('parseHeader returns null for text with no header', () => {
   assert.equal(parseHeader('# just a note\n'), null);
   assert.equal(parseHeader(readFileSync(TRANSCRIPT, 'utf8').slice(0, 200)), null);
 });
+
+// --- phase 3, T1: the record keeps the "Landed" block ---
+
+const BLOCK = 'Landed: keep accents, fold case.\nOpen: should emoji be dropped?\nNext: /ad:implement';
+const lastMessageOf = (record) => record.slice(record.indexOf('## Last message\n') + '## Last message\n'.length, record.indexOf('\n## Open questions'));
+
+// Catches: a brainstorm reply longer than 1,000 characters losing its block, so the next session has no decision to plan from.
+test('a 3,000-character message that ends with a Landed block keeps the whole block', () => {
+  const message = `${'x'.repeat(2915)}\n\n${BLOCK}`;
+  assert.equal(message.length, 3000);
+  assert.equal(lastMessageOf(buildRecord({ ...FIELDS, lastMessage: message })), BLOCK);
+});
+
+test('a message with no Landed line keeps its first 1,000 characters', () => {
+  assert.equal(lastMessageOf(buildRecord({ ...FIELDS, lastMessage: `${'a'.repeat(1000)}${'b'.repeat(500)}` })), 'a'.repeat(1000));
+});
+
+// Catches: the cut starting at an older block that the reply quotes above the real one.
+test('a message with two Landed lines keeps the last block', () => {
+  const message = `Last time:\nLanded: drop accents.\nNext: nothing\n\nNow, after reading the code:\n${BLOCK}`;
+  assert.equal(lastMessageOf(buildRecord({ ...FIELDS, lastMessage: message })), BLOCK);
+});
+
+test('an Open line that ends with a question mark is listed under Open questions', () => {
+  const record = buildRecord({ ...FIELDS, lastMessage: `${'x'.repeat(2915)}\n\n${BLOCK}` });
+  assert.ok(record.includes('## Open questions\n- Open: should emoji be dropped?\n## Changed files'), record);
+});
+
+test('the word Landed: in the middle of a line does not count', () => {
+  const message = `${'p'.repeat(1200)}\nwhat Landed: means is not clear yet`;
+  assert.equal(lastMessageOf(buildRecord({ ...FIELDS, lastMessage: message })), 'p'.repeat(1000));
+});
+
+// Catches: a runaway block making every record huge. The kept text is still at most 1,000 characters.
+test('a Landed block longer than 1,000 characters is cut at 1,000', () => {
+  assert.equal(lastMessageOf(buildRecord({ ...FIELDS, lastMessage: `intro\nLanded: ${'z'.repeat(1500)}` })), `Landed: ${'z'.repeat(992)}`);
+});
