@@ -1,0 +1,5 @@
+{
+  "summary": "React components and hooks",
+  "extends": ["typescript"],
+  "detect": { "deps": ["react"], "ext": [".tsx", ".jsx"] }
+}

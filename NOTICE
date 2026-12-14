@@ -25,6 +25,36 @@ Copyright (c) 2026 Affaan Mustafa
 Adapted files:
 - plugin/skills/verify/reviewer.md
   in part from agents/code-reviewer.md
+- plugin/rules/common/coding-style.md
+  in part from rules/common/coding-style.md
+- plugin/rules/common/testing.md
+  in part from rules/common/testing.md
+- plugin/rules/common/security.md
+  in part from rules/common/security.md
+- plugin/rules/typescript/coding-style.md
+  in part from rules/typescript/coding-style.md
+- plugin/rules/react/coding-style.md
+  in part from rules/react/coding-style.md, rules/react/hooks.md and rules/react/patterns.md
+- plugin/rules/react/security.md
+  in part from rules/react/security.md
+- plugin/rules/react/testing.md
+  in part from rules/react/testing.md
+- plugin/rules/nextjs/coding-style.md
+  in part from rules/react/coding-style.md and rules/react/patterns.md
+- plugin/rules/react-native/coding-style.md
+  in part from rules/react-native/coding-style.md, patterns.md, performance.md and accessibility.md
+- plugin/rules/react-native/security.md
+  in part from rules/react-native/security.md
+- plugin/rules/react-native/testing.md
+  in part from rules/react-native/testing.md
+- plugin/rules/python/coding-style.md
+  in part from rules/python/coding-style.md and rules/python/patterns.md
+- plugin/rules/vue/coding-style.md
+  in part from rules/vue/coding-style.md, rules/vue/patterns.md and rules/vue/testing.md
+- plugin/rules/vue/security.md
+  in part from rules/vue/security.md
+The layout of plugin/rules/ (a common pack, language packs that extend it, paths
+front matter) follows rules/README.md.
 
 --------------------------------------------------------------------------------
 SuperClaude Framework (https://github.com/SuperClaude-Org/SuperClaude_Framework)

@@ -1,0 +1,5 @@
+{
+  "summary": "Playwright end-to-end tests",
+  "scope": "project",
+  "detect": { "deps": ["@playwright/test"], "files": ["playwright.config.ts", "playwright.config.js", "playwright.config.mjs"] }
+}
