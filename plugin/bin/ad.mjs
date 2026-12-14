@@ -12,6 +12,7 @@ const COMMANDS = {
   done: { summary: '<task>. Run the task\'s check and tick the box only on exit 0.', file: 'run.mjs' },
   note: { summary: '[--ruling | --tried] "<text>" | --list [--tried] | --save. Keep a note or a ruling across compaction, print the notes, or save the summary on standard input as the handoff.', file: 'note.mjs' },
   changed: { summary: '[--stage [<path>...]]. List the files this session changed, or stage exactly those.', file: 'changed.mjs' },
+  rules: { summary: '[list] | install <pack>... | uninstall <pack>... | --all. Coding-rule packs per language: see, add or remove them.', file: 'rules.mjs' },
   bun: { summary: 'no | ask. Remember that the person said no to installing bun, or forget it.', file: 'bun.mjs' },
   remember: { summary: '[--global] "<text>". Keep one note in memory, for this project or for every project.', file: 'remember.mjs' },
   memory: { summary: 'list | load <key> | migrate --to <backend>. Read a memory by name, or copy agenticDaddy\'s own memories to another backend.', file: 'memory.mjs' },

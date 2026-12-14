@@ -1,0 +1,4 @@
+{
+  "summary": "TypeScript and JavaScript",
+  "detect": { "files": ["tsconfig.json", "jsconfig.json"], "deps": ["typescript"], "ext": [".ts", ".tsx", ".mts", ".js", ".jsx", ".mjs"] }
+}
