@@ -256,6 +256,27 @@ test('blocks when unverified, reason lists changed files and checks', () => {
 });
 
 // Catches: a failing check followed by "done".
+// Catches: the Stop hook naming a command that isn't there, or not naming the one that is.
+test('the block reason names /ad:verify when the skill exists', () => {
+  const home = tmp();
+  edit(home, join(repo, 'src', 'a.ts'));
+  const withSkill = tmp();
+  write(join(withSkill, 'skills', 'verify', 'SKILL.md'), '---\nname: verify\ndescription: Use when work needs proof.\n---\n');
+  assert.match(stop(home, { CLAUDE_PLUGIN_ROOT: withSkill }).reason, /^Use \/ad:verify\.$/m);
+  // The plugin as shipped has the skill.
+  assert.match(stop(home).reason, /^Use \/ad:verify\.$/m);
+});
+
+test('the block reason does not name /ad:verify when the plugin has no verify skill', () => {
+  const home = tmp();
+  edit(home, join(repo, 'src', 'a.ts'));
+  const bare = tmp();
+  write(join(bare, 'skills', 'plan', 'SKILL.md'), '---\nname: plan\ndescription: Use when planning.\n---\n');
+  const reason = stop(home, { CLAUDE_PLUGIN_ROOT: bare }).reason;
+  assert.equal(/\/ad:/.test(reason), false);
+  assert.match(reason, /Run a check, read its output/);
+});
+
 test('blocks when the last check exited 1', () => {
   const home = tmp();
   writeState(home, { changed: [A], unverified: false, lastCheck: { command: 'npm test', exit: 1 } });

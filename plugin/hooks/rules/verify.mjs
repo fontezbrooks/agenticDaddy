@@ -1,6 +1,8 @@
 // verify (Stop): don't finish a turn with unchecked edits (hooks spec 5.4).
 // It blocks once per turn: when stop_hook_active is true the stop goes through and one
 // note is left for the record. It runs no checks itself; that is the model's job.
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { read, update, observe } from '../lib/state.mjs';
 import { isObserve } from '../lib/flags.mjs';
 import { projectChecks } from './edits.mjs';
@@ -23,6 +25,7 @@ export default function verify(input, { env }) {
     return null;
   }
 
+  const pluginRoot = env.CLAUDE_PLUGIN_ROOT || join(import.meta.dirname, '..', '..');
   const known = [...new Set([...projectChecks(input.cwd), ...state.checks.map((c) => c.command)])];
   const why = failed
     ? `The last check failed: \`${state.lastCheck.command}\` exited ${state.lastCheck.exit}.`
@@ -35,6 +38,8 @@ export default function verify(input, { env }) {
     `Checks: ${known.length ? known.map((c) => `\`${c}\``).join(', ') : DEFAULT_HINT}.`,
     'Run the check as its own command, not piped and not followed by ; or ||, so its exit code is seen.',
     'If no check applies to this change, say why in one line and stop again.',
+    // Named only when the plugin ships it, the same way load names only the verbs that exist.
+    ...(existsSync(join(pluginRoot, 'skills', 'verify', 'SKILL.md')) ? ['Use /ad:verify.'] : []),
   ].join('\n');
 
   if (isObserve(env)) {
