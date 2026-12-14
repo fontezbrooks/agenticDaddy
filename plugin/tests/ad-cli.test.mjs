@@ -34,7 +34,7 @@ test('help reports the session id it would use', () => {
 });
 
 // Catches: a command a skill names that the CLI does not have.
-test('help lists plan, red, done, note and changed', () => {
+test('help lists plan, red, done, note, changed and bun', () => {
   const out = ad(['help']).stdout;
-  for (const name of ['plan', 'red', 'done', 'note', 'changed']) assert.match(out, new RegExp(`^  ${name}\\s+\\S`, 'm'), name);
+  for (const name of ['plan', 'red', 'done', 'note', 'changed', 'bun']) assert.match(out, new RegExp(`^  ${name}\\s+\\S`, 'm'), name);
 });
