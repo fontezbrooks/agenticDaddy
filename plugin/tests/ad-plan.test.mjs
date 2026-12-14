@@ -170,7 +170,7 @@ test('plan status on a plan with T1 ticked names T2 as next, in full', () => {
   const r = status(home);
   assert.equal(r.status, 0, r.stderr);
   const lines = r.stdout.split('\n');
-  assert.equal(lines[0], `Plan: ${file} (status: draft, 1/4 tasks done)`);
+  assert.equal(lines[0], `Plan: ${file} (status: draft, 1/4 tasks done, next: T2 wire it up)`);
   assert.ok(r.stdout.includes('# Add slugify\nGoal: a goal.\nConstraints: none.'));
   assert.ok(r.stdout.includes('- [x] T1 task 1\n- [ ] T2 wire it up\n- [ ] T3 task 3\n- [ ] T4 task 4'));
   assert.ok(r.stdout.includes('Next task:\n- [ ] T2 wire it up\n  Files: src/f2.js\n  Change: call slugify from the router.\n  Test: none   Catches: n/a\n  Check: node --test test/router.test.js   Expected: exit 0\n  Review focus: nothing\n'));

@@ -215,7 +215,7 @@ test('compact prints the plan line and notes and nothing else', () => {
     `---\nstatus: approved\napproved: 2026-12-10T00:00:00.000Z, by: typed\nsize: standard\nworktree: ${own}   branch: main   design: none\n---\n# X\n- [x] T1 a\n- [ ] T2 b\n- [ ] T3 c\n`);
   writeState(home, { activePlan: plan, notes: ['tried: restarting the daemon, no change', 'ruling: keep the old flag'] });
   const out = load(home, { source: 'compact', cwd: own });
-  assert.equal(out, `agenticDaddy, after compaction.\nPlan: ${plan} (status: approved, 1/3 tasks done)\nNotes:\n- tried: restarting the daemon, no change\n- ruling: keep the old flag\n`);
+  assert.equal(out, `agenticDaddy, after compaction.\nPlan: ${plan} (status: approved, 1/3 tasks done, next: T2 b)\nRun \`ad.mjs plan status\` before going on with the plan.\nNotes:\n- tried: restarting the daemon, no change\n- ruling: keep the old flag\n`);
 });
 
 test('compact with no plan and no notes says so in one short block', () => {
@@ -228,7 +228,70 @@ test('compact finds the newest open plan for this worktree when the state names 
     `---\nstatus: draft\napproved:\nsize: standard\nworktree: ${repo}   branch: main   design: none\n---\n# Y\n- [ ] T1 a\n`);
   write(join(home, '.claude', 'agenticdaddy', 'plans', project, '2026-12-11-done.md'),
     `---\nstatus: done\napproved: x\nsize: small\nworktree: ${repo}   branch: main   design: none\n---\n# Z\n- [x] T1 a\n`);
-  assert.equal(load(home, { source: 'compact' }), `agenticDaddy, after compaction.\nPlan: ${plan} (status: draft, 0/1 tasks done)\n`);
+  assert.equal(load(home, { source: 'compact' }), `agenticDaddy, after compaction.\nPlan: ${plan} (status: draft, 0/1 tasks done, next: T1 a)\nRun \`ad.mjs plan status\` before going on with the plan.\n`);
+});
+
+// --- phase 2, T5: the plan line names the next task, and is printed at session start ---
+
+function planFile(home, name, { status = 'approved', worktree = repo, tasks = '- [x] T1 a\n- [ ] T2 wire it up\n- [ ] T3 c\n' } = {}) {
+  return write(join(home, '.claude', 'agenticdaddy', 'plans', project, name),
+    `---\nstatus: ${status}\napproved: x\nsize: standard\nworktree: ${worktree}\nbranch: main\ndesign: none\n---\n# X\n${tasks}`);
+}
+
+// Catches: a done plan printed after compaction as if work were waiting.
+test('compact with a finished plan named in the state prints no next task and no plan status line', () => {
+  const home = tmp();
+  const plan = planFile(home, '2026-12-10-x.md', { status: 'done', tasks: '- [x] T1 a\n- [x] T2 b\n' });
+  writeState(home, { activePlan: plan });
+  assert.equal(load(home, { source: 'compact' }), `agenticDaddy, after compaction.\nPlan: ${plan} (status: done, 2/2 tasks done)\n`);
+});
+
+// Catches: a session that knows a plan exists and not which task is next, so it starts again at T1.
+test('startup, resume and clear with an approved plan for this worktree print the plan line', () => {
+  const home = tmp();
+  const own = repoWithHandoff('HANDOFF-TEXT');
+  const plan = write(join(home, '.claude', 'agenticdaddy', 'plans', basename(own), '2026-12-10-x.md'),
+    `---\nstatus: approved\napproved: x\nsize: standard\nworktree: ${own}\nbranch: main\ndesign: none\n---\n# X\n- [x] T1 a\n- [ ] T2 wire it up\n`);
+  for (const source of ['startup', 'resume', 'clear']) {
+    const out = load(home, { source, cwd: own });
+    const line = `Plan: ${plan} (status: approved, 1/2 tasks done, next: T2 wire it up)`;
+    assert.ok(out.includes(`\n${line}\n`), source);
+    assert.ok(out.indexOf(line) > out.indexOf('HANDOFF-TEXT'), 'after the handoff');
+  }
+});
+
+test('startup with a draft for this worktree prints the plan line too', () => {
+  const home = tmp();
+  const plan = planFile(home, '2026-12-10-x.md', { status: 'draft' });
+  assert.ok(load(home).includes(`Plan: ${plan} (status: draft, 1/3 tasks done, next: T2 wire it up)`));
+});
+
+// Catches: a done or abandoned plan printed as if it were open.
+test('startup with only a done or abandoned plan prints no plan line', () => {
+  const home = tmp();
+  planFile(home, '2026-12-10-done.md', { status: 'done', tasks: '- [x] T1 a\n' });
+  planFile(home, '2026-12-11-gone.md', { status: 'abandoned' });
+  assert.equal(/Plan:/.test(load(home)), false);
+});
+
+test('startup with a draft for another worktree prints no plan line', () => {
+  const home = tmp();
+  planFile(home, '2026-12-10-x.md', { status: 'draft', worktree: '/Users/dev/elsewhere' });
+  assert.equal(/Plan:/.test(load(home)), false);
+});
+
+test('with a plan line, the output is still never over 6,000 characters and the record is what gets trimmed', () => {
+  const home = tmp();
+  const own = repoWithHandoff('HANDOFF-START ' + 'h'.repeat(1000) + ' HANDOFF-END');
+  write(join(home, '.claude', 'agenticdaddy', 'sessions', basename(own), '2026-12-09-big.md'),
+    buildRecord({ session: 'big', kind: 'attended', project: basename(own), worktree: own, branch: 'main', start: '2026-12-09T10:00:00.000Z', end: '2026-12-09T11:00:00.000Z', lastMessage: 'x' })
+    + 'RECORD-START ' + 'r'.repeat(10000) + ' RECORD-END');
+  const plan = write(join(home, '.claude', 'agenticdaddy', 'plans', basename(own), '2026-12-10-x.md'),
+    `---\nstatus: approved\napproved: x\nsize: standard\nworktree: ${own}\nbranch: main\ndesign: none\n---\n# X\n- [ ] T1 a\n`);
+  const out = load(home, { cwd: own });
+  assert.ok(out.length <= 6000, `${out.length}`);
+  assert.ok(out.includes(`Plan: ${plan} (status: approved, 0/1 tasks done, next: T1 a)`) && out.includes('HANDOFF-END'));
+  assert.ok(out.includes('RECORD-START') && !out.includes('RECORD-END'));
 });
 
 test('load is silent when the plugin is switched off', () => {

@@ -200,8 +200,11 @@ export function isStale(plan, now = Date.now()) {
   return Math.floor((now - written) / DAY_MS) > STALE_DAYS;
 }
 
+// The one plan line: load prints it, and `ad.mjs plan status` opens with it.
 export function planLine(plan) {
-  return plan ? `Plan: ${plan.file} (status: ${plan.status}, ${plan.done}/${plan.total} tasks done)` : 'Plan: none';
+  if (!plan) return 'Plan: none';
+  const next = plan.next ? `, next: ${plan.next.id} ${plan.next.title}` : '';
+  return `Plan: ${plan.file} (status: ${plan.status}, ${plan.done}/${plan.total} tasks done${next})`;
 }
 
 // The plan text with front matter fields set. A field with no line gets one, after status.
