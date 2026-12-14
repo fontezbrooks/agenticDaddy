@@ -1,6 +1,7 @@
 // Test utilities. Every test gets its own HOME so nothing real is touched.
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, realpathSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, realpathSync, existsSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 
@@ -87,4 +88,15 @@ export function body(tasks, title = 'Add slugify') {
 
 export function plansDir(home, project) {
   return join(home, '.claude', 'agenticdaddy', 'plans', project);
+}
+
+// --- phase 4: what is on disk ---
+
+// Every folder and file under `dir`: a folder as "dir", a file as a hash of its bytes. Two
+// snapshots are equal only when nothing was added, removed or changed.
+export function snapshot(dir) {
+  if (!existsSync(dir)) return {};
+  return Object.fromEntries(readdirSync(dir, { recursive: true, withFileTypes: true })
+    .map((entry) => [join(entry.parentPath, entry.name), entry.isDirectory() ? 'dir' : createHash('sha256').update(readFileSync(join(entry.parentPath, entry.name))).digest('hex')])
+    .sort(([a], [b]) => (a < b ? -1 : 1)));
 }

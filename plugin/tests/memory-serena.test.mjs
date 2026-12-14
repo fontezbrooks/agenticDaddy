@@ -2,10 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join, basename } from 'node:path';
-import { existsSync, readFileSync, readdirSync, chmodSync, mkdirSync } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, chmodSync, mkdirSync } from 'node:fs';
 import { memory } from '../memory/index.mjs';
-import { gitRepo, git, tmp, write } from './helpers.mjs';
+import { gitRepo, git, tmp, write, snapshot } from './helpers.mjs';
 
 async function open({ serenaFolder }) {
   const home = tmp();
@@ -117,12 +116,6 @@ test('a changed project_serena_folder_location is followed', async () => {
 });
 
 // --- phase 4, T3 (question 1, answer A): the files show in git status, and the plugin writes nothing inside a .git folder ---
-
-// Every file under a folder with a hash of its bytes.
-function snapshot(dir) {
-  return Object.fromEntries(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())
-    .map((e) => join(e.parentPath, e.name)).sort().map((file) => [file, createHash('sha256').update(readFileSync(file)).digest('hex')]));
-}
 
 // Catches: the plugin adding an ignore line to .git/info/exclude, which Fontez ruled out.
 test('a save in a repo with .serena writes nothing inside .git, and the file shows as untracked', async () => {

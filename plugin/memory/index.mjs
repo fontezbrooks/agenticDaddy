@@ -8,11 +8,13 @@
 import { resolve, basename, dirname } from 'node:path';
 import { gitInfo, commonGitDir } from '../hooks/lib/state.mjs';
 
-const BACKENDS = ['serena', 'files'];
+export const BACKENDS = ['serena', 'files'];
 const DEFAULT = 'serena';
 
-export async function memory({ cwd, env = process.env }) {
-  const setting = env.AGENTICDADDY_MEMORY ?? env.CLAUDE_PLUGIN_OPTION_MEMORY_BACKEND;
+// `backend` names one backend whatever the setting says. Only `memory migrate` passes it, for
+// the store it copies to, and it checks the name first: here an unknown name means Serena.
+export async function memory({ cwd, env = process.env, backend }) {
+  const setting = backend ?? env.AGENTICDADDY_MEMORY ?? env.CLAUDE_PLUGIN_OPTION_MEMORY_BACKEND;
   const name = BACKENDS.includes(setting) ? setting : DEFAULT; // an unknown value means Serena
   const git = gitInfo(cwd);
   const { create } = await import(`./backends/${name}.mjs`);
