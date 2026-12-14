@@ -326,3 +326,21 @@ test('SessionEnd leaves the grant alone', () => {
   save(home, { event: 'SessionEnd' });
   assert.equal(typeof readState(home).taskGrant, 'string');
 });
+
+// --- phase 4, T4: the save rule never writes memory ---
+
+// Catches: the save hook writing a handoff at every stop. Only a typed /ad:save writes one (plugin spec 8.4).
+test('a Stop event with no note --save leaves no ad/handoff in memory', () => {
+  for (const extra of [{}, { AGENTICDADDY_MEMORY: 'files' }]) {
+    const home = tmp();
+    const own = gitRepo();
+    write(join(own, '.serena', 'project.yml'), 'name: x\n');
+    writeState(home, { summary: 'a summary an earlier note --save left', verbs: [{ verb: 'save', args: '' }] });
+    for (const [args, event] of [[['Stop', 'save'], stopEvent], ['SessionEnd', endEvent]]) {
+      const r = dispatch(args, { ...event, session_id: SESSION, cwd: own, transcript_path: TRANSCRIPT }, home, extra);
+      assert.deepEqual([r.status, r.stdout], [0, '']);
+    }
+    assert.equal(existsSync(join(home, '.claude', 'agenticdaddy', 'sessions', basename(own))), true, 'the record was written');
+    assert.deepEqual([existsSync(join(own, '.serena', 'memories')), existsSync(join(home, '.serena')), existsSync(join(home, '.claude', 'agenticdaddy', 'memory'))], [false, false, false]);
+  }
+});

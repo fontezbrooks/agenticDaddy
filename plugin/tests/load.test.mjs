@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { join, basename } from 'node:path';
 import { utimesSync, existsSync } from 'node:fs';
 import { buildRecord } from '../hooks/lib/record.mjs';
-import { dispatch, fixture, gitRepo, tmp, write, readState, writeState, SESSION } from './helpers.mjs';
+import { memory } from '../memory/index.mjs';
+import { ad, body, task, dispatch, fixture, gitRepo, tmp, write, readState, writeState, SESSION } from './helpers.mjs';
 
 const start = fixture('SessionStart/startup.json');
 const stopEvent = fixture('Stop/stop.json');
@@ -316,4 +317,87 @@ test('startup prints the Landed line of the last record when the record is trimm
   assert.ok(out.includes('[record trimmed]'), 'the record was long enough to be trimmed');
   assert.ok(out.includes(`## Last message\n${block}\n`), out);
   assert.ok(out.length <= 6000);
+});
+
+// --- phase 4, T5: the remember rule, and the summary printed once ---
+
+const FILES = { AGENTICDADDY_MEMORY: 'files' };
+const count = (text, part) => text.split(part).length - 1;
+
+// A person typed /ad:save in `session`, the model sent `text` to note --save, and the turn ended.
+// All three run for real: the verb hook, the CLI and the save rule.
+function saved(home, text, { cwd = repo, session = 'saving-session', lastMessage = 'Saved. Safe to /clear.' } = {}) {
+  dispatch('UserPromptExpansion', { ...fixture('verb/user-prompt-expansion.json'), session_id: session, cwd, command_name: 'ad:save', command_args: '', prompt: '/ad:save' }, home);
+  const r = ad(['note', '--save'], { home, cwd, input: text, extra: { ...FILES, CLAUDE_CODE_SESSION_ID: session } });
+  assert.equal(r.status, 0, r.stderr);
+  dispatch(['Stop', 'save'], { ...stopEvent, session_id: session, cwd, last_assistant_message: lastMessage }, home, FILES);
+}
+
+// Catches: a person saying "remember this" in a session whose start text never named the command.
+test('startup names ad.mjs remember, in an attended and in a bot session', () => {
+  for (const extra of [{}, { CLAUDE_CODE_ENTRYPOINT: 'orca', ORCA_AGENT_SESSION_ID: 'x', ORCA_TERMINAL_HANDLE: 'structworker_1' }]) {
+    const out = load(tmp(), { extra });
+    assert.match(out, /^- When the person says to remember something, run `ad\.mjs remember "<it>"`\. Add `--global` when it is not about this project\.$/m);
+  }
+});
+
+// Catches: the summary printed twice, once in the record and once as the handoff.
+test('after a note --save and a Stop, startup prints the summary\'s text once', () => {
+  const home = tmp();
+  saved(home, 'Done: SENTINEL-4471 the slug fix.\nNext: ship it.');
+  const out = load(home, { extra: FILES });
+  assert.equal(count(out, 'SENTINEL-4471'), 1);
+  // The handoff is the part that is always printed whole. The record points at it.
+  assert.ok(out.indexOf('SENTINEL-4471') > out.indexOf('Handoff from the last /ad:save'), out);
+  assert.ok(out.includes('## Summary\nthe same text as the handoff below\n## Notes'), out);
+  assert.ok(out.includes('Saved. Safe to /clear.'));
+});
+
+// Ten verb lines of 160 characters, a full handoff, 600 characters of memory names and a plan line leave the record about 1,300 characters.
+// Catches: the summary in the record pushing the last message out of the 6,000 characters.
+test('with a 1,000-character handoff, ten skill folders and an open plan, startup still prints the record\'s Last message heading', () => {
+  const home = tmp();
+  const root = tmp();
+  write(join(root, 'hooks', 'project-context.json'), '[]');
+  for (let i = 0; i < 10; i++) write(join(root, 'skills', `verb${i}`, 'SKILL.md'), `---\nname: verb${i}\ndescription: Use when ${'d'.repeat(151)}\n---\nbody\n`);
+  assert.equal(ad(['plan', 'new', '--size', 'small'], { home, cwd: repo, input: body([task(1)]) }).status, 0);
+  saved(home, `Done: ${'s'.repeat(994)}`, { lastMessage: 'LAST-MESSAGE-SENTINEL and what is open?' });
+  for (let i = 0; i < 40; i++) write(join(home, '.claude', 'agenticdaddy', 'memory', 'projects', project, `memory-with-a-long-name-number-${i}.md`), 'x');
+  const out = load(home, { extra: { ...FILES, CLAUDE_PLUGIN_ROOT: root } });
+  assert.ok(out.length <= 6000, `${out.length}`);
+  assert.equal(count(out, '- /ad:verb'), 10);
+  assert.match(out, /^Plan: .*status: approved/m);
+  assert.ok(out.includes(`Done: ${'s'.repeat(994)}`), 'the handoff is whole');
+  assert.ok(out.includes('## Last message\nLAST-MESSAGE-SENTINEL'), out.slice(out.indexOf('<last-session-record'), out.indexOf('</last-session-record>')));
+});
+
+// The handoff is one per project. Another worktree's /ad:save replaces it, and this worktree's record keeps its own summary.
+test('a record whose summary differs from the handoff is printed with its own summary', async () => {
+  const home = tmp();
+  saved(home, 'Done: SUMMARY-OF-THIS-WORKTREE.');
+  await (await memory({ cwd: repo, env: { HOME: home, ...FILES } })).save({ scope: 'project', key: 'ad/handoff', text: 'Saved later. Branch feat/x. Worktree /other. Session s2.\nDone: HANDOFF-OF-ANOTHER-WORKTREE.\n' });
+  const out = load(home, { extra: FILES });
+  assert.ok(out.includes('## Summary\nDone: SUMMARY-OF-THIS-WORKTREE.\n## Notes'));
+  assert.ok(out.includes('Done: HANDOFF-OF-ANOTHER-WORKTREE.'));
+});
+
+test('with a full handoff and a long record, output is never over 6,000 characters and the handoff is whole', () => {
+  const home = tmp();
+  const text = `HANDOFF-START ${'h'.repeat(974)} HANDOFF-END`;
+  assert.equal(text.length, 1000);
+  writeState(home, { notes: Array.from({ length: 30 }, (_, i) => `note ${i} ${'n'.repeat(280)}`) }, 'saving-session');
+  saved(home, text, { lastMessage: 'm'.repeat(1000) });
+  for (let i = 0; i < 80; i++) write(join(home, '.claude', 'agenticdaddy', 'memory', 'projects', project, `memory-with-a-long-name-number-${i}.md`), 'x');
+  const out = load(home, { extra: { ...FILES, CLAUDE_PLUGIN_ROOT: pluginRootWithSkills() } });
+  assert.ok(out.length <= 6000, `${out.length}`);
+  assert.ok(out.includes(text));
+  assert.equal(count(out, 'HANDOFF-START'), 1);
+  assert.match(out, /record trimmed/);
+});
+
+test('compact still prints only the plan line and the notes', () => {
+  const home = tmp();
+  saved(home, 'Done: SENTINEL-4471 the slug fix.', { session: SESSION });
+  const out = load(home, { source: 'compact', extra: FILES });
+  assert.equal(out, 'agenticDaddy, after compaction.\nPlan: none\n');
 });
