@@ -93,4 +93,15 @@ Constraints:
 
 The pull request is open against `main` with no conflicts, both commands above exit 0, both real checks are in the pull request, and the review has no open comments.
 
+## RESULTS, 2026-12-14
+
+- `node --test 'plugin/tests/*.test.mjs'`: 414 pass, 0 fail. `node plugin/tests/cost.mjs`: exit 0, tool-call medians 35.6 to 36.6 ms against a 60 ms budget.
+- Real check 1, in a temporary HOME that held made-up `rules/ecc/` files and a rule file of the person's own: a dry run wrote nothing; install added 7 files; installing again changed nothing on disk; after one file was edited, installing again kept it and named it; `uninstall --all` removed 6 files, kept the edited one and exited 1; `uninstall --all --force` removed it. The home folder then compared equal, file by file, to how it started. A pack name of `../../etc` exited 2, and a link at `rules/agenticdaddy` was refused with nothing written behind it.
+- The first run of that check found two faults, fixed in commit 21b748d with tests first: the reinstall said "Everything is current" above a kept file, and uninstall forgot a file it kept, so that `--force` could no longer remove it.
+- Real check 2, Claude Code 2.1.346, `claude -p` in a scratch repo with `typescript` installed with `--project` and an `InstructionsLoaded` hook writing each load to a file:
+  - A session that read only `notes.txt` loaded the three `common` files at `session_start`, and no TypeScript rule.
+  - A session that read `src/a.ts` loaded the same three, then `typescript/coding-style.md` with reason `path_glob_match`, triggered by `src/a.ts`. `typescript/testing.md` did not load, because `a.ts` is not a test file.
+  - In the same two sessions ECC's rules, at user level on this Mac, loaded 10 files at the start and 13 more on that one `.ts` read. Eight of the 13 were its `react-native` files, in a repo with no React Native in it.
+- Claude Code does not load rules from a folder inside a session's scratchpad (its debug log says so). The scratch repo for this check has to be somewhere else.
+
 Rulings:
