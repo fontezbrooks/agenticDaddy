@@ -6,6 +6,7 @@ import { isObserve } from '../lib/flags.mjs';
 import { projectChecks } from './edits.mjs';
 
 const MAX_FILES = 20;
+const STOP_NOTE = 'verify: the turn stopped with unchecked edits';
 const DEFAULT_HINT = 'the project\'s test, typecheck or lint command';
 
 export default function verify(input, { env }) {
@@ -14,7 +15,11 @@ export default function verify(input, { env }) {
   if (state.changed.length === 0 || !(state.unverified || failed)) return null;
 
   if (input.stop_hook_active) {
-    update(input.session_id, (s) => ({ ...s, notes: [...s.notes, `verify: the turn stopped with unchecked edits (${s.changed.length} file(s)).`] }));
+    // One note, replaced each time: a run of these must not push real notes out of the list.
+    update(input.session_id, (s) => ({
+      ...s,
+      notes: [...s.notes.filter((note) => !note.startsWith(STOP_NOTE)), `${STOP_NOTE} (${s.changed.length} file(s)).`],
+    }));
     return null;
   }
 
