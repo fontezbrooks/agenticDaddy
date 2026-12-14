@@ -25,7 +25,7 @@ What this session changed, read from its state and from git just now:
 
 4. **"Design docs written this session"** are left out, unless the person named the doc in the request.
 
-5. **"Already staged before this command" is printed:** a commit would take those files too.
+5. **"Already staged before this command" is printed:** a commit would take what is staged there too, also in a file marked "also changed this session". An entry that a command of this session staged, such as a `git mv`, or that you staged in this turn, is no reason to stop: say so and go on. For any other entry:
    - A person is here: show them, and ask whether they belong in this commit. Wait.
    - Nobody is here: run `ad.mjs note "stopped: files were already staged"` and end.
 

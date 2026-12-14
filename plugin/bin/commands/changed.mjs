@@ -77,7 +77,9 @@ function groups(ctx, status) {
     session: all.filter((path) => fromSession(path) && !isDesign(path)),
     design: all.filter((path) => fromSession(path) && isDesign(path)),
     other: all.filter((path) => !fromSession(path) && hasUnstaged(status.get(path))),
-    staged: all.filter((path) => !fromSession(path) && isStaged(status.get(path))),
+    // Every path in the index, the session's own included: a commit takes what the person
+    // staged in a file before the session edited it.
+    staged: all.filter((path) => isStaged(status.get(path))),
   };
 }
 
@@ -120,7 +122,7 @@ function show(ctx, status) {
     g.session.length ? group('Changed this session:', described(g.session)) : { title: NONE, entries: [] },
     group('Design docs written this session, not staged unless named:', g.design),
     group('Also changed in this worktree, not by this session\'s edit tools:', described(g.other)),
-    group('Already staged before this command:', g.staged),
+    group('Already staged before this command:', g.staged.map((path) => (g.session.includes(path) ? `${path} (also changed this session)` : path))),
     group('Checks this session:', checks.map((check) => `\`${check.command}\` exit ${check.exit}`)),
   ], ctx.state?.unverified ? [UNVERIFIED] : []));
   return EXIT.ok;

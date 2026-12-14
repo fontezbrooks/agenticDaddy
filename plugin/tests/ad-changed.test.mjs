@@ -243,7 +243,8 @@ test('a session file moved with git mv is listed under its new path, and --stage
   const repo = gitRepo();
   edit(home, repo, 'src/a.ts', 'export const a = 1;\n// a comment\n');
   git(repo, 'mv', 'src/a.ts', 'src/b.ts');
-  assert.equal(changed(home, repo).stdout, `Changed this session:\n- src/b.ts (renamed from src/a.ts)\n${UNVERIFIED}`);
+  // git mv stages the rename, so the new path is also in the already-staged group.
+  assert.equal(changed(home, repo).stdout, `Changed this session:\n- src/b.ts (renamed from src/a.ts)\nAlready staged before this command:\n- src/b.ts (also changed this session)\n${UNVERIFIED}`);
   assert.equal(changed(home, repo, ['--stage']).status, 0);
   assert.deepEqual(staged(repo), ['src/a.ts', 'src/b.ts']);
 });
@@ -338,4 +339,24 @@ test('in a session that wrote only a design doc, --stage with the doc named stag
   const r = changed(home, repo, ['--stage', 'docs/design/d-design.md']);
   assert.deepEqual([r.status, r.stdout], [0, 'Staged:\n- docs/design/d-design.md\n'], r.stderr);
   assert.deepEqual(staged(repo), ['docs/design/d-design.md']);
+});
+
+// Review of the PR, round 2. Catches: the person's own staged change to a file going into the commit with no warning, because the session edited the same file afterwards.
+test('a file the person staged and the session then edited is in the first group and in the already-staged group', () => {
+  const home = tmp();
+  const repo = gitRepo();
+  write(join(repo, 'README.md'), 'v1\n');
+  commit(repo);
+  write(join(repo, 'README.md'), 'the person changed and staged this\n');
+  git(repo, 'add', 'README.md');
+  edit(home, repo, 'README.md', 'the person changed and staged this\nthe session added this\n');
+  edit(home, repo, 'notes.md');
+  assert.equal(changed(home, repo).stdout, [
+    'Changed this session:',
+    '- README.md (modified)',
+    '- notes.md (new)',
+    'Already staged before this command:',
+    '- README.md (also changed this session)',
+    '',
+  ].join('\n'));
 });
