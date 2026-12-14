@@ -61,4 +61,4 @@ If a check still fails, the block says so with its exit code, and the last line 
 
 ## Stop
 
-The evidence block, then one line: "Next: /ad:git, or /ad:save." `/ad:save` arrives in a later version of this plugin. Until then the line is: "Next: /ad:git."
+The evidence block, then one line: "Next: /ad:git, or /ad:save."

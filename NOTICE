@@ -31,11 +31,14 @@ SuperClaude Framework (https://github.com/SuperClaude-Org/SuperClaude_Framework)
 Copyright (c) 2024 SuperClaude Framework Contributors
 
 No file is copied. These skills keep the command names and the argument habits
-(execute, --fix, --smart-commit) of the SuperClaude commands they replace:
+(execute, --fix, --smart-commit) of the SuperClaude commands they replace. For
+save and load it is the command name only:
 - plugin/skills/design/SKILL.md, after commands/design.md
 - plugin/skills/task/SKILL.md, after commands/task.md
 - plugin/skills/git/SKILL.md, after commands/git.md
 - plugin/skills/troubleshoot/SKILL.md, after commands/troubleshoot.md
+- plugin/skills/save/SKILL.md, after commands/save.md
+- plugin/skills/load/SKILL.md, after commands/load.md
 
 --------------------------------------------------------------------------------
 MIT License

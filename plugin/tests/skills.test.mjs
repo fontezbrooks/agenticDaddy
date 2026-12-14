@@ -67,6 +67,7 @@ test('load at startup prints one /ad: line per skill folder, each with its whole
 const INJECTED = [
   ['git', 'ad.mjs changed', 'Changed: none\n'],
   ['implement', 'ad.mjs plan status', 'Plan: none\n'],
+  ['save', 'ad.mjs changed', 'Changed: none\n'],
   ['task', 'ad.mjs plan status', 'Plan: none\n'],
   ['troubleshoot', 'ad.mjs note --list --tried', 'Tried: none\n'],
   ['verify', 'ad.mjs plan status', 'Plan: none\n'],
@@ -83,4 +84,38 @@ test('every command a skill injects holds no variable and exits 0 in a clean wor
     const r = spawnSync('sh', ['-c', command], { cwd: gitRepo(), env: { ...env(tmp()), PATH: path }, encoding: 'utf8' });
     assert.deepEqual([name, r.status, r.stdout], [name, 0, printed], r.stderr);
   }
+});
+
+// --- phase 4, T11 and T12: save and load ---
+
+const front = (name) => frontMatter(name);
+
+// Catches: the model starting /ad:save by itself, or a skill that only reads being able to edit.
+test('save is typed only, and save and load can\'t edit', () => {
+  assert.equal(front('save')['disable-model-invocation'], 'true');
+  assert.equal(front('load')['disable-model-invocation'], undefined, 'the model may start load');
+  for (const name of ['save', 'load']) assert.equal(front(name)['disallowed-tools'], 'Edit, Write, MultiEdit, NotebookEdit', name);
+  assert.equal(front('save')['allowed-tools'], 'Bash(ad.mjs:*)');
+  assert.equal(front('load')['allowed-tools'], 'Bash(ad.mjs:*), Read');
+});
+
+// A phase 1 test checks that an unattended session's start text never says "ask". That text holds every description.
+test('no description holds the word ask', () => {
+  for (const name of names) assert.equal(/\bask\b/i.test(front(name).description), false, name);
+});
+
+// Catches: a skill naming a command or an option the CLI does not have.
+test('every ad.mjs command the save and load skills name is one the CLI has', () => {
+  const help = spawnSync(process.execPath, [join(PLUGIN, 'bin', 'ad.mjs'), 'help'], { env: env(tmp()), encoding: 'utf8' }).stdout;
+  for (const name of ['save', 'load']) {
+    const text = readFileSync(join(SKILLS, name, 'SKILL.md'), 'utf8');
+    const commands = [...text.matchAll(/ad\.mjs ([a-z]+)/g)].map((m) => m[1]);
+    assert.ok(commands.length > 0, name);
+    for (const command of commands) assert.match(help, new RegExp(`^  ${command}\\s`, 'm'), `${name}: ad.mjs ${command}`);
+  }
+});
+
+// Catches: a stop line that still says the command is not there yet.
+test('no skill says a command arrives in a later version', () => {
+  for (const name of names) assert.equal(/later version/.test(readFileSync(join(SKILLS, name, 'SKILL.md'), 'utf8')), false, name);
 });

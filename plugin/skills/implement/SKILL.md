@@ -30,7 +30,7 @@ The plan for this worktree, read from disk just now:
 
 5. **No plan** (`Plan: none`, or a new job from rule 2). Size the work first:
    - Trivial (one file, a few lines, no behaviour at risk): make the change, then run the verify skill. No plan file.
-   - Anything more: read `${CLAUDE_PLUGIN_ROOT}/skills/plan/SKILL.md` and write the plan with `ad.mjs plan new`, from this conversation or from the "Landed" block in the last session record.
+   - Anything more: read `${CLAUDE_PLUGIN_ROOT}/skills/plan/SKILL.md` and write the plan with `ad.mjs plan new`, from this conversation, or from the summary at the top of the last session record, or from the "Landed" block in it.
    - A plan that comes back approved (small, or written with nobody here) runs now. A draft is shown, and the turn stops for approval as in rule 3.
 
 6. **Per task, in order.**

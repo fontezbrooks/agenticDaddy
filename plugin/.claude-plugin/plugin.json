@@ -1,7 +1,7 @@
 {
   "name": "ad",
-  "version": "0.3.0",
-  "description": "agenticDaddy: one path of quality expectations for every Claude Code session. Phase 3 adds the front door and the other verbs: /ad:brainstorm, /ad:design, /ad:task, /ad:troubleshoot and /ad:git, beside /ad:plan, /ad:implement and /ad:verify.",
+  "version": "0.4.0",
+  "description": "agenticDaddy: one path of quality expectations for every Claude Code session. Phase 4 adds records and memory: /ad:save and /ad:load, a search over every session record, notes kept on request, and a handoff the next session starts from. Beside /ad:brainstorm, /ad:design, /ad:plan, /ad:implement, /ad:verify, /ad:task, /ad:troubleshoot and /ad:git.",
   "author": { "name": "Fontez Brooks" },
   "userConfig": {
     "enabled": {
