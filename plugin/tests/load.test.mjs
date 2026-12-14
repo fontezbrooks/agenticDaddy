@@ -51,9 +51,11 @@ test('startup prints rules, verbs and this worktree\'s last record inside the wr
   assert.ok(out.length <= 6000);
 });
 
-// The plugin ships no skills in phase 1, so it must not name commands that don't exist.
+// A plugin folder with no skills must not name commands that don't exist.
 test('with no skills in the plugin, no verb is named', () => {
-  const out = load(tmp());
+  const bare = tmp();
+  write(join(bare, 'hooks', 'project-context.json'), '[]');
+  const out = load(tmp(), { extra: { CLAUDE_PLUGIN_ROOT: bare } });
   assert.equal(/\/ad:/.test(out), false);
   assert.match(out, /No AI attribution/);
 });
