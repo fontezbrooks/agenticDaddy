@@ -22,15 +22,32 @@ function withRuling(text, line) {
   return `${lines.join('\n')}\n`;
 }
 
+const TRIED = 'tried: ';
+const USAGE = 'Usage: ad.mjs note [--ruling | --tried] "<text>", or ad.mjs note --list [--tried]';
+
+// Prints the session's notes, or only what --tried wrote. Always exits 0: the troubleshoot
+// skill opens with this output, and a non-zero exit would replace the skill's text with an error.
+function list(ctx) {
+  const notes = ctx.state?.notes ?? [];
+  const lines = ctx.values.tried ? notes.filter((n) => n.startsWith(TRIED)).map((n) => n.slice(TRIED.length)) : notes;
+  const title = ctx.values.tried ? 'Tried:' : 'Notes:';
+  console.log(lines.length ? [title, ...lines.map((line) => `- ${line}`)].join('\n') : `${title} none`);
+  return EXIT.ok;
+}
+
 export default function note(_name, args) {
-  const ctx = context(args, { ruling: { type: 'boolean' }, tried: { type: 'boolean' } });
+  const ctx = context(args, { ruling: { type: 'boolean' }, tried: { type: 'boolean' }, list: { type: 'boolean' } });
   const { ruling, tried } = ctx.values;
+  if (ctx.values.list) {
+    if (ruling || ctx.positionals.length) throw new UsageError(USAGE);
+    return list(ctx);
+  }
   const text = oneLine(ctx.positionals.join(' '), TEXT_LENGTH);
-  if (text === '' || (ruling && tried)) throw new UsageError('Usage: ad.mjs note [--ruling | --tried] "<text>"');
+  if (text === '' || (ruling && tried)) throw new UsageError(USAGE);
 
   if (!ruling) {
     if (!ctx.session) return refuse('There is no session to keep the note in. Nothing was stored.');
-    const entry = tried ? `tried: ${text}` : text;
+    const entry = tried ? `${TRIED}${text}` : text;
     update(ctx.session, (s) => ({ ...s, notes: [...s.notes, entry].slice(-MAX_NOTES) }));
     console.log(`Noted: ${entry}`);
     return EXIT.ok;
