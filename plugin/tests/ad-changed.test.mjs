@@ -424,3 +424,18 @@ test('in a repo with no Serena folder, nothing is left out', () => {
   write(join(repo, 'ad', 'notes.md'), 'a folder of the person\'s named ad\n');
   assert.equal(changed(home, repo).stdout, `Changed: none\n${ALSO}- ad/notes.md (new)\n`);
 });
+
+// Catches: a memory file a person staged being hidden from the warning, so a commit takes it without anyone being told.
+test('a memory file a person already staged is named in the already-staged group, and --stage still adds none', async () => {
+  const home = tmp();
+  const repo = await repoWithMemories(home);
+  git(repo, 'add', '.serena/memories/ad/handoff.md');
+  edit(home, repo, 'src/a.ts');
+  assert.equal(changed(home, repo).stdout, `Changed this session:\n- src/a.ts (modified)\n${ALSO}- .serena/memories/MASTER_CONTEXT.md (new)\nAlready staged before this command:\n- .serena/memories/ad/handoff.md\n${UNVERIFIED}`);
+  // Changed after it was staged: still only in the already-staged group.
+  write(join(repo, '.serena', 'memories', 'ad', 'handoff.md'), 'a newer handoff\n');
+  assert.equal(changed(home, repo).stdout.includes('- .serena/memories/ad/handoff.md (modified)'), false);
+  assert.equal(changed(home, repo, ['--stage']).status, 0);
+  assert.deepEqual(staged(repo), ['.serena/memories/ad/handoff.md', 'src/a.ts']);
+  assert.equal(git(repo, 'diff', '--cached', '.serena/memories/ad/handoff.md').includes('a newer handoff'), false, 'the newer text was not staged');
+});

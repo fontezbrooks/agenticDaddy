@@ -83,12 +83,14 @@ function groups(ctx, status) {
   const designDir = `${projectDesignDir(ctx.worktree)}/`;
   const all = [...status.keys()].sort();
   // A file the session edited and then moved with `git mv` is reported under its new path.
-  const fromSession = (path) => edited.has(path) || edited.has(status.get(path).from);
+  // A memory file is in no group that can be staged. One a person staged is still named under
+  // "Already staged": a commit would take it, and the git skill has to say so.
+  const fromSession = (path) => !ctx.isMemory(path) && (edited.has(path) || edited.has(status.get(path).from));
   const isDesign = (path) => isUntracked(status.get(path)) && path.startsWith(designDir);
   return {
     session: all.filter((path) => fromSession(path) && !isDesign(path)),
     design: all.filter((path) => fromSession(path) && isDesign(path)),
-    other: all.filter((path) => !fromSession(path) && hasUnstaged(status.get(path))),
+    other: all.filter((path) => !ctx.isMemory(path) && !fromSession(path) && hasUnstaged(status.get(path))),
     // Every path in the index, the session's own included: a commit takes what the person
     // staged in a file before the session edited it.
     staged: all.filter((path) => isStaged(status.get(path))),
@@ -171,6 +173,7 @@ export default async function changed(_name, args) {
   if (!ctx.values.stage && ctx.positionals.length) throw new UsageError('Usage: ad.mjs changed [--stage [<path>...]]');
   const own = ctx.git ? await memoryFolder(realDir(ctx.worktree)) : null;
   const isMemory = (path) => own !== null && path.startsWith(`${own}/`);
-  const status = new Map([...(ctx.git ? gitStatus(ctx.worktree) : [])].filter(([path]) => !isMemory(path)));
-  return ctx.values.stage ? stage({ ...ctx, isMemory }, status) : show(ctx, status);
+  // A memory file that is not staged is left out here, so `--stage <path>` can't name one either.
+  const status = new Map([...(ctx.git ? gitStatus(ctx.worktree) : [])].filter(([path, entry]) => !isMemory(path) || isStaged(entry)));
+  return ctx.values.stage ? stage({ ...ctx, isMemory }, status) : show({ ...ctx, isMemory }, status);
 }
