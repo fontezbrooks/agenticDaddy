@@ -8,9 +8,9 @@
 // automations, and a notice printed there would be used up with nobody to read it.
 import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { read, update, gitInfo, kind } from '../lib/state.mjs';
+import { read, gitInfo, sessionKind } from '../lib/state.mjs';
 import { noticesDir, listLearned, switchLine } from '../lib/learned.mjs';
-import { isAutomation, isFromAgent } from '../lib/prompt.mjs';
+import { writerOf } from '../lib/prompt.mjs';
 
 const AT_ONCE = 5;
 // After this long the session that learned it is not coming back: it was killed, or left open.
@@ -51,12 +51,8 @@ const isFromHere = (notice, cwd) => notice.place !== 'project' || dirname(notice
 export default function tell(input, { event, env }) {
   const session = input.session_id;
   const state = read(session); // throws on a bad session id, and the dispatcher prints nothing
-  if ((state.kind ?? kind(env)) !== 'attended') return null;
   const isPrompt = event === 'UserPromptSubmit';
-  const prompt = isPrompt ? String(input.prompt ?? '') : '';
-  const isUnread = isPrompt ? isAutomation(prompt) : state.isAutomation;
-  if (isUnread !== state.isAutomation) update(session, (s) => ({ ...s, isAutomation: isUnread }));
-  if (isUnread || isFromAgent(prompt)) return null;
+  if (sessionKind(state, env) !== 'attended' || (isPrompt && writerOf(input) !== 'person')) return null;
 
   const told = [];
   let isOwn = true;

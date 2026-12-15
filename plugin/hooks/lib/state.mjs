@@ -23,7 +23,8 @@ const DEFAULTS = Object.freeze({
   activePlan: null,
   taskGrant: null, // when a person typed /ad:task this turn. It approves one standard plan (plugin spec 6.9).
   ended: false, // the session ended, and was not resumed
-  isAutomation: false, // an automation wrote the last prompt, so nobody reads this session (rules/tell.mjs)
+  isAutomation: false, // Orca or an automation started the last turn, so nobody reads this session (rules/who.mjs)
+  isBrainstorming: false, // a person typed /ad:brainstorm, and it goes on (rules/verb.mjs)
   isEnhancerSent: false, // the conversation holds the prompt enhancer's instructions (rules/enhance.mjs)
   isEnhancing: false, // the last prompt went to the enhancer, and its enhanced prompt was not shown yet
   isCarriedOn: false, // the enhancer carried this turn on past a stop, and verify has not blocked since
@@ -146,6 +147,14 @@ export function kind(env = process.env) {
   if (APPS.has(env.CLAUDE_CODE_ENTRYPOINT)) return isTypedInApp(env) ? 'attended' : 'headless';
   if (handle !== '' || env.ORCA_AGENT_SESSION_ID) return 'attended';
   return env.CLAUDE_CODE_ENTRYPOINT === 'cli' ? 'attended' : 'headless';
+}
+
+// The same for a session that has a state, and the one every rule and command asks. The kind the
+// load rule recorded comes first, so a variable put in front of a command changes nothing. An Orca
+// automation has the environment of a chat: there the last prompt decides (rules/who.mjs).
+export function sessionKind(state, env = process.env) {
+  const recorded = state?.kind ?? kind(env);
+  return recorded === 'attended' && state?.isAutomation ? 'bot' : recorded;
 }
 
 // The session a CLI call belongs to. A hook gets session_id on standard input; a command

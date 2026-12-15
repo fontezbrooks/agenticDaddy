@@ -90,6 +90,7 @@ function recordEdit(input) {
     edited: add(s.edited),
     changed: needsCheck ? add(s.changed) : s.changed,
     unverified: needsCheck ? true : s.unverified,
+    isBrainstorming: false, // the change is being made, so the thinking is over (rules/verb.mjs)
   }));
 }
 

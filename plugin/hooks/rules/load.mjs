@@ -5,7 +5,7 @@
 // prints the plan line too, when a plan is open for this worktree.
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { read, update, root, gitInfo, project, kind } from '../lib/state.mjs';
+import { read, update, root, gitInfo, project, kind, sessionKind } from '../lib/state.mjs';
 import { parseHeader } from '../lib/record.mjs';
 import { activePlan, planLine, isOpen } from '../lib/plans.mjs';
 import { memory } from '../../memory/index.mjs';
@@ -191,17 +191,16 @@ export default async function load(input, { env }) {
   const worktree = git?.root ?? cwd;
   const projectDir = git ? join(git.root, '.claude', 'skills') : undefined;
   const projectName = project(cwd);
-  const sessionKind = kind(env);
   let state = read('none');
   try {
-    state = input.source === 'compact' ? read(input.session_id) : update(input.session_id, (s) => ({ ...s, kind: sessionKind, ended: false }));
+    state = input.source === 'compact' ? read(input.session_id) : update(input.session_id, (s) => ({ ...s, kind: kind(env), ended: false }));
   } catch {
     // no usable session id: print without state
   }
   if (input.source === 'compact') return afterCompaction(state, projectName, worktree);
 
   const pluginRoot = env.CLAUDE_PLUGIN_ROOT || join(import.meta.dirname, '..', '..');
-  const head = [rules(sessionKind === 'attended', env), verbs(pluginRoot)].filter(Boolean).join('\n\n');
+  const head = [rules(sessionKind(state, env) === 'attended', env), verbs(pluginRoot)].filter(Boolean).join('\n\n');
   // One folder listing and one read per plan file. No process is started.
   const plan = activePlan(state, projectName, worktree);
   const kept = await fromMemory(cwd, env);

@@ -144,7 +144,7 @@ export function validatePlan(plan, size) {
   return problems;
 }
 
-// { file, status, worktree, done, total, next, mtime } or null when the file is not a plan.
+// { file, status, size, worktree, done, total, next, mtime } or null when the file is not a plan.
 // A light scan, not parsePlan: load, save and verb call this for every plan in the folder.
 export function readPlan(file) {
   let text;
@@ -161,6 +161,7 @@ export function readPlan(file) {
   return {
     file,
     status: front.status,
+    size: front.size,
     worktree: expandHome(front.worktree),
     done: tasks.length - open.length,
     total: tasks.length,

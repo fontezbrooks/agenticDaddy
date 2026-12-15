@@ -3,7 +3,7 @@
 // Reads the event JSON on standard input, runs the rules that are switched on for the
 // event, and prints at most one result. Only the rules for this event are imported.
 // The first rule with an output ends the run: at a Stop, a notice waits when verify blocks.
-// On a prompt each rule writes a field of its own, so there the outputs are joined.
+// On a prompt the outputs are joined: a field each, and the texts for Claude one after the other.
 //
 // Fail open: a rule that throws allows the call with no output. The one exception is
 // guard, the safety rule: if its input can't be parsed, the call is denied.
@@ -27,6 +27,12 @@ function print(output) {
   process.stdout.write(typeof output === 'string' ? output : JSON.stringify(output));
 }
 
+const join = (before, output) => {
+  const texts = [before, output].map((o) => o?.hookSpecificOutput?.additionalContext).filter(Boolean);
+  const both = { ...before, ...output };
+  return texts.length < 2 ? both : { ...both, hookSpecificOutput: { ...both.hookSpecificOutput, additionalContext: texts.join('\n\n') } };
+};
+
 async function main() {
   if (rules.length === 0) return;
   let input;
@@ -44,7 +50,7 @@ async function main() {
       const output = await run(input, { event, env: process.env });
       if (output === undefined || output === null || output === '') continue;
       if (!isJoined) return print(output);
-      joined = { ...joined, ...output };
+      joined = join(joined, output);
     } catch {
       if (rule === 'guard') return print(denyUnparsed());
     }

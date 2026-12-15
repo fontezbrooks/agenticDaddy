@@ -4,7 +4,7 @@
 import { join } from 'node:path';
 import { memory, BACKENDS } from '../../memory/index.mjs';
 import { plan, apply, SCOPES } from '../../memory/migrate.mjs';
-import { root, kind, writeAtomic } from '../../hooks/lib/state.mjs';
+import { root, sessionKind, writeAtomic } from '../../hooks/lib/state.mjs';
 import { readRecords, projectWorktrees } from './records.mjs';
 import { context, refuse, UsageError, EXIT } from './context.mjs';
 
@@ -89,7 +89,7 @@ async function migrate(ctx) {
   }
 
   // The kind the load rule recorded for this session wins over a variable put in front of the command.
-  if ((ctx.state?.kind ?? kind()) !== 'attended') return refuse('A migration is run by a person, and this is a bot or headless session. Nothing was written. From your own terminal, put AGENTICDADDY_KIND=attended in front of the command.');
+  if (sessionKind(ctx.state) !== 'attended') return refuse('A migration is run by a person, and this is a bot or headless session. Nothing was written. From your own terminal, put AGENTICDADDY_KIND=attended in front of the command.');
   if (id !== planned.id) return refuse(`The id is not ${planned.id}: a store changed since that dry run, or the id is wrong. Nothing was written. Run the dry run again.`);
   if (!planned.health.ok) return refuse(`The target can't be written: ${planned.health.detail}. Nothing was written.`);
 

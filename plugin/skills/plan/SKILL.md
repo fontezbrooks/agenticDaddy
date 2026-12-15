@@ -21,8 +21,8 @@ Request: $ARGUMENTS
    |---|---|---|
    | trivial | One file, a few lines, no behaviour at risk | No plan file. Say so and name `/ad:implement` |
    | small | Up to 3 tasks and 5 files | The plan is approved when it is written |
-   | standard | More than that | The plan is a draft until the person types `/ad:implement` |
-   | large | A new subsystem, several sessions, or more than one repo | A design doc comes first (rule 9) |
+   | standard | More than that | The plan is a draft until the person types `/ad:implement`. With nobody here it is approved |
+   | large | A new subsystem, several sessions, or more than one repo | A design doc comes first (rule 9). Always a draft, also with nobody here |
 
    `ad.mjs plan new` checks the small test itself. Never split or shrink the work to fit `small`.
 
@@ -73,5 +73,6 @@ Send no front matter. `plan new` writes the status, the approval, the size, the 
 Print what `ad.mjs plan new` printed: the path and the status. Then one line, and end the turn:
 
 - A draft: "Next: type /ad:implement to approve and run it." Do not start the work and do not start the implement skill yourself. Only a typed `/ad:implement` approves a draft.
-- An approved plan (small, or written in an unattended session): "Next: /ad:implement."
+- A draft and nobody here: run the `ad.mjs note` line it printed, say where the plan is and that a person approves it by typing `/ad:implement` in this worktree.
+- An approved plan (small, or standard with nobody here): "Next: /ad:implement."
 - Trivial work, no plan: "No plan needed. Next: /ad:implement <what to change>."

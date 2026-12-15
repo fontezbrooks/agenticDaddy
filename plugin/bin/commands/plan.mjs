@@ -2,11 +2,12 @@
 // plan new is the only way a plan file is written. It has no argument that approves a
 // plan: a plan is approved by its size, by an unattended session, by the verb hook when a
 // person types /ad:implement, or by the grant that hook sets when a person types /ad:task.
+// A large plan is approved only by a typed /ad:implement, also when nobody is there.
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { parsePlan, validatePlan, plansDir, plansFor, planLine, setFront, isStale, SIZES } from '../../hooks/lib/plans.mjs';
 import { reasonToRefuseCheck } from '../../hooks/rules/guard.mjs';
-import { writeAtomic, update, kind } from '../../hooks/lib/state.mjs';
+import { writeAtomic, update, sessionKind } from '../../hooks/lib/state.mjs';
 import { context, findPlan, setActivePlan, refuse, oneLine, UsageError, EXIT } from './context.mjs';
 
 const STATUS_CAP = 4000;
@@ -15,6 +16,11 @@ const DESIGN_LENGTH = 300;
 const DAY_MS = 86400000;
 const CUT = '\n[cut: read the plan file for the rest]';
 const WAITING = 'Waiting for approval: the person types /ad:implement.';
+const NOBODY = [
+  'A large plan waits for a person, and nobody is here. Stop now.',
+  'Run: ad.mjs note "stopped: a large plan waits for approval". Then end the run, and say where the plan is.',
+  'The next session in this worktree shows the plan. To approve it, the person types /ad:implement there.',
+].join('\n');
 
 const readText = (file) => readFileSync(file, 'utf8');
 
@@ -47,13 +53,11 @@ function create(args) {
   const problems = [...validatePlan(plan, size), ...evidence, ...unsafe];
   if (problems.length) return refuse(...problems, 'Nothing was written. Fix the body and run plan new again.');
 
-  // The kind the load rule recorded for this session, so a variable put in front of this
-  // command can't turn an attended session into an unattended one.
-  const sessionKind = ctx.state?.kind ?? kind();
+  const isAttended = sessionKind(ctx.state) === 'attended';
   // The order is size, then session kind, then the grant the verb hook set when a person
   // typed /ad:task. The grant approves one standard plan, never a large one.
-  const granted = size === 'standard' && Boolean(ctx.state?.taskGrant);
-  const by = size === 'small' ? 'size' : sessionKind !== 'attended' ? 'unattended' : granted ? 'task' : null;
+  const standardBy = !isAttended ? 'unattended' : ctx.state?.taskGrant ? 'task' : null;
+  const by = { small: 'size', standard: standardBy, large: null }[size];
   const at = new Date().toISOString();
   const front = [
     '---',
@@ -66,15 +70,18 @@ function create(args) {
     '---',
   ];
   // One plan waits per worktree: a bare /ad:implement must never approve a forgotten draft.
-  for (const old of plansFor(ctx.project, ctx.worktree).filter((p) => p.status === 'draft')) {
-    writeAtomic(old.file, setFront(readText(old.file), { status: 'abandoned' }));
+  // An approved plan written with nobody here leaves the draft: it waits for a person.
+  if (isAttended || !by) {
+    for (const old of plansFor(ctx.project, ctx.worktree).filter((p) => p.status === 'draft')) {
+      writeAtomic(old.file, setFront(readText(old.file), { status: 'abandoned' }));
+    }
   }
   // Used up before the plan is written: if the write fails, the cost is one more typed command.
   if (by === 'task') update(ctx.session, (s) => ({ ...s, taskGrant: null }));
   const file = freeFile(plansDir(ctx.project), plan.title, at.slice(0, 10));
   writeAtomic(file, `${front.join('\n')}\n${body}\n${/^Rulings:/m.test(body) ? '' : '\nRulings:\n'}`);
   setActivePlan(ctx, file);
-  console.log(`Plan written: ${file}\nStatus: ${by ? `approved, by: ${by}.` : `draft. ${WAITING}`}`);
+  console.log(`Plan written: ${file}\nStatus: ${by ? `approved, by: ${by}.` : `draft. ${isAttended ? WAITING : NOBODY}`}`);
   return EXIT.ok;
 }
 
@@ -92,7 +99,7 @@ function justFinished(ctx) {
 function lastLine(plan, ctx) {
   if (plan.status !== 'draft') return '';
   if (isStale(plan)) return 'This draft is more than 7 days old, so /ad:implement will not approve it. Run /ad:plan to write a fresh one.';
-  return (ctx.state?.kind ?? kind()) === 'attended' ? WAITING : 'Draft, not approved, and nobody is here to approve it. ad.mjs done will refuse it.';
+  return sessionKind(ctx.state) === 'attended' ? WAITING : 'Draft, not approved, and nobody is here to approve it. ad.mjs done will refuse it. A person approves it by typing /ad:implement in this worktree.';
 }
 
 function render(plan, ctx) {

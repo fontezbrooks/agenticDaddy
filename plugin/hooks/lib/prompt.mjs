@@ -1,11 +1,17 @@
 // Who wrote the text of a prompt. Claude Code's `source` can't say: a prompt typed in the Orca
 // app and one from `claude -p` are both `sdk`. So this goes by the text.
-// ponytail: the first words Orca gives the sessions and turns it starts by itself. Its
-// environment does not say so, and such a session looks like one a person types in. Use the
-// environment when it does.
+// ponytail: Orca's environment does not mark an automation, and Orca adds nothing to the prompt of
+// one that runs on a schedule (Orca 1.4.310). So a scheduled automation is known only when its own
+// prompt starts with the sentence below. The README says so. Use the environment when it can tell.
 import { typedText } from './transcript.mjs';
 
-const AUTOMATION = /\bunattended Orca automation\b|^(?:Below is a conversation log|Look around: find what is waiting on your owner)\b/;
+// The start of the prompt, after Orca's notes: a person can name an automation in a message.
+const AUTOMATION = /^(?:(?:You are running as|This is) an unattended Orca automation|Below is a conversation log|Look around: find what is waiting on your owner|Tidy-up: tidy your memory)\b/;
+// The notes Orca puts in front of a turn it starts on an event or at a set time.
+const ORCA_STARTED = /^\[Orca event: |^\[Orca: (?:it is \S+, the time you were asked to act at|the deadline \S+ came before the event you were waiting for|nothing you were waiting for came within)\b/m;
+// Turns Claude Code starts by itself. Any other value, or none, says nothing about who typed.
+export const NOT_TYPED = new Set(['system', 'loop_wakeup', 'schedule_wakeup', 'poll_event']);
+const COMPACT = /^\/compact\b/; // Orca sends it by itself
 // At the start of any line: Orca puts its own notes in front of a message.
 const FROM_AN_AGENT = /^─{2,} ?From:|^You are working inside Orca, a multi-agent IDE\b/m;
 const NOTE_START = /^\[(?:Orca(?: rules update)?:|Your (?:SOUL|MEMORY)\.md|Your memory\/)/;
@@ -40,11 +46,20 @@ export function withoutNotes(prompt) {
   return text;
 }
 
-export const isAutomation = (prompt) => AUTOMATION.test(withoutNotes(prompt));
-export const isFromAgent = (prompt) => FROM_AN_AGENT.test(prompt);
+const isAutomation = (prompt) => ORCA_STARTED.test(prompt) || AUTOMATION.test(withoutNotes(prompt));
+const isFromAgent = (prompt) => FROM_AN_AGENT.test(prompt);
 
 // The words a person typed, with no note in front. Empty when a program wrote the prompt.
 export function typedByPerson(prompt) {
   if (typeof prompt !== 'string' || isFromAgent(prompt) || isAutomation(prompt)) return '';
   return withoutNotes(typedText(prompt) ?? '');
+}
+
+// 'automation', 'person', or null when the prompt says nothing about who is there: mail from an
+// agent, a background task that ended, a wake-up. Those leave things as they were.
+export function writerOf({ prompt, source }) {
+  if (typeof prompt !== 'string' || NOT_TYPED.has(source)) return null;
+  if (isAutomation(prompt)) return 'automation';
+  const text = typedByPerson(prompt);
+  return text === '' || COMPACT.test(text) ? null : 'person';
 }

@@ -421,3 +421,83 @@ test('a plan new that is refused leaves the grant for the corrected body', () =>
   newPlan(home, [task(1), task(2)], { title: 'Fixed' });
   assert.match(approvalOf(home, 'Fixed')[1], BY_TASK);
 });
+
+// --- phase 7: a large plan waits for a person, also when nobody is there (plugin spec 6.9) ---
+
+const asBot = { extra: { AGENTICDADDY_KIND: 'bot' } };
+const BOT_LARGE = { ...asBot, size: 'large', title: 'Big job' };
+
+// Catches: a new subsystem built overnight on a plan that approved itself.
+test('a large plan in a bot or headless session is a draft, and the output says to stop and how a person goes on', () => {
+  for (const kind of ['bot', 'headless']) {
+    const home = tmp();
+    const r = newPlan(home, [task(1), task(2)], { ...BOT_LARGE, extra: { AGENTICDADDY_KIND: kind } });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(approvalOf(home, 'Big job'), DRAFT, kind);
+    assert.match(r.stdout, /Status: draft\. A large plan waits for a person, and nobody is here\. Stop now\./);
+    assert.match(r.stdout, /ad\.mjs note "stopped: /);
+    assert.match(r.stdout, /the person types \/ad:implement/);
+    for (const command of ['red', 'done']) assert.equal(ad([command, 'T1'], { home, cwd: repo, ...asBot }).status, 1, command);
+  }
+});
+
+test('a small or a standard plan with nobody there is approved as before', () => {
+  for (const [size, by] of [['small', 'size'], ['standard', 'unattended']]) {
+    const home = tmp();
+    newPlan(home, [task(1)], { ...asBot, size, title: 'Job' });
+    assert.match(approvalOf(home, 'Job')[1], new RegExp(`, by: ${by}$`));
+  }
+});
+
+// Catches: a plan that waits for a person who never hears of it.
+test('the person\'s next session in that worktree prints the draft, and a typed /ad:implement approves it', () => {
+  const home = tmp();
+  newPlan(home, [task(1), task(2)], { extra: { AGENTICDADDY_KIND: 'bot', CLAUDE_CODE_SESSION_ID: 'night-run' }, size: 'large', title: 'Big job' });
+  const file = only(home);
+  const start = dispatch('SessionStart', { ...fixture('SessionStart/startup.json'), session_id: SESSION, cwd: repo }, home);
+  assert.ok(start.stdout.includes(`Plan: ${file} (status: draft, 0/2 tasks done, next: T1 task 1)`), start.stdout);
+  typed(home, 'implement');
+  assert.match(approvalOf(home, 'Big job')[1], /, by: typed$/);
+});
+
+// Catches: the next night's small job throwing away the plan that waits for a person.
+test('an approved plan written with nobody there leaves a waiting draft alone, and a new draft retires it', () => {
+  const home = tmp();
+  newPlan(home, [task(1)], BOT_LARGE);
+  newPlan(home, [task(1)], { ...asBot, size: 'small', title: 'Small job' });
+  newPlan(home, [task(1)], { ...asBot, title: 'Standard job' });
+  assert.deepEqual(approvalOf(home, 'Big job'), DRAFT);
+  newPlan(home, [task(1)], { ...BOT_LARGE, title: 'Bigger job' });
+  assert.equal(approvalOf(home, 'Big job')[0], 'status: abandoned');
+  assert.deepEqual(approvalOf(home, 'Bigger job'), DRAFT);
+});
+
+// The person is there and sees which plan goes: as before.
+test('with a person there a small plan still retires the older draft', () => {
+  const home = tmp();
+  newPlan(home, [task(1)], { title: 'Old idea' });
+  newPlan(home, [task(1)], { size: 'small', title: 'Small one' });
+  assert.equal(approvalOf(home, 'Old idea')[0], 'status: abandoned');
+});
+
+test('plan status on a draft with nobody there says who approves it', () => {
+  const home = tmp();
+  newPlan(home, [task(1)], BOT_LARGE);
+  assert.match(status(home, asBot).stdout, /nobody is here to approve it\. ad\.mjs done will refuse it\. A person approves it by typing \/ad:implement in this worktree\.\n$/);
+});
+
+// Catches: another agent, or a cron job, approving the large plan by sending the command a person types.
+test('/ad:implement in a bot or headless session does not approve a large draft, and does approve a standard one', () => {
+  for (const kind of ['bot', 'headless']) {
+    const home = tmp();
+    newPlan(home, [task(1)], { size: 'large', title: 'Big job' });
+    writeState(home, { ...readState(home), kind });
+    typed(home, 'implement');
+    assert.deepEqual(approvalOf(home, 'Big job'), DRAFT, kind);
+  }
+  const home = tmp();
+  newPlan(home, [task(1)], { title: 'Standard job' });
+  writeState(home, { ...readState(home), kind: 'headless' });
+  typed(home, 'implement');
+  assert.match(approvalOf(home, 'Standard job')[1], /, by: typed$/);
+});
