@@ -578,6 +578,20 @@ test('absorb adds the text under its own heading, keeps the old file as SKILL.md
   assert.deepEqual(readLearn(SESSION, env).written, [{ name: 'dates', result: 'absorbed' }]);
 });
 
+// Catches: a learned skill moved to the archive the day after something was added to it (review, round 2).
+test('absorb into a learned skill counts as a revision, so the 90-day rule leaves it; a person\'s front matter stays as it is', () => {
+  const env = home();
+  const target = save(env).path;
+  writeFileSync(target, readFileSync(target, 'utf8').replace(`learned: ${today()}`, 'learned: 2025-01-05'));
+  assert.equal(absorb(target, ADDITION, { session: SESSION, env }).result, 'absorbed');
+  const [skill] = listLearned(env);
+  assert.deepEqual([skill.learned, skill.revised, skill.revisedOn], ['2025-01-05', 1, today()]);
+  assert.deepEqual(archiveUnused([], env), []);
+  const mine = write(skillFile(env, 'dates'), '---\nname: dates\ndescription: Use when dates\nmetadata:\n  revised: 4\n  revised_on: 2020-01-01\n---\n# Dates\n');
+  absorb(mine, ADDITION, { session: SESSION, env });
+  assert.ok(readFileSync(mine, 'utf8').includes('  revised: 4\n  revised_on: 2020-01-01\n'));
+});
+
 test('absorb works on a skill in the project\'s folder', () => {
   const env = home();
   const dir = projectDir();

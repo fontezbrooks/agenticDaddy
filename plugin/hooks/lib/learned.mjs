@@ -376,6 +376,17 @@ export function checkAddition(addition) {
   return { text: mask(text) };
 }
 
+// A learned skill's front matter with one more revision, dated today: the 90-day rule reads the
+// date. A skill a person wrote comes back as it is.
+function revised(text) {
+  const skill = parseSkill(text);
+  if (skill?.origin !== ORIGIN) return text;
+  const head = text.length - skill.body.length;
+  return text.slice(0, head)
+    .replace(/^  revised:.*$/m, `  revised: ${skill.revised + 1}`)
+    .replace(/^  revised_on:.*$/m, `  revised_on: ${today()}`) + skill.body;
+}
+
 // Adds the text to the end of an existing skill, under a heading of its own, and keeps the
 // file as it was beside it as SKILL.md.prev. The caller showed a person the file and the text.
 export function absorb(target, { title, addition }, { session, env = process.env, projectDir } = {}) {
@@ -393,7 +404,7 @@ export function absorb(target, { title, addition }, { session, env = process.env
   try {
     const text = readFileSync(target, 'utf8');
     replaceFile(`${target}.prev`, text);
-    replaceFile(target, `${text.trimEnd()}\n\n## Addition: ${name} (${today()})\n${checked.text}\n`);
+    replaceFile(target, `${revised(text).trimEnd()}\n\n## Addition: ${name} (${today()})\n${checked.text}\n`);
   } catch (error) {
     return refused(`the write failed: ${error.code ?? error.message}`);
   } finally {
