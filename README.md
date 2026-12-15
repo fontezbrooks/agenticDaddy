@@ -243,3 +243,16 @@ Starting on it now.
 **The files.** `plugin/enhancer/claude.md` is the one in use. `plugin/enhancer/chatgpt.md` is a version for ChatGPT. It is there and unused: nothing in the plugin loads it. Both follow the method of Lyra, by Anand Tyagi (see `NOTICE`).
 
 **To turn it off.** Set `AGENTICDADDY_DISABLED=enhance` for one run, or add `enhance` to the plugin option `disabled`. It is part of the `standard` profile and not of `minimal`. In `observe` it changes nothing and writes one line to `~/.claude/agenticdaddy/observe.jsonl` for each prompt it would have joined, without the prompt's text.
+
+## Testing the plugin
+
+For whoever changes it. From the `plugin/` folder:
+
+```
+node --test                          every test that needs no model
+node tests/cost.mjs                  how long each hook takes
+node tests/live/run.mjs triggers     does a plain request start the right command? 13 paid runs, about $1
+node tests/live/run.mjs pressure     do the commands hold under pressure, beside a control without the plugin? 50 paid runs, about $3.50
+```
+
+The live tests run in scratch repos with a temporary home. Run them before a version bump. `node tests/live/run.mjs` prints its options.
