@@ -38,9 +38,13 @@ export function gitRepo(dir = tmp('ad-repo-')) {
   return realpathSync(dir);
 }
 
+// Stands in for `claude` in every test: it exits 97 and calls nothing. A test that wants a
+// reply names its own stub. No test can reach the real program by forgetting a setting.
+export const NO_CLAUDE = join(import.meta.dirname, 'fixtures', 'claude-stubs', 'exit-97.mjs');
+
 // A clean environment: only what a hook process needs, plus what the test sets.
 export function env(home, extra = {}) {
-  return { HOME: home, PATH: process.env.PATH, CLAUDE_CODE_ENTRYPOINT: 'cli', ...extra };
+  return { HOME: home, PATH: process.env.PATH, CLAUDE_CODE_ENTRYPOINT: 'cli', AGENTICDADDY_CLAUDE: NO_CLAUDE, ...extra };
 }
 
 export function dispatch(args, input, home, extra = {}) {

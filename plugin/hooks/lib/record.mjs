@@ -16,6 +16,14 @@ function learnedUses(skills = []) {
   return [...counts].map(([name, n]) => `${name} (${n})`);
 }
 
+// One line a name: what learning wrote in this session, as { name, result }. A skill that
+// was new in this session stays "new" when a later run updated it.
+function learnedWritten(entries = []) {
+  const results = new Map();
+  for (const { name, result } of entries) if (results.get(name) !== 'new') results.set(name, result);
+  return [...results].map(([name, result]) => `${name} (${result})`);
+}
+
 // The part of the last message the record keeps: from the last line that starts with
 // "Landed:" when there is one, so a long reply does not lose its block, else from the start.
 function kept(message) {
@@ -25,9 +33,10 @@ function kept(message) {
 
 export function buildRecord(fields) {
   const f = { ...fields, date: String(fields.start ?? fields.end ?? '').slice(0, 10) };
-  const lastMessage = kept(String(f.lastMessage ?? ''));
+  // Each field that is cut is masked whole first: a cut can take away the part the masker knows a secret by.
+  const lastMessage = kept(mask(String(f.lastMessage ?? '')));
   const questions = lastMessage.split('\n').map((line) => line.trim()).filter((line) => line.endsWith('?'));
-  const prompts = (f.prompts ?? []).map((p) => String(p).slice(0, LIMITS.prompt));
+  const prompts = (f.prompts ?? []).map((p) => mask(String(p)).slice(0, LIMITS.prompt));
   const text = [
     '---',
     ...HEADER.map((key) => `${key}: ${oneLine(f[key])}`),
@@ -41,9 +50,9 @@ export function buildRecord(fields) {
     '## Open questions', list(questions),
     '## Changed files', list(f.changed),
     '## Checks', list(f.checks, (c) => `\`${c.command}\` exit ${c.exit}`),
-    '## Verbs typed', list(f.verbs, (v) => `/ad:${v.verb} ${String(v.args ?? '').slice(0, LIMITS.verbArgs)}`),
+    '## Verbs typed', list(f.verbs, (v) => `/ad:${v.verb} ${mask(String(v.args ?? '')).slice(0, LIMITS.verbArgs)}`),
     '## Learned skills used', list(learnedUses(f.skills)),
-    '## Learned skills written', list([]), // filled in phase 5
+    '## Learned skills written', list(learnedWritten(f.learned)),
     '## First prompt', oneLine(prompts[0]) || 'none',
     '## Prompts typed', list(prompts),
     '',

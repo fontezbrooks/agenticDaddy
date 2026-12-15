@@ -1,12 +1,14 @@
 // save (Stop async, SessionEnd): write the session record that load reads next time
 // (hooks spec 5.5, plugin spec 9). One file per session, rewritten each turn. No model
-// call, no output.
+// call, no output. The learning worker runs it once more after it writes a skill at a
+// session's end, so the record names what was learned.
 import { existsSync, readdirSync, readFileSync, unlinkSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { read, update, root, gitInfo, project, kind, writeAtomic } from '../lib/state.mjs';
 import { readTranscript } from '../lib/transcript.mjs';
 import { readPlan } from '../lib/plans.mjs';
 import { buildRecord } from '../lib/record.mjs';
+import { readLearn } from '../lib/learned.mjs';
 
 const RETENTION_DAYS = 30;
 const DAY_MS = 86400000;
@@ -66,6 +68,7 @@ export default function save(input, { env, event }) {
     notes: state.notes,
     summary: state.summary,
     skills: transcript.skills,
+    learned: readLearn(session, env).written, // what learning wrote in this session, from its own file
     lastMessage: input.last_assistant_message ?? transcript.lastAssistant,
   }));
   prune(dir, names);

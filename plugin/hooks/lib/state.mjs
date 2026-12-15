@@ -7,6 +7,8 @@ import { join, dirname, basename, resolve } from 'node:path';
 const SESSION_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const KINDS = new Set(['attended', 'bot', 'headless']);
 
+export const isSessionId = (id) => typeof id === 'string' && SESSION_ID.test(id);
+
 const DEFAULTS = Object.freeze({
   changed: [], // files edited this session, outside Markdown and text. The verify rule reads it.
   edited: [], // every file an edit tool wrote this session, in a git repo. `ad.mjs changed` reads it.
@@ -27,7 +29,7 @@ export function root(env = process.env) {
 }
 
 function statePath(sessionId) {
-  if (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) throw new Error('invalid session id');
+  if (!isSessionId(sessionId)) throw new Error('invalid session id');
   return join(root(), 'state', `${sessionId}.json`);
 }
 

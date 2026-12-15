@@ -10,11 +10,12 @@ const EVENT_RULES = {
   PostToolUse: ['edits'],
   PostToolUseFailure: ['edits'],
   Stop: ['verify', 'save'],
-  SessionEnd: ['save'],
+  SessionEnd: ['save', 'learn'], // the record first: the worker learn starts writes it again when it learns something
+  PreCompact: ['learn'],
   UserPromptExpansion: ['verb'],
 };
 
-const MINIMAL = new Set(['load', 'guard', 'save', 'verb']);
+const MINIMAL = new Set(['load', 'guard', 'save', 'verb', 'learn']);
 const PROFILES = new Set(['minimal', 'standard', 'observe']);
 const OFF_VALUES = new Set(['off', 'false', '0', 'no']);
 

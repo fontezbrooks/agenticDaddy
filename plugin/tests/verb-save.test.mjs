@@ -180,7 +180,8 @@ function sessionsDir(home, proj = project) {
 }
 function save(home, { event = 'Stop', extra = {}, input = {}, transcript = TRANSCRIPT } = {}) {
   const base = event === 'Stop' ? stopEvent : endEvent;
-  const r = dispatch(event === 'Stop' ? ['Stop', 'save'] : 'SessionEnd', { ...base, session_id: SESSION, cwd: repo, transcript_path: transcript, ...input }, home, extra);
+  // The save rule alone: at SessionEnd the learn rule also runs, and it starts a worker (learn-rule.test.mjs).
+  const r = dispatch([event, 'save'], { ...base, session_id: SESSION, cwd: repo, transcript_path: transcript, ...input }, home, extra);
   assert.deepEqual([r.status, r.stdout], [0, '']);
   const dir = sessionsDir(home);
   return existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.md')) : [];
@@ -336,11 +337,41 @@ test('a Stop event with no note --save leaves no ad/handoff in memory', () => {
     const own = gitRepo();
     write(join(own, '.serena', 'project.yml'), 'name: x\n');
     writeState(home, { summary: 'a summary an earlier note --save left', verbs: [{ verb: 'save', args: '' }] });
-    for (const [args, event] of [[['Stop', 'save'], stopEvent], ['SessionEnd', endEvent]]) {
+    for (const [args, event] of [[['Stop', 'save'], stopEvent], [['SessionEnd', 'save'], endEvent]]) {
       const r = dispatch(args, { ...event, session_id: SESSION, cwd: own, transcript_path: TRANSCRIPT }, home, extra);
       assert.deepEqual([r.status, r.stdout], [0, '']);
     }
     assert.equal(existsSync(join(home, '.claude', 'agenticdaddy', 'sessions', basename(own))), true, 'the record was written');
     assert.deepEqual([existsSync(join(own, '.serena', 'memories')), existsSync(join(home, '.serena')), existsSync(join(home, '.claude', 'agenticdaddy', 'memory'))], [false, false, false]);
   }
+});
+
+// --- phase 5: the record names what was learned (plan T8) ---
+
+const learnFile = (home) => join(home, '.claude', 'agenticdaddy', 'state', `${SESSION}.learn.json`);
+const written = (home) => readFileSync(join(sessionsDir(home), save(home)[0]), 'utf8').match(/## Learned skills written\n([\s\S]*?)\n## /)[1];
+
+// Catches: a record that says nothing was learned in the session that learned it.
+test('a Stop event after a learning run lists the new skill under Learned skills written', () => {
+  const home = tmp();
+  write(learnFile(home), JSON.stringify({ offset: 10, written: [{ name: 'learned-date-in-utc', result: 'new' }, { name: 'learned-jest-timers', result: 'updated' }, { name: 'learned-date-in-utc', result: 'updated' }] }));
+  assert.equal(written(home), '- learned-date-in-utc (new)\n- learned-jest-timers (updated)'); // one line a name: new wins over a later update
+});
+
+test('a session that learned nothing prints - none, and so does one whose learn file can\'t be read', () => {
+  const home = tmp();
+  assert.equal(written(home), '- none');
+  write(learnFile(home), '{broken');
+  assert.equal(written(home), '- none');
+});
+
+// Catches: a typed command's arguments cut just before the @ of a URL's password, so the
+// record's masker can no longer know it (review, round 2: masked whole, then cut).
+test('a typed verb\'s arguments are masked before they are cut to 200 characters', () => {
+  const home = tmp();
+  typed(home, 'task', `${'x'.repeat(200 - ' postgres://dbuser:hunter2Winter'.length)} postgres://dbuser:hunter2Winter@db.internal/main`);
+  const [verb] = readState(home).verbs;
+  assert.equal(verb.args.includes('hunter2Winter'), false);
+  assert.ok(verb.args.includes('postgres://dbuser:[masked]@'));
+  assert.equal(verb.args.length, 200);
 });

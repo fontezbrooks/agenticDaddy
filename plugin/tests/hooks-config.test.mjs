@@ -61,8 +61,17 @@ test('dispatch with an event no rule handles exits 0 with empty output', () => {
 
 // Catches: an advisory rule failing closed on bad input.
 test('dispatch with malformed input on an advisory event exits 0 with empty output', () => {
-  for (const event of ['PostToolUse', 'PostToolUseFailure', 'Stop', 'SessionEnd', 'SessionStart', 'UserPromptExpansion']) {
+  for (const event of ['PostToolUse', 'PostToolUseFailure', 'Stop', 'SessionEnd', 'SessionStart', 'UserPromptExpansion', 'PreCompact']) {
     const r = dispatch(event, '{not json', tmp());
     assert.deepEqual([event, r.status, r.stdout], [event, 0, '']);
   }
+});
+
+// Catches: learning that never starts at an automatic compaction, and a tool call that gains a process.
+test('PreCompact is registered for manual and auto and runs dispatch.mjs', () => {
+  assert.equal(config.PreCompact.length, 1);
+  const [reg] = config.PreCompact;
+  for (const trigger of ['manual', 'auto']) assert.ok(matches(reg, trigger), trigger);
+  assert.deepEqual(reg.hooks, [{ type: 'command', command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs" PreCompact', timeout: 5 }]);
+  assert.deepEqual(Object.keys(config).sort(), ['PostToolUse', 'PostToolUseFailure', 'PreCompact', 'PreToolUse', 'SessionEnd', 'SessionStart', 'Stop', 'UserPromptExpansion']);
 });
