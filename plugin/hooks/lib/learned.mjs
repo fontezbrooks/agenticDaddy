@@ -292,6 +292,8 @@ export function saveLearned(fields, { session, project, env = process.env } = {}
     const folder = join(skillsDir(env), f.updates);
     if (!f.updates.startsWith(PREFIX) || !SLUG.test(f.updates) || !insideSkills(folder, env)) return refused('updates names something that is not a learned skill');
     if (!existsSync(join(folder, 'SKILL.md'))) return refused('updates names a learned skill that does not exist');
+    // Checked before the skill's lock is made: nothing is written into a folder this plugin does not own.
+    if (!isOurs(f.updates, env)) return refused(`agenticDaddy did not write ${f.updates}, so it is left alone`);
     result = update(f.updates, f, context);
   } else {
     const same = listLearned(env).find((skill) => skill.origin === ORIGIN && samePattern(f.description, skill.description));

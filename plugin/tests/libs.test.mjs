@@ -195,7 +195,7 @@ const texts = (records) => records.filter((r) => r.type === 'user' && typeof r.m
 // Catches: a stretch skipped because the first read stopped short of the end.
 test('readFrom at offset 0 returns every record, and the offset it returns is the file\'s size', () => {
   const read = readFrom(COMPACTED, 0);
-  assert.equal(read.records.length, 25); // the 25 lines the fixture was written with
+  assert.equal(read.records.length, 24); // the fixture's 25 lines, without the one record that is not a user, assistant or system record
   assert.equal(read.offset, statSync(COMPACTED).size);
 });
 
@@ -422,4 +422,26 @@ test('buildRecord prints the learned names it is given, and parseRecord returns 
   assert.equal(parseRecord(text).sections['Learned skills written'], '- learned-date-in-utc (new)\n- learned-jest-timers (updated)');
   assert.equal(parseRecord(buildRecord(FIELDS)).sections['Learned skills written'], '- none');
   assert.equal(parseRecord(text).sections['Learned skills used'], '- learned-foo (2)'); // the section before it is as it was
+});
+
+// A transcript holds every request body: 1.5 MB for one short turn (plan, spike S4), so a long
+// session's stretch is hundreds of megabytes. Catches: the whole stretch read as one string,
+// which fails past 512 MB, and a line or a character split where two reads meet.
+test('readFrom reads in pieces: a file many reads long comes out whole, with a character and a line across each join', () => {
+  const lines = Array.from({ length: 40 }, (_, i) => userLine(`line ${i} 🚀 ${'é'.repeat(i)}`));
+  const file = write(join(tmp(), 't.jsonl'), `${lines.join('\n')}\n${userLine('half').slice(0, 30)}`);
+  const whole = Buffer.byteLength(`${lines.join('\n')}\n`);
+  for (const chunk of [7, 64, 100, 4096]) {
+    const read = readFrom(file, 0, { chunk });
+    assert.deepEqual(texts(read.records), lines.map((line) => JSON.parse(line).message.content), `chunk ${chunk}`);
+    assert.equal(read.offset, whole, `chunk ${chunk}`);
+  }
+  const from = Buffer.byteLength(`${lines.slice(0, 10).join('\n')}\n`);
+  assert.equal(texts(readFrom(file, from, { chunk: 64 }).records).length, 30);
+});
+
+// The records learning has no use for are the big ones: request bodies, attachments, file snapshots.
+test('readFrom keeps only user, assistant and system records', () => {
+  const file = write(join(tmp(), 't.jsonl'), [{ type: 'api-request-blob', blob: 'x'.repeat(5000) }, { type: 'attachment' }, { type: 'user', message: { content: 'kept' } }, { type: 'assistant', message: { content: [] } }, { type: 'system', subtype: 'compact_boundary' }, 'not json', 7].map((r) => (typeof r === 'string' ? r : JSON.stringify(r))).join('\n') + '\n');
+  assert.deepEqual(readFrom(file, 0).records.map((r) => r.type), ['user', 'assistant', 'system']);
 });

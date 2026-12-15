@@ -54,33 +54,53 @@ export function readTranscript(path) {
   return result;
 }
 
-const parseLines = (text) => text.split('\n').flatMap((line) => {
-  try {
-    const record = JSON.parse(line);
-    return record && typeof record === 'object' ? [record] : [];
-  } catch {
-    return [];
-  }
-});
+// The records learning reads. The rest of a transcript is most of its bytes: request bodies,
+// attachments, file snapshots.
+const KEPT = new Set(['user', 'assistant', 'system']);
+const READ_BYTES = 8 * 1024 * 1024;
 
-// The records from byte `offset` to the end of the last whole line, and the offset where it
-// stopped. A line with no line break yet is left for the next read. Claude Code only adds to
-// a transcript (plan, spike S4). If the file is shorter than the offset anyway, it was
-// rewritten: then the stretch is what follows the newest compaction boundary, or the whole
-// file when it has none.
-export function readFrom(path, offset = 0) {
+function keptRecords(text) {
+  return text.split('\n').flatMap((line) => {
+    try {
+      const record = JSON.parse(line);
+      return record && KEPT.has(record.type) ? [record] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+// The user, assistant and system records from byte `offset` to the end of the last whole
+// line, and the offset where it stopped. A line with no line break yet is left for the next
+// read. The file is read in pieces and only whole lines are decoded: a transcript holds every
+// request body, so a long session's stretch can be hundreds of megabytes, which is more than
+// one string can hold.
+// Claude Code only adds to a transcript (plan, spike S4). If the file is shorter than the
+// offset anyway, it was rewritten: then the stretch is what follows the newest compaction
+// boundary, or the whole file when it has none.
+export function readFrom(path, offset = 0, { chunk = READ_BYTES } = {}) {
   let fd;
   try {
     fd = openSync(path, 'r');
     const size = fstatSync(fd).size;
     const rewritten = size < offset;
-    const from = rewritten ? 0 : offset;
-    const bytes = Buffer.alloc(size - from);
-    readSync(fd, bytes, 0, bytes.length, from);
-    const whole = bytes.subarray(0, bytes.lastIndexOf(0x0a) + 1); // a line break is never inside a character
-    const records = parseLines(whole.toString('utf8'));
+    let records = [];
+    let stopped = rewritten ? 0 : offset;
+    let carry = Buffer.alloc(0);
+    for (let position = stopped; position < size;) {
+      const piece = Buffer.alloc(Math.min(chunk, size - position));
+      readSync(fd, piece, 0, piece.length, position);
+      position += piece.length;
+      const data = carry.length ? Buffer.concat([carry, piece]) : piece;
+      const end = data.lastIndexOf(0x0a) + 1; // a line break is one byte, and never inside a character
+      if (end > 0) {
+        records = records.concat(keptRecords(data.subarray(0, end).toString('utf8')));
+        stopped += end;
+      }
+      carry = data.subarray(end);
+    }
     const boundary = rewritten ? records.findLastIndex((r) => r.type === 'system' && r.subtype === 'compact_boundary') : -1;
-    return { records: records.slice(boundary + 1), offset: from + whole.length };
+    return { records: records.slice(boundary + 1), offset: stopped };
   } catch {
     return { records: [], offset };
   } finally {

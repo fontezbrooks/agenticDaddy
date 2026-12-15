@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
-import { existsSync, readFileSync, readdirSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, mkdirSync, utimesSync, writeFileSync, chmodSync } from 'node:fs';
 import { saveLearned, listLearned, readLearn, skillsDir, uses, archiveUnused, archiveDue, ORIGIN } from '../hooks/lib/learned.mjs';
 import { tmp, write, snapshot, PLUGIN } from './helpers.mjs';
 
@@ -181,6 +181,19 @@ test('updates naming a skill a person wrote is refused, and that skill is the sa
   assert.equal(r.result, 'refused');
   assert.match(r.reason, /did not write/);
   assert.deepEqual(snapshot(env.HOME), before);
+});
+
+// Catches: a lock file made, even for an instant, in a folder this plugin does not own.
+test('a refused update of a person\'s skill never writes into that skill\'s folder', () => {
+  const env = home();
+  handWritten(env, 'learned-mine');
+  const folder = join(skillsDir(env), 'learned-mine');
+  chmodSync(folder, 0o555); // read-only: any write into it would fail with a write error, not this refusal
+  try {
+    assert.match(save(env, { updates: 'learned-mine' }).reason, /did not write/);
+  } finally {
+    chmodSync(folder, 0o755);
+  }
 });
 
 test('updates naming a folder outside learned-, or one that does not exist, is refused', () => {
