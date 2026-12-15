@@ -589,3 +589,22 @@ test('readTranscript masks a typed prompt before it cuts it to 200 characters', 
   assert.ok(prompt.endsWith('postgres://dbuser:[masked]@db.internal/main'.slice(0, 200 - prompt.indexOf('postgres'))));
   assert.equal(prompt.length, 200);
 });
+
+// --- learning by itself: a prompt typed while Claude works ---
+
+// Claude Code stores it as an attachment and never as a user record. Catches: a correction
+// typed in the middle of a turn that learning and the session record never see.
+test('a prompt typed while Claude works is read as a prompt, and a task\'s or another agent\'s message is not', () => {
+  const queued = (attachment) => JSON.stringify({ type: 'attachment', timestamp: '2026-12-15T10:00:00.000Z', attachment: { type: 'queued_command', commandMode: 'prompt', ...attachment } });
+  const path = write(join(tmp(), 't.jsonl'), [
+    JSON.stringify({ type: 'user', message: { content: 'Start.' } }),
+    queued({ prompt: [{ type: 'text', text: 'No, the other file.' }] }),
+    queued({ prompt: 'And keep the old name.' }),
+    queued({ prompt: 'A message from an agent.', origin: { kind: 'peer' }, isMeta: true }),
+    queued({ prompt: 'A task ended.', commandMode: 'task-notification' }),
+    JSON.stringify({ type: 'attachment', attachment: { type: 'file', content: 'x' } }),
+  ].join('\n') + '\n');
+  assert.deepEqual(readTranscript(path).prompts, ['Start.', 'No, the other file.', 'And keep the old name.']);
+  const { records } = readFrom(path);
+  assert.equal(digest(records).text, 'USER: Start.\nUSER: No, the other file.\nUSER: And keep the old name.\n');
+});

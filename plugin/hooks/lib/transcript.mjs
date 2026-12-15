@@ -14,7 +14,7 @@ const NOT_TYPED = /^(?:<(local-command-|system-reminder|task-notification|bash-|
 // A prompt typed in Orca, or one with a pasted image, is a list of blocks. A list with a tool
 // result in it is not a prompt. A skill expansion is a list too: its record is marked isMeta,
 // which the callers leave out.
-function typedText(content) {
+export function typedText(content) {
   const isList = Array.isArray(content) && !content.some((block) => block?.type === 'tool_result');
   const text = isList ? content.filter((block) => block?.type === 'text').map((block) => block.text).join('\n') : content;
   if (typeof text !== 'string' || text === '') return null;
@@ -24,6 +24,14 @@ function typedText(content) {
     return `${command[1]} ${args}`.trim();
   }
   return NOT_TYPED.test(text) ? null : text;
+}
+
+// A prompt typed while Claude works is stored as an attachment, and never as a user record.
+// It comes back as one. Every other record comes back as it is.
+function asPrompt(record) {
+  const queued = record?.type === 'attachment' ? record.attachment : null;
+  if (queued?.type !== 'queued_command' || queued.commandMode !== 'prompt' || queued.origin || queued.isMeta) return record;
+  return { type: 'user', timestamp: record.timestamp, isSidechain: record.isSidechain, message: { content: queued.prompt } };
 }
 
 const READ_BYTES = 8 * 1024 * 1024;
@@ -78,7 +86,7 @@ export function readTranscript(path, { chunk = READ_BYTES } = {}) {
 function note(result, line) {
   let record;
   try {
-    record = JSON.parse(line);
+    record = asPrompt(JSON.parse(line));
   } catch {
     return;
   }
@@ -107,7 +115,7 @@ const KEPT = new Set(['user', 'assistant', 'system']);
 function keptRecords(text) {
   return text.split('\n').flatMap((line) => {
     try {
-      const record = JSON.parse(line);
+      const record = asPrompt(JSON.parse(line));
       return record && KEPT.has(record.type) ? [record] : [];
     } catch {
       return [];
