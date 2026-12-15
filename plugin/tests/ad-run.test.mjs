@@ -361,6 +361,26 @@ test('red records a test that ran and failed, also when the code it tests could 
   for (const check of ['test -f out.txt', 'grep -q dash src/a.ts', 'exit 1', 'exit 2', 'exit 124']) assert.equal(redOn(check).status, 0, check);
 });
 
+// Catches: a python check that fails in the code it tests taken for one that never started, and the reverse.
+test('red tells a python script that did not load from one whose code failed', () => {
+  const plugin = "def load_plugin():\n    import plugin_that_is_gone\n    return plugin_that_is_gone\n\ndef parse(text):\n    return compile(text, 'x', 'exec')\n";
+  for (const [what, script] of [
+    ['a module it imports when it runs', 'from load import load_plugin\nassert load_plugin()\n'],
+    ['a text that does not parse', "from load import parse\nassert parse('a b')\n"],
+    ['an assertion', 'assert 1 == 2\n'],
+  ]) {
+    const r = redOn('python3 check.py', { 'check.py': script, 'load.py': plugin });
+    assert.equal(r.status, 0, `${what}: ${r.stderr}`);
+  }
+  for (const [what, script, files] of [
+    ['no module', 'import load_gone\n'],
+    ['no module in the module it loads', 'import outer\n', { 'outer.py': 'import load_gone\n' }],
+    ['no such name', 'from load import slug\n'],
+    ['does not parse', 'assert (1 ==\n'],
+    ['bad indent', 'x = 1\n  y = 2\n'],
+  ]) refused(redOn('python3 check.py', { 'check.py': script, 'load.py': plugin, ...files }), /without running the test: \w+Error: /, what);
+});
+
 // What each runner printed on this Mac on 2026-12-15 when no test ran, and its exit code.
 const NO_TEST_RAN = [
   ['vitest, no file', 1, '\n RUN  v5.1.2 /r\n\nNo test files found, exiting with code 1\n\nfilter: a.test.mjs\n'],
@@ -401,7 +421,7 @@ test('red records what other runners print when a test ran and failed', () => {
     ['jest', 1, 'FAIL a.test.js\n  ● slug puts a dash\n\n    Expected: "a-b"\n    Received: "a b"\n\nTests:       1 failed, 1 total\n'],
     ['pytest', 1, "E       AssertionError: assert 'a b' == 'a-b'\nFAILED py/test_a.py::test_a - AssertionError\n1 failed in 0.02s\n"],
     ['pytest, a module missing in the test', 1, "E       ModuleNotFoundError: No module named 'nope'\nFAILED py/test_a.py::test_a - ModuleNotFoundError\n1 failed in 0.02s\n"],
-    ['unittest, a module missing in the test', 1, "ERROR: test_a (test_a.T.test_a)\nModuleNotFoundError: No module named 'nope'\n\nRan 1 test in 0.001s\n\nFAILED (errors=1)\n"],
+    ['unittest, a module missing in the test', 1, "ERROR: test_a (test_a.T.test_a)\nTraceback (most recent call last):\n  File \"/r/test_a.py\", line 4, in test_a\n    import nope\nModuleNotFoundError: No module named 'nope'\n\nRan 1 test in 0.001s\n\nFAILED (errors=1)\n"],
     ['npm test', 1, 'not ok 1 - slug puts a dash\nnpm error Lifecycle script `test` failed with error:\nnpm error code 1\n'],
   ]) assert.equal(redOn(...printed(text, exit)).status, 0, what);
 });

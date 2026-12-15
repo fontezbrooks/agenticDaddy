@@ -11,7 +11,7 @@
 const STOPPED = new Map([[130, 'INT'], [137, 'KILL'], [143, 'TERM']]);
 
 // Each is a line a runner prints at the margin. The error of a test that ran is indented by
-// node --test, marked with E by pytest, and followed by a count of tests by vitest and unittest.
+// node --test, marked with E by pytest, and followed by a count of tests by vitest.
 // The texts are from real runs (tests/ad-run.test.mjs), but for pnpm and go.
 const NEVER_RAN = [
   /^(?:\/bin\/)?(?:ba|z|da)?sh: .*(?:not found|Permission denied|syntax error|can(?:no|')t open).*$/im,
@@ -23,7 +23,6 @@ const NEVER_RAN = [
   /^Error: No tests found.*$/m, // playwright
   /^(?:ERROR: file or directory not found: .*|=* ?(?:no tests ran|\d+ deselected) in .*|!+ Interrupted: .*)$/m, // pytest
   /^(?:ImportError: Failed to import test module: .*|Ran 0 tests in .*)$/m, // unittest
-  /^ModuleNotFoundError: .*$(?![\s\S]*^Ran [1-9])/m, // a python script
   /^\S*python[\d.]*: (?:can't open file|No module named) .*$/im,
   /^npm (?:error|ERR!) (?:Missing script: .*|code (?:ENOENT|E404|ENOTFOUND))$/m,
   /^.*ERR_PNPM_NO_SCRIPT.*$/m,
@@ -52,13 +51,25 @@ function moduleMissingAtLoad(output) {
   return isLoading ? found[0] : undefined;
 }
 
+// The same for a python script. Its traceback names the function of every call, and while files are
+// loaded that is <module> all the way. A file that doesn't parse has a place and no function.
+const PYTHON_LOAD = /^(?:ModuleNotFoundError|ImportError|SyntaxError|IndentationError|TabError): .*$/m;
+function pythonFailedToLoad(output) {
+  const found = output.match(PYTHON_LOAD);
+  if (!found) return undefined;
+  const before = output.slice(0, found.index);
+  const trace = before.slice(Math.max(0, before.lastIndexOf('Traceback (most recent call last):')));
+  const calls = [...trace.matchAll(/^\s*File "(.*)", line \d+(?:, in (.+))?$/gm)].filter(([, file]) => !file.startsWith('<frozen'));
+  return calls.length && calls.every(([, , name]) => name === undefined || name === '<module>') ? found[0] : undefined;
+}
+
 // Why a failing run is no failing test, or null when it is one.
 export function reasonNotRed(exit, output) {
   const lines = output.split('\n').map((line) => line.trim()).filter(Boolean);
   if (exit === 127) return `The check's command was not found (exit 127): ${lines.at(-1) ?? ''}`;
   if (exit === 126) return `The check's command can't be run (exit 126): ${lines.at(-1) ?? ''}`;
   if (STOPPED.has(exit)) return `The check was stopped before it finished (exit ${exit}): signal ${STOPPED.get(exit)}`;
-  const line = NEVER_RAN.map((pattern) => output.match(pattern)?.[0]).find(Boolean) ?? moduleMissingAtLoad(output);
+  const line = NEVER_RAN.map((pattern) => output.match(pattern)?.[0]).find(Boolean) ?? moduleMissingAtLoad(output) ?? pythonFailedToLoad(output);
   return line ? `The check exited ${exit} without running the test: ${line.trim()}` : null;
 }
 
