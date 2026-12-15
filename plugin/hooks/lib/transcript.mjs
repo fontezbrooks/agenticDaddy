@@ -1,5 +1,7 @@
-// Reads the transcript Claude Code writes (JSONL). Phase 5 adds reading from an offset.
-import { readFileSync } from 'node:fs';
+// Reads the transcript Claude Code writes (JSONL): the whole file for the session record,
+// and from a byte offset for learning, which also cuts what it read down to a digest.
+import { readFileSync, openSync, readSync, fstatSync, closeSync } from 'node:fs';
+import { mask } from './mask.mjs';
 
 const MAX_PROMPTS = 30;
 const PROMPT_LENGTH = 200;
@@ -50,4 +52,91 @@ export function readTranscript(path) {
     }
   }
   return result;
+}
+
+const parseLines = (text) => text.split('\n').flatMap((line) => {
+  try {
+    const record = JSON.parse(line);
+    return record && typeof record === 'object' ? [record] : [];
+  } catch {
+    return [];
+  }
+});
+
+// The records from byte `offset` to the end of the last whole line, and the offset where it
+// stopped. A line with no line break yet is left for the next read. Claude Code only adds to
+// a transcript (plan, spike S4). If the file is shorter than the offset anyway, it was
+// rewritten: then the stretch is what follows the newest compaction boundary, or the whole
+// file when it has none.
+export function readFrom(path, offset = 0) {
+  let fd;
+  try {
+    fd = openSync(path, 'r');
+    const size = fstatSync(fd).size;
+    const rewritten = size < offset;
+    const from = rewritten ? 0 : offset;
+    const bytes = Buffer.alloc(size - from);
+    readSync(fd, bytes, 0, bytes.length, from);
+    const whole = bytes.subarray(0, bytes.lastIndexOf(0x0a) + 1); // a line break is never inside a character
+    const records = parseLines(whole.toString('utf8'));
+    const boundary = rewritten ? records.findLastIndex((r) => r.type === 'system' && r.subtype === 'compact_boundary') : -1;
+    return { records: records.slice(boundary + 1), offset: from + whole.length };
+  } catch {
+    return { records: [], offset };
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+}
+
+const DIGEST = { prompt: 2000, said: 500, target: 200, error: 300, total: 60000 };
+const flat = (value) => String(value ?? '').replace(/\s*[\r\n]+\s*/g, ' ').trim();
+const resultText = (content) => (typeof content === 'string' ? content : Array.isArray(content) ? content.map((part) => part?.text ?? '').join('\n') : '');
+
+// What a tool call was aimed at: the command, the file, the pattern. Never what it returned.
+function target(input = {}) {
+  const value = input.command ?? input.file_path ?? input.notebook_path ?? input.path ?? input.pattern ?? input.skill ?? input.url ?? input.query ?? '';
+  return flat(value).slice(0, DIGEST.target);
+}
+
+// " -> ok", or " -> exit 1: <the first 300 characters of the error>". Empty when the result is not written yet.
+function outcome(result) {
+  if (!result) return '';
+  if (!result.is_error) return ' -> ok';
+  const text = resultText(result.content);
+  const code = text.match(/^Exit code (\d+)/);
+  const error = flat(code ? text.slice(code[0].length) : text).slice(0, DIGEST.error);
+  return ` -> ${code ? `exit ${code[1]}` : 'error'}${error ? `: ${error}` : ''}`;
+}
+
+// The stretch as text for the learning run, made with no model (plugin spec 10.3, step 3):
+// typed prompts, the model's own text, and one line per tool call. Tool output is dropped
+// whole. Masked, then cut to the newest 60,000 characters at a line break. `prompts` counts
+// the typed prompts of the whole stretch.
+export function digest(records) {
+  const main = records.filter((record) => record && !record.isSidechain);
+  const results = new Map();
+  for (const record of main) {
+    if (record.type !== 'user' || !Array.isArray(record.message?.content)) continue;
+    for (const block of record.message.content) if (block?.type === 'tool_result') results.set(block.tool_use_id, block);
+  }
+  const lines = [];
+  let prompts = 0;
+  for (const record of main) {
+    const content = record.message?.content;
+    if (record.type === 'user' && !record.isMeta && !record.isCompactSummary) {
+      const text = typedText(content);
+      if (!text) continue;
+      prompts += 1;
+      lines.push(`USER: ${text.slice(0, DIGEST.prompt)}`);
+    } else if (record.type === 'assistant' && Array.isArray(content)) {
+      for (const block of content) {
+        if (block?.type === 'text' && block.text) lines.push(`CLAUDE: ${block.text.slice(0, DIGEST.said)}`);
+        if (block?.type === 'tool_use') lines.push(`TOOL: ${block.name} ${target(block.input)}`.trimEnd() + outcome(results.get(block.id)));
+      }
+    }
+  }
+  const text = mask(lines.map((line) => `${line}\n`).join(''));
+  if (text.length <= DIGEST.total) return { text, prompts };
+  const cut = text.length - DIGEST.total;
+  return { text: text.slice(text[cut - 1] === '\n' ? cut : text.indexOf('\n', cut) + 1), prompts };
 }

@@ -2,9 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync, appendFileSync, writeFileSync } from 'node:fs';
 import { mask } from '../hooks/lib/mask.mjs';
-import { readTranscript } from '../hooks/lib/transcript.mjs';
+import { readTranscript, readFrom, digest } from '../hooks/lib/transcript.mjs';
 import { buildRecord, parseHeader, parseRecord } from '../hooks/lib/record.mjs';
 import { tmp, write } from './helpers.mjs';
 
@@ -184,4 +184,130 @@ test('parseRecord: a line in a summary that looks like a heading is not a sectio
   assert.equal(record.sections.Summary, 'Done: x.\n## Decided\nuse bun');
   assert.equal(record.sections['First prompt'], 'p1');
   assert.equal(parseRecord('no header here'), null);
+});
+
+// --- phase 5: reading from a marker, and the digest (plan T1) ---
+
+const COMPACTED = join(import.meta.dirname, 'fixtures', 'transcript', 'compacted.jsonl');
+const userLine = (text, extra = {}) => JSON.stringify({ type: 'user', ...extra, message: { role: 'user', content: text } });
+const texts = (records) => records.filter((r) => r.type === 'user' && typeof r.message?.content === 'string' && !r.isCompactSummary).map((r) => r.message.content);
+
+// Catches: a stretch skipped because the first read stopped short of the end.
+test('readFrom at offset 0 returns every record, and the offset it returns is the file\'s size', () => {
+  const read = readFrom(COMPACTED, 0);
+  assert.equal(read.records.length, 25); // the 25 lines the fixture was written with
+  assert.equal(read.offset, statSync(COMPACTED).size);
+});
+
+// Catches: a stretch read twice.
+test('readFrom at that offset returns nothing', () => {
+  const size = statSync(COMPACTED).size;
+  assert.deepEqual(readFrom(COMPACTED, size), { records: [], offset: size });
+});
+
+test('after two lines are added, readFrom returns exactly those two', () => {
+  const file = write(join(tmp(), 't.jsonl'), `${userLine('one')}\n`);
+  const first = readFrom(file, 0);
+  appendFileSync(file, `${userLine('two')}\n${userLine('three')}\n`);
+  const second = readFrom(file, first.offset);
+  assert.deepEqual(texts(second.records), ['two', 'three']);
+  assert.equal(second.offset, statSync(file).size);
+});
+
+// Catches: a half-written last line parsed as a record, or lost because the marker moved past it.
+test('a last line with no line break is left for the next read', () => {
+  const whole = `${userLine('one')}\n`;
+  const file = write(join(tmp(), 't.jsonl'), whole + userLine('two').slice(0, 20));
+  const first = readFrom(file, 0);
+  assert.deepEqual(texts(first.records), ['one']);
+  assert.equal(first.offset, Buffer.byteLength(whole));
+  writeFileSync(file, `${whole}${userLine('two')}\n`);
+  assert.deepEqual(texts(readFrom(file, first.offset).records), ['two']);
+});
+
+// Catches: the marker counted in characters. The emoji is four bytes and two UTF-16 units.
+test('the offset counts bytes, so a prompt with an emoji does not move the marker into a character', () => {
+  const file = write(join(tmp(), 't.jsonl'), `${userLine('ship it 🚀 now')}\n`);
+  const first = readFrom(file, 0);
+  assert.equal(first.offset, statSync(file).size);
+  appendFileSync(file, `${userLine('after 🚀')}\n`);
+  assert.deepEqual(texts(readFrom(file, first.offset).records), ['after 🚀']);
+});
+
+// Catches: a transcript that was rewritten shorter than the marker being read as empty for ever.
+test('an offset past the end of the file reads from the newest compaction boundary', () => {
+  const read = readFrom(COMPACTED, 10 ** 9);
+  assert.deepEqual(texts(read.records).filter((t) => !t.startsWith('<')), ['Thanks, what did we change?']);
+  assert.equal(read.offset, statSync(COMPACTED).size);
+});
+
+test('an offset past the end of a file with no boundary reads from the start', () => {
+  const file = write(join(tmp(), 't.jsonl'), `${userLine('one')}\n`);
+  assert.deepEqual(texts(readFrom(file, 5000).records), ['one']);
+});
+
+test('a missing transcript reads as nothing and keeps the offset', () => {
+  assert.deepEqual(readFrom(join(tmp(), 'nope.jsonl'), 12), { records: [], offset: 12 });
+});
+
+test('the digest holds a typed prompt whole and cuts one of 2,500 characters at 2,000', () => {
+  const short = 'p'.repeat(300); // over the 200 the record keeps
+  const d = digest([JSON.parse(userLine(short)), JSON.parse(userLine('q'.repeat(2500)))]);
+  assert.ok(d.text.includes(`USER: ${short}\n`));
+  assert.ok(d.text.includes(`USER: ${'q'.repeat(2000)}\n`));
+  assert.ok(!d.text.includes('q'.repeat(2001)));
+  assert.equal(d.prompts, 2);
+});
+
+test('the model\'s text is cut at 500 characters a message', () => {
+  const d = digest([{ type: 'assistant', message: { content: [{ type: 'text', text: 'm'.repeat(700) }] } }]);
+  assert.equal(d.text, `CLAUDE: ${'m'.repeat(500)}\n`);
+});
+
+// Catches: the contents of a file the model read reaching the model provider a second time, and a learned skill.
+test('a tool result\'s text is not in the digest', () => {
+  const d = digest(readFrom(COMPACTED, 0).records);
+  assert.ok(!d.text.includes('QUOKKAWORD')); // the word is only in what Read returned
+  assert.ok(d.text.includes('TOOL: Read /Users/dev/proj/src/date.js -> ok\n'));
+  assert.ok(d.text.includes('TOOL: Edit /Users/dev/proj/src/date.js -> ok\n'));
+});
+
+test('a failing Bash call is one line with its exit code and the start of the error', () => {
+  const d = digest(readFrom(COMPACTED, 0).records);
+  assert.ok(d.text.includes('TOOL: Bash npm test -> exit 1: AssertionError: expected 2026-01-01 to equal 2025-12-31 at test/date.test.js:9\n'));
+});
+
+test('an error is cut at 300 characters, and a call whose result is not written yet has no result', () => {
+  const call = (id) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'Bash', input: { command: 'make' } }] } });
+  const failed = { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'a', is_error: true, content: [{ type: 'text', text: `Exit code 2\n${'e'.repeat(400)}` }] }] } };
+  const d = digest([call('a'), failed, call('b')]);
+  assert.equal(d.text, `TOOL: Bash make -> exit 2: ${'e'.repeat(300)}\nTOOL: Bash make\n`);
+});
+
+test('the compaction summary, a sidechain record and the harness\'s own records are not in the digest', () => {
+  const d = digest(readFrom(COMPACTED, 0).records);
+  for (const word of ['SUMMARYWORDONE', 'SUMMARYWORDTWO', 'SIDEWORD', 'local-command']) assert.ok(!d.text.includes(word), word);
+});
+
+// Typed: three prompts and /compact twice. Not typed: the summaries, the caveats, the command's output, the subagent's record.
+test('the count of typed prompts leaves out a slash command\'s expansion', () => {
+  assert.equal(digest(readFrom(COMPACTED, 0).records).prompts, 5);
+  const fixture = readFileSync(TRANSCRIPT, 'utf8').split('\n').flatMap((line) => { try { return [JSON.parse(line)]; } catch { return []; } });
+  assert.equal(digest(fixture).prompts, 3); // as readTranscript counts them: the two skill expansions are not prompts
+});
+
+// Catches: a token typed into a prompt sent to the model again, and written into a skill.
+test('a GitHub token typed in a prompt is masked', () => {
+  const d = digest([JSON.parse(userLine(`push with ${TOKENS[1]} please`))]);
+  assert.equal(d.text, 'USER: push with [masked] please\n');
+});
+
+test('a digest of 70,000 characters is cut to 60,000 and keeps the newest line', () => {
+  const records = Array.from({ length: 70 }, (_, i) => JSON.parse(userLine(`${String(i).padStart(2, '0')} ${'x'.repeat(990)}`)));
+  const d = digest(records); // 70 lines of 1,000 characters: "USER: " + 993 + a line break
+  assert.ok(d.text.length <= 60000);
+  assert.ok(d.text.length > 59000);
+  assert.ok(d.text.startsWith('USER: 10 ')); // cut at a line break: the first whole line that fits
+  assert.ok(d.text.endsWith(`USER: 69 ${'x'.repeat(990)}\n`));
+  assert.equal(d.prompts, 70); // the count is of the stretch, not of what was kept
 });
