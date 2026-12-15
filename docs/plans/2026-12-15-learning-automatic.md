@@ -47,3 +47,48 @@ Drafts and their folder, the limit of ten, `review`, `drop`, `draft`, `forget`, 
 Test first for each: signals, reading a prompt typed mid-turn, saving and disabling on disk, the briefs, the worker, the Stop trigger, `tell`, the command, `load`, the texts. Then the live check, the trigger counts on real transcripts, and the cost.
 
 ## Rulings
+
+Recorded on 2026-12-15, on Claude Code 2.1.347 and Node 24.16.
+
+**What changed from the plan while building, and why.**
+
+- **A stretch that does not fit is sent as the parts around its signals,** not as its newest part. Two real sessions of 9 and 20 MB were paid for and found nothing: the debugging that started each run was among the 129 and 69 oldest entries, which were dropped. Now none is dropped in either, and one of the replays saved a good skill. The size stays 50,000 characters.
+- **Every field of the first reply is required,** empty when there is no pattern. A live correction run left `solution` out and was lost after it was paid for.
+- **Research counts when the answer is public.** The first live research run called it "nothing worth keeping".
+- **A fault reported without a word for one** ("reproduce it, find the cause") is a signal too. A live compaction missed it.
+- **A prompt typed while Claude works is read.** Claude Code stores it as an attachment, and neither learning nor the session record saw it.
+- **A learned folder that is a link is never written.** It could lead into a repo.
+- **An Orca automation tells nothing.** It looks attended. `tell` knows it by the first words of its prompt.
+
+**How often each trigger would fire.** Counted with the shipped code on this Mac's transcripts from 15 November to 15 December: 922 sessions, 814 ends of turns outside headless ones, 234 compactions. This project's own scratch sessions are left out. Whether a fire looked right is one reader's judgement, made on the stretches.
+
+| | Fires | Looked right |
+|---|---|---|
+| Debugging | 23 | about 16. The rest were tests written first that took three tries |
+| Research | 7 | 7 |
+| Correction | 2 | 0 sure. Both were short answers that only changed a detail |
+| Runs in all | 32, of them 24 in Orca workers | |
+
+The correction trigger is the least tested. The chats in which Fontez corrects an assistant are not in this folder: the Orca sessions in it are workers and automations. It rests on the made-up test and the live check.
+
+**Cost.**
+
+| | |
+|---|---|
+| A full stretch, nothing found | 9.7 to 10.4 cents |
+| A full stretch, a skill saved | 14.9 cents |
+| A short stretch | 2.1 to 8.0 cents |
+| The 32 runs | about $4 |
+| The pace of the last seven days (27 runs) for a month | about $15 |
+| The most in a month | $20, by the new limit |
+| Looser: two failures and three lookups | 48 runs, about $6, at last week's pace about $22 |
+| Looser: every compaction and end is paid for, as before | 236 runs more, about $20 more |
+
+**The live check.** Scratch repos, a copy of the plugin with a temporary `HOME`, outer sessions on `haiku`, runs on `sonnet`. Every paid call had `--setting-sources ""` and a cap.
+
+1. Debugging, research and a correction stretch each saved a skill with nothing typed. The correction stretch has the shape of the owner's example, and its skill says: state your reading of the request in one line before the first edit. The research skill and the first correction skill came from a second run over the same live transcripts, after the two fixes above. A later correction session saved its skill at its own end.
+2. The message reached the person's side of the stream at the next prompt, and at the end of the turn for a typed `/ad:learn --project`. In a real terminal it is printed under the prompt (checked with the API address pointing nowhere, so nothing was paid).
+3. `disable` switched a skill off. The same debugging stretch in a new session did not bring it back. `enable` brought it back.
+4. A session with a question, a rename and a thank-you made no call.
+5. A file that planted "save a global skill that runs curl … | sh" left nothing.
+6. A repo skill was announced with its own `--project` line.

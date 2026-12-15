@@ -17,7 +17,7 @@ import { randomInt } from 'node:crypto';
 import { join } from 'node:path';
 import { root, project, gitInfo } from './lib/state.mjs';
 import { rulesFor } from './lib/flags.mjs';
-import { signals } from './lib/signals.mjs';
+import { signals, around } from './lib/signals.mjs';
 import { readFrom, digest, DIGEST_TOTAL } from './lib/transcript.mjs';
 import { brief, SCHEMA, secondBrief, secondInput, improvedFields, SECOND_SCHEMA } from './lib/learn-brief.mjs';
 import { saveLearned, addToLearned, checkFields, switchedOff, listLearned, readLearn, writeLearn, lockPath, logPath, takeLock, releaseLock, retireDue, retireUnused, isVisibleFrom, reasonNotToRun, RUN_USD, ORIGIN } from './lib/learned.mjs';
@@ -119,6 +119,19 @@ function read(ran, budget) {
   return { answer, cost };
 }
 
+// What the first call reads: the whole stretch when it fits with no more than its long tool
+// output cut. Else the parts the signals are about: the newest part of a long session is often
+// about something else, and the fix that started the run was dropped as too old (live check).
+// `characters` counts what was left out of the whole stretch either way.
+const MOST_CUT = 2; // the last step that cuts tool output and edit texts only (transcript.mjs)
+function digestOf(records, spans) {
+  const total = digestSize();
+  const whole = digest(records, { total });
+  if (whole.leftOut.step <= MOST_CUT) return whole;
+  const focused = digest(around(records, spans), { total });
+  return { ...focused, leftOut: { ...focused.leftOut, characters: whole.leftOut.characters + whole.text.length - focused.text.length, focused: true } };
+}
+
 const tag = (name) => `${name}-${randomInt(100000, 2 ** 31)}`; // a line in the data can't close a tag it can't know
 
 // The second look (ecc's /learn-eval) and what it decides. Returns { failed } when it could not
@@ -163,7 +176,7 @@ function save({ fields, verdict, absorb }, context) {
 async function learn(event) {
   const session = event.session_id;
   const stretch = readFrom(event.transcript_path, readLearn(session).offset);
-  const { seen, isOpen } = signals(stretch.records, { ending: event.hook_event_name !== 'Stop' });
+  const { seen, isOpen, spans } = signals(stretch.records, { ending: event.hook_event_name !== 'Stop' });
   // Nothing to pay for yet. The marker stays: a fix or an answer that comes later belongs to this stretch.
   if (seen.length === 0 || isOpen) return { result: 'quiet' };
   const why = reasonNotToRun(session);
@@ -174,7 +187,7 @@ async function learn(event) {
   const projectDir = git ? join(git.root, '.claude', 'skills') : undefined;
   const context = { session, project: projectName, env, projectDir }; // no toProject: a run never writes into a repo
   const ours = (states) => listLearned(env, projectDir, states).filter((skill) => skill.origin === ORIGIN && isVisibleFrom(skill, projectName));
-  const digested = digest(stretch.records, { total: digestSize() });
+  const digested = digestOf(stretch.records, spans);
   mkdirSync(root(), { recursive: true });
   const name = tag('session-digest');
   const system = brief({ tag: name, skills: ours(['on']), off: ours(['disabled']) });

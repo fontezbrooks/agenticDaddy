@@ -1,5 +1,7 @@
 # LEARNING: REVIEW BEFORE THE SAVE
 
+**Replaced in part the same day by `2026-12-15-learning-automatic.md`.** The review, the drafts and the typed save are gone: a run saves by itself. Points 1, 2, 5, 6 and 7 stand.
+
 Written 2026-12-15. Branch `feat/learning-review`, one pull request. It builds on phase 5 (`docs/plans/2026-12-14-phase-5-learning.md`, PR 12).
 
 ## Why

@@ -351,7 +351,6 @@ test('each call\'s arguments hold --tools with an empty value, --strict-mcp-conf
   const schema = (call) => JSON.parse(call.args[call.args.indexOf('--json-schema') + 1]);
   assert.equal(cap(made[0]), '0.50');
   assert.equal(cap(made[1]), '0.38'); // 0.50 less the 0.1112 the first call cost, rounded down
-  assert.deepEqual(schema(made[0]).required, ['skip']);
   assert.deepEqual(Object.keys(schema(made[0]).properties), ['skip', 'reason', 'title', 'context', 'name', 'description', 'scope', 'problem', 'solution', 'example', 'when_to_use', 'updates']);
   assert.ok(schema(made[1]).required.includes('safe'));
   assert.deepEqual(schema(made[1]).properties.verdict.enum, ['save', 'improve', 'absorb', 'drop']);
@@ -730,6 +729,21 @@ test('a stretch longer than the digest is cut, and the log line says how much wa
   assert.equal(line.left_out.fields >= 12, true);
   assert.ok(line.left_out.characters > 150000);
   assert.equal(line.left_out.entries, 0);
+});
+
+// Catches: a long session whose debugging is dropped as too old, so the run is paid for and reads something else (live check).
+test('when a stretch does not fit, the parts around its signals are sent, and the log says so', () => {
+  const home = tmp();
+  const s = stub({ stdout: reply({ skip: true, reason: 'x' }) });
+  const long = Array.from({ length: 60 }, (_, i) => [user(`LATERWORD ${i}`), says('w '.repeat(1500)), ...bash('ls', 'w '.repeat(3000))]).flat();
+  run(home, event('PreCompact', file([...debugging(), ...long])), s.extra);
+  const [call] = calls(s.calls);
+  for (const part of ['USER: Add the CA region to the tax table.', 'CLAUDE: The root cause: normalize()', 'CLAUDE: Fixed. All tests pass.']) assert.ok(call.stdin.includes(part), part);
+  assert.equal(call.stdin.includes('LATERWORD 40'), false);
+  assert.ok(call.stdin.length < 20000, `${call.stdin.length}`);
+  const [line] = log(home);
+  assert.equal(line.left_out.focused, true);
+  assert.ok(line.left_out.characters > 400000, `${line.left_out.characters}`); // of the whole stretch
 });
 
 test('the size of the digest is a setting between 20,000 and 180,000 characters, and a value that is not a number means 50,000', () => {

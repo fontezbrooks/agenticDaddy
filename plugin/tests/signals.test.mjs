@@ -2,7 +2,7 @@
 // transcript with no model.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { signals } from '../hooks/lib/signals.mjs';
+import { signals, around } from '../hooks/lib/signals.mjs';
 import { user, says, call, bash, edit, search, debugging, research, correction, accepted, plain } from './stretches.mjs';
 
 const seen = (records, options) => signals(records, options).seen;
@@ -10,7 +10,8 @@ const red = (output = 'Exit code 1\nℹ fail 1') => bash('node --test', output, 
 const green = () => bash('node --test', 'ℹ pass 1\nℹ fail 0');
 
 test('a check that failed three times and passed after edits is debugging', () => {
-  assert.deepEqual(signals(debugging()), { seen: ['debugging'], isOpen: false });
+  const found = signals(debugging());
+  assert.deepEqual([found.seen, found.isOpen], [['debugging'], false]);
 });
 
 // Catches: a paid run for every test-first step.
@@ -53,6 +54,11 @@ test('a fault the person reported is debugging once an edit and a passing check,
   assert.deepEqual(seen([report, says('Looking.'), ...edit(), ...green()]), ['debugging']);
   assert.deepEqual(seen([report, says('Looking.'), ...edit(), user('Good. Next, the mail.')]), ['debugging']);
   assert.deepEqual(seen([report, says('Looking.'), ...edit(), user('It still fails on an empty list.')]), []);
+  // A fault described without a word for one (live check).
+  for (const text of ['A name with a comma makes one column too many. Reproduce it, then fix it.', 'The total is one cent off. Find the cause and fix it.', 'Find out why the second row is empty.']) {
+    assert.deepEqual(seen([user(text), ...edit(), ...green()]), ['debugging'], text);
+  }
+  assert.deepEqual(seen([user('Fix the typo in the README.'), ...edit(), ...green()]), []);
   assert.deepEqual(seen([report, says('An empty list has no first row.'), user('Thanks.')]), []); // asked, nothing fixed
 });
 
@@ -74,12 +80,13 @@ test('lookups are web searches, page reads, library docs and research agents, an
 // The owner's example. Catches: a run that starts in the middle of the back-and-forth and reads half of it.
 test('a person who corrects the assistant twice: open after each correction, settled once they go on', () => {
   const all = correction();
-  assert.deepEqual(signals(all), { seen: ['correction'], isOpen: true });
-  assert.deepEqual(signals([...all, ...accepted()]), { seen: ['correction'], isOpen: false });
+  const state = (records, options) => { const { seen: names, isOpen } = signals(records, options); return [names, isOpen]; };
+  assert.deepEqual(state(all), [['correction'], true]);
+  assert.deepEqual(state([...all, ...accepted()]), [['correction'], false]);
+  assert.deepEqual(state(all, { ending: true }), [['correction'], false]); // nobody can go on any more
 });
 
 test('at a compaction or an end nobody can go on any more, so what waits counts as settled', () => {
-  assert.deepEqual(signals(correction(), { ending: true }), { seen: ['correction'], isOpen: false });
   const asked = [user('Compare them.'), ...['a', 'b', 'c', 'd'].flatMap(search), says('Take the second.')];
   assert.deepEqual(seen(asked, { ending: true }), ['research']);
   assert.deepEqual(seen(plain(), { ending: true }), []);
@@ -105,8 +112,8 @@ test('a first prompt corrects nothing, and neither does a message another agent 
 });
 
 test('a stretch with a question, a file read and one edit has no signal, and neither has an empty one', () => {
-  assert.deepEqual(signals(plain()), { seen: [], isOpen: false });
-  assert.deepEqual(signals([]), { seen: [], isOpen: false });
+  assert.deepEqual(signals(plain()), { seen: [], isOpen: false, spans: [] });
+  assert.deepEqual(signals([]), { seen: [], isOpen: false, spans: [] });
 });
 
 test('records of a sub-agent, records nobody typed and records with a broken shape are skipped', () => {
@@ -114,4 +121,33 @@ test('records of a sub-agent, records nobody typed and records with a broken sha
   assert.deepEqual(seen(side), []);
   assert.deepEqual(seen([user('Start.'), says('Done.'), { ...user('No, that is wrong.'), isMeta: true }], { ending: true }), []);
   assert.deepEqual(seen([null, {}, { type: 'assistant' }, { type: 'assistant', message: { content: [null, { type: 'tool_use' }] } }, { type: 'user', message: { content: [null] } }]), []);
+});
+
+// --- the part of a long stretch that a signal is about ---
+
+// Catches: a long session whose debugging was in the half that did not fit, so the run was paid
+// for and read something else (live check, two real transcripts).
+test('around keeps what led to each signal and what was said after it, and leaves the rest out', () => {
+  const texts = (records) => JSON.stringify(records);
+  const filler = (word) => Array.from({ length: 30 }, (_, i) => [user(`${word} ${i}`), says(`${word} done.`)]).flat();
+  const all = [...filler('BEFORE'), ...debugging(), ...filler('BETWEEN'), ...correction(), ...accepted(), ...filler('AFTER')];
+  const kept = texts(around(all, signals(all).spans));
+  for (const part of ['Add the CA region to the tax table.', 'The root cause: normalize()', 'Fixed. All tests pass.', 'Make the export show only what matters', 'I read that as: hide the columns', 'Another misunderstanding. No limit.', 'My reading: every column stays', 'Yes, exactly that.']) assert.ok(kept.includes(part), part);
+  for (const word of ['BEFORE 3', 'BETWEEN 15', 'AFTER 15']) assert.equal(kept.includes(`"${word}"`), false, word);
+  const looked = [...filler('BEFORE'), ...research(), ...filler('AFTER')];
+  const found = texts(around(looked, signals(looked).spans));
+  for (const part of ['Find out how to cache the price feed', 'Results for http cache', 'An ETag with If-None-Match fits', 'The feed now sends']) assert.ok(found.includes(part), part);
+  assert.equal(found.includes('"BEFORE 3"') || found.includes('"AFTER 15"'), false);
+});
+
+// An agent's session is often one long prompt and hundreds of calls. Catches: everything since that prompt sent again.
+test('in a turn of hundreds of calls, around keeps the prompt and the calls near the signal, not the calls between', () => {
+  const work = (word) => Array.from({ length: 50 }, (_, i) => [says(`${word} ${i}`), ...edit()]).flat();
+  const [first, ...rest] = debugging();
+  for (const records of [[first, ...work('EARLY'), ...rest, ...work('LATE')], [user('Set the cache up.'), ...work('EARLY'), ...research().slice(1), ...work('LATE')]]) {
+    const kept = JSON.stringify(around(records, signals(records).spans));
+    assert.ok(kept.includes('Add the CA region') || kept.includes('Set the cache up.'));
+    assert.ok(kept.includes('The root cause') || kept.includes('An ETag with If-None-Match fits'));
+    assert.equal(kept.includes('EARLY 20') || kept.includes('LATE 20'), false);
+  }
 });

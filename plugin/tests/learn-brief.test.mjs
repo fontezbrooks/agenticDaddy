@@ -2,7 +2,7 @@
 // advice to a model: the live check says whether it works. These hold its parts in place.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { brief, secondBrief, secondInput, SECOND_SCHEMA } from '../hooks/lib/learn-brief.mjs';
+import { brief, secondBrief, secondInput, SCHEMA, SECOND_SCHEMA } from '../hooks/lib/learn-brief.mjs';
 
 const FIELDS = { title: 'T', context: 'C', name: 'n-n', description: 'Use when x.', scope: 'global', problem: 'P', solution: 'one\ntwo', example: '', when_to_use: 'W', updates: '' };
 
@@ -30,6 +30,17 @@ test('the first brief lists the skills that exist and the ones the person switch
 });
 
 // Catches: a second look that forgets to say whether the skill is safe, and is read as a yes.
+// Catches: a pattern that was paid for lost, because the reply left the solution out (live check).
+test('the first reply must hold every field, empty when there is no pattern', () => {
+  assert.deepEqual(SCHEMA.required, Object.keys(SCHEMA.properties));
+  assert.match(brief({ tag: 't', skills: [], off: [] }), /skip: true[^\n]*every other field an empty string/);
+});
+
+// Catches: research thrown away because its answer is public (live check).
+test('the first brief says that research counts when the answer is in public documentation', () => {
+  assert.match(brief({ tag: 't', skills: [], off: [] }), /^- Research: .*It counts when the answer is in public documentation too/m);
+});
+
 test('the second reply must say whether the skill is safe, reusable and specific', () => {
   assert.deepEqual(SECOND_SCHEMA.required, ['verdict', 'reason', 'safe', 'reusable', 'specific']);
 });

@@ -13,6 +13,8 @@ import { parts, words } from './shell.mjs';
 const FAILURES = 3;
 const LOOKUPS = 4;
 const OPENING = 600; // a correction is said at the start of a prompt, and a long prompt is a new job
+// Records kept on both sides of what a signal is about: what the assistant said before and after it.
+const NEARBY = 6;
 const REPORT_LENGTH = 1500; // a brief for a whole job names errors too
 
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
@@ -32,7 +34,7 @@ const HEREDOC = /<<-?\s*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?\n\s*\2(?=\n|$)/g;
 const FAILED_OUTPUT = /\b[1-9]\d* (?:tests? )?(?:failed|failing|failures?)\b|^(?:ℹ|#) fail [1-9]|\bTraceback \(most recent|\berror TS\d+|^(?:✖|FAIL)\s|^\w*Error: /m;
 const OUTPUT_END = 3000;
 
-const FAULT = /\b(?:bugs?|broken|breaks|crash\w*|fail(?:s|ed|ing)?|errors?|exception|does(?:n't| not) work|not working|wrong (?:value|result|output|number)|root cause|troubleshoot|debug\w*)\b/i;
+const FAULT = /\b(?:bugs?|broken|breaks|crash\w*|fail(?:s|ed|ing)?|errors?|exception|does(?:n't| not) work|not working|wrong (?:value|result|output|number)|(?:the|root|its) cause|find out why|reproduce|troubleshoot|debug\w*)\b/i;
 const CORRECTION = new RegExp([
   // "No, …" at the start of a prompt, a line or a sentence. "2. No, 8 is fine" answers a numbered question.
   '(?:^|\\n|[^\\d\\s][.!?]\\s+(?:but )?)(?:no|nope|wrong|stop|wait)\\b(?! (?:need|problem|rush|worries))[ ,.!]',
@@ -83,62 +85,86 @@ function step({ name, input }, result) {
 }
 
 // The stretch in order: { prompt } for what a person typed, and one step for each tool call.
+// `at` is the record it came from.
 function stepsOf(records) {
-  const main = records.filter((record) => record?.message && !record.isSidechain);
+  const main = records.map((record, at) => ({ ...record, at })).filter((record) => record.message && !record.isSidechain);
   const blocks = (record) => (Array.isArray(record.message.content) ? record.message.content.filter(Boolean) : []);
   const results = new Map(main.filter((record) => record.type === 'user').flatMap(blocks).filter((block) => block.type === 'tool_result').map((block) => [block.tool_use_id, block]));
   return main.flatMap((record) => {
     if (record.type === 'user') {
       const text = record.isMeta || record.isCompactSummary ? null : typedText(record.message.content);
-      return text ? [{ prompt: fromPerson(text) }] : [];
+      return text ? [{ prompt: fromPerson(text), at: record.at }] : [];
     }
     if (record.type !== 'assistant') return [];
-    return blocks(record).filter((block) => block.type === 'tool_use' && typeof block.name === 'string').map((block) => step(block, results.get(block.id)));
+    return blocks(record).filter((block) => block.type === 'tool_use' && typeof block.name === 'string').map((block) => ({ ...step(block, results.get(block.id)), at: record.at }));
   });
 }
 
-// { seen, isOpen }: the signals of the stretch, and whether the last thing the person typed
-// corrects something. Then the next try may be wrong too, so a run would read half of the
-// story. `ending` is for a compaction or an end, after which nobody answers: what waits counts.
+// { seen, isOpen, spans }: the signals of the stretch, whether the last thing the person typed
+// corrects something, and for each signal the records it is about. While it is open the next
+// try may be wrong too, so a run would read half of the story. `ending` is for a compaction or
+// an end, after which nobody answers: what waits counts.
 export function signals(records, { ending = false } = {}) {
-  const failing = new Map(); // check -> { times, edits } since it last passed
-  const found = new Set();
-  let reported = null; // { edits } since the person reported a fault
-  let lookups = 0;
-  let corrections = 0;
-  let isOpen = false;
+  const failing = new Map(); // check -> { times, edits, from } since it last passed
+  const spans = [];
+  const find = (name, from, to) => spans.push({ name, from, to });
+  let reported = null; // { edits, from } since the person reported a fault
+  let lookups = []; // the records of the lookups nothing was made of yet
+  let asked = 0; // the last prompt: what a correction is about starts there
+  let correctedFrom = null; // the prompt that was misread
   let hasWork = false;
-  for (const { prompt, check, isEdit, isLookup, failed } of stepsOf(records)) {
+  for (const { prompt, at, check, isEdit, isLookup, failed } of stepsOf(records)) {
     if (prompt !== undefined) {
       if (!prompt) continue;
       const corrects = hasWork && CORRECTION.test(prompt.slice(0, OPENING));
       const reports = prompt.length <= REPORT_LENGTH && FAULT.test(prompt);
-      if (reported?.edits && !corrects && !reports) found.add('debugging');
-      if (lookups >= LOOKUPS) found.add('research');
-      if (corrects) corrections += 1;
-      isOpen = corrects;
-      reported = reports ? { edits: 0 } : corrects ? reported : null;
+      if (reported?.edits && !corrects && !reports) find('debugging', reported.from, at);
+      if (lookups.length >= LOOKUPS) find('research', lookups[0], at);
+      if (lookups.length >= LOOKUPS) lookups = [];
+      if (corrects) correctedFrom ??= asked;
+      else if (correctedFrom !== null) {
+        find('correction', correctedFrom, at);
+        correctedFrom = null;
+      }
+      reported = reports ? { edits: 0, from: at } : corrects ? reported : null;
+      asked = at;
       hasWork = true;
       continue;
     }
     hasWork = true;
-    if (isLookup) lookups += 1;
+    if (isLookup) lookups = [...lookups, at];
     if (isEdit) {
-      if (lookups >= LOOKUPS) found.add('research');
-      if (reported) reported = { edits: reported.edits + 1 };
+      if (lookups.length >= LOOKUPS) {
+        find('research', lookups[0], at);
+        lookups = [];
+      }
+      if (reported) reported = { ...reported, edits: reported.edits + 1 };
       for (const [name, entry] of failing) failing.set(name, { ...entry, edits: entry.edits + 1 });
     }
     if (!check || failed === null) continue;
     const before = failing.get(check);
     if (failed) {
-      failing.set(check, { times: (before?.times ?? 0) + 1, edits: before?.edits ?? 0 });
+      failing.set(check, { times: (before?.times ?? 0) + 1, edits: before?.edits ?? 0, from: before?.from ?? at });
     } else {
-      if (before?.times >= FAILURES && before.edits > 0) found.add('debugging');
-      if (reported?.edits) found.add('debugging');
+      if (before?.times >= FAILURES && before.edits > 0) find('debugging', before.from, at);
+      if (reported?.edits) {
+        find('debugging', reported.from, at);
+        reported = null;
+      }
       failing.delete(check);
     }
   }
-  if (ending && lookups >= LOOKUPS) found.add('research');
-  if (corrections > 0) found.add('correction');
-  return { seen: ['debugging', 'research', 'correction'].filter((name) => found.has(name)), isOpen: isOpen && !ending };
+  if (ending && lookups.length >= LOOKUPS) find('research', lookups[0], records.length);
+  if (correctedFrom !== null) find('correction', correctedFrom, records.length);
+  const names = new Set(spans.map((span) => span.name));
+  return { seen: ['debugging', 'research', 'correction'].filter((name) => names.has(name)), isOpen: correctedFrom !== null && !ending, spans };
+}
+
+// The records the signals are about, with what was said around each one and the prompt it
+// answers, however far back that is. This is what a run reads of a stretch that is too long to
+// send whole.
+export function around(records, spans) {
+  const prompts = stepsOf(records).filter((step) => step.prompt).map((step) => step.at);
+  const asked = new Set(spans.map(({ from }) => prompts.findLast((at) => at <= from)));
+  return records.filter((_, i) => asked.has(i) || spans.some(({ from, to }) => i >= from - NEARBY && i <= to + NEARBY));
 }

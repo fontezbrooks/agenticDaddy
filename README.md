@@ -17,37 +17,49 @@ A repo with no `.serena/` folder gets none. Its memories go to `~/.serena/memori
 
 ## Learning
 
-The plugin turns what a session solved into a **draft** of a skill. You see the draft, and it becomes a skill only when you type the command that saves it.
+The plugin turns what a session found into a skill, and saves it by itself. You type nothing and approve nothing. You get a message with each new skill, and one line switches it off.
 
-**When a run happens.** At every compaction, manual or automatic, and at the end of an attended or bot session with five or more typed prompts that learning has not read. A one-shot `claude -p` run is not learned from when it ends. A run reads only the part of the transcript it has not read before, and it starts after the hook has returned, so it never holds up a compaction.
+```
+agenticDaddy learned from this session.
+New skill learned-node-test-directory: Use when npm test fails before any test runs with "Cannot find module". Pass a quoted glob.
+  To switch it off: /ad:learn disable learned-node-test-directory
+```
+
+**What starts it.** At the end of a turn, Node looks at the part of the session learning has not read, with no model and in the background. A run starts when it finds one of these:
+
+- **Debugging:** a check that failed three times and passed after an edit, or a fault you reported that was then fixed.
+- **Research:** four or more lookups (web, library docs, a research agent) and then an edit or your next prompt.
+- **A correction:** you told Claude it understood or did something wrong, and then went on without correcting it again.
+
+A compaction and the end of a session look once more, for what had not settled. A stretch with none of these costs nothing. A one-shot `claude -p` run is learned from only when it compacts.
 
 **What a run is.** One or two `claude -p` calls with no tools, no MCP servers and none of your settings.
 
-1. The first call reads the session: what you typed, what the model said, every tool call with what it was given (the text of an edit too) and what it returned. Keys, tokens and passwords are masked before anything is cut. Most runs answer "nothing worth keeping", and then there is no second call.
-2. The second call checks the draft. Node first looks for the closest skills (learned, hand-written, in the repo, from plugins), drafts that wait and memories. The call fills a checklist and picks a verdict: **save**, **improve** (it rewrites the weak fields), **absorb** (the draft becomes an addition to a skill you already have) or **drop** (nothing is kept).
+1. The first call reads the stretch: what you typed, what Claude said, every tool call and what it returned. Keys, tokens and passwords are masked before anything is cut. When there is no pattern, it ends here.
+2. The second call is the check. Node finds the closest skills and memories you have. The call says whether the pattern is safe, reusable and specific, and picks one: **save**, **improve** (it rewrites the weak parts, then it is saved), **absorb** (it is added to a learned skill) or **drop**.
 
-**What is left out.** At most 50,000 characters of a stretch go to the first call. A longer one is fitted in steps: tool results and edit texts are cut first, keeping the start and the end of each, then long prompts and replies, and last the oldest part is dropped. At a full compaction most tool output is cut. The line in `learn.log` says how much was left out each time. Never included: the model's thinking, images, hook output, attachments and what a sub-agent did.
+If the second call can't be made, nothing is saved. The stretch is tried once more, and then left.
 
-**The review.** Your next session start says how many drafts are waiting.
+**What keeps a bad skill out.** Nobody looks before a save, and a session holds text from web pages and tools. So Node refuses a skill that pipes a download into a shell, deletes your home folder, turns permission checks off or says to ignore instructions, and one the second call does not call safe. A run writes only learned skills in `~/.claude/skills/learned-<name>/`. It never changes a skill you wrote, a plugin's, or any file in a repo.
+
+**Your commands.**
 
 ```
-/ad:learn review                     every draft, with its verdict and the lines to type
-/ad:learn save <draft>               save it in your personal skills folder
-/ad:learn save <draft> --project     save it in this repo
-/ad:learn drop <draft>               remove it
-/ad:learn                            draft one from this session now
-/ad:learn list                       every learned skill, with its use count
-/ad:learn forget <name>              move one to the archive folder
+/ad:learn list                 every learned skill: new, disabled, how often used, and the month's cost
+/ad:learn disable <name>       switch one off
+/ad:learn enable <name>        switch it on again
+/ad:learn                      learn from this session now
+/ad:learn --project            the same, saved in this repo's .claude/skills/
 ```
 
-To change a draft, say what to change. It is shown again before you save it. Only a command you type saves or drops a draft: a "yes" in the chat does not, the model can't do it by itself, and a bot or `claude -p` session is refused whatever was typed. Drafts wait in `~/.claude/agenticdaddy/learned-drafts/`, where no session loads them. At most ten wait. At ten, no run makes a model call until you save or drop some.
+A disabled skill keeps its file, renamed to `SKILL.md.disabled`, and a pattern like it is not learned again. A skill in a repo is disabled with `--project`, and the message you get already has the right line. A file in a repo can be committed and pushed, and then others see it, so only a command you type puts one there or changes it.
 
-**Where a skill goes.** `~/.claude/skills/learned-<name>/SKILL.md`, or with `--project` `.claude/skills/learned-<name>/SKILL.md` in the repo. A file in the repo can be committed and pushed, and then others see it. An absorb adds to the skill the review names and keeps the old file beside it as `SKILL.md.prev`. A plugin's files are never changed. Session start lists up to five learned skills that fit the project.
+**When you are told.** In the session that learned it, at your next prompt or the end of the next turn. When that session has ended, at the first prompt you type in any session. Each skill once.
 
-**What it costs.** Each run is paid on your login and capped at $0.50 for both calls together. Measured on 2026-12-15 with the `sonnet` alias: 13 cents for a full run that makes a draft, about 10 cents for one that finds nothing, and 1 to 6 cents for a short stretch. At 80 to 180 runs a month that is about $11, in a range of $6 to $20. The plugin option `learn_digest`, or `AGENTICDADDY_LEARN_DIGEST`, lets a run read more, up to 180,000 characters: 36 cents a full run, about $28 a month, in a range of $17 to $63. The cap stops the next request, not the one that went over. The option `learn_model`, or `AGENTICDADDY_LEARN_MODEL`, picks another model.
+**What it costs.** Each run is paid on your login and capped at $0.50. Measured on 2026-12-15 with the `sonnet` alias: 2 to 8 cents for a short stretch, 10 cents for a full one that finds nothing, 15 cents for a full one that saves a skill. On a month of real sessions 32 runs would have started, about $4. At the pace of the busiest week it is about $15. **Learning stops for the rest of a calendar month before it passes $20.** The option `learn_month`, or `AGENTICDADDY_LEARN_MONTH`, changes that limit.
 
-**Limits.** One pattern a run, two automatic drafts a session. A better version of a learned skill replaces it and keeps the old one as `SKILL.md.prev`. A personal learned skill that is not used for 90 days is moved to `~/.claude/agenticdaddy/learned-archive/`. One in a repo is the repo's file: remove it like any other.
+**What is left out.** At most 50,000 characters go to the first call. Of a longer stretch, long tool output is cut first. When that is not enough, only the parts around the signals are sent. `learn.log` says how much was left out each time. Never included: the model's thinking, images, hook output, attachments and what a sub-agent did. The option `learn_digest` (20,000 to 180,000) changes the size, and `learn_model` the model.
 
-Nothing is deleted from your skills. To bring one back, move its folder from the archive to `~/.claude/skills/`. If a secret ever reaches a learned skill, forget the skill, then delete its folder in the archive by hand.
+**Limits.** One pattern a run, two skills a session in 24 hours. A better version of a learned skill replaces it, and the old one stays beside it as `SKILL.md.prev`. A skill not used for 90 days is switched off (`SKILL.md.unused`), and `enable` brings it back. Nothing is deleted. If a secret ever reaches a learned skill, delete its folder by hand.
 
-**To turn it off.** Set `AGENTICDADDY_DISABLED=learn` for one run, or add `learn` to the plugin option `disabled`. Then no run starts and nothing is spent. Each run writes one line to `~/.claude/agenticdaddy/learn.log`: the time, the result, the draft's name, the cost and what was left out. It never holds text from the session.
+**To turn it off.** Set `AGENTICDADDY_DISABLED=learn` for one run, or add `learn` to the plugin option `disabled`. Then no run starts and nothing is spent. Each run writes one line to `~/.claude/agenticdaddy/learn.log`: the time, the signal, the result, the skill's name, the cost and what was left out. It never holds text from the session.

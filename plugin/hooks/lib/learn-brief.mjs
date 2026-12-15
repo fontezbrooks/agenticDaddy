@@ -5,25 +5,14 @@
 // because no person sees a skill before it is saved.
 // Everything here is advice to a model. What a reply can't do is decided in learned.mjs.
 
-export const SCHEMA = {
-  type: 'object',
-  properties: {
-    skip: { type: 'boolean' },
-    reason: { type: 'string' },
-    title: { type: 'string' },
-    context: { type: 'string' },
-    name: { type: 'string' },
-    description: { type: 'string' },
-    scope: { type: 'string', enum: ['project', 'global'] },
-    problem: { type: 'string' },
-    solution: { type: 'string' },
-    example: { type: 'string' },
-    when_to_use: { type: 'string' },
-    updates: { type: 'string' },
-  },
-  required: ['skip'],
-  additionalProperties: false,
+const TEXT = { type: 'string' };
+const FIRST = {
+  skip: { type: 'boolean' }, reason: TEXT, title: TEXT, context: TEXT, name: TEXT, description: TEXT,
+  scope: { type: 'string', enum: ['project', 'global', ''] },
+  problem: TEXT, solution: TEXT, example: TEXT, when_to_use: TEXT, updates: TEXT,
 };
+// Every field is required: a reply that left one out was paid for and lost (live check).
+export const SCHEMA = { type: 'object', properties: FIRST, required: Object.keys(FIRST), additionalProperties: false };
 
 const FIELD_RULES = `- One pattern, kept focused. All fields together stay under about 700 words.
 - No secret, token, password, personal data, customer name or internal host name. Describe it instead.
@@ -48,13 +37,13 @@ How to read it:
 
 Look for one of these:
 - Debugging: an error, its root cause and the fix that worked. A debugging step, or a combination of tools, that was not obvious. A workaround for a quirk of a library, a tool or an API, or a fix for one version.
-- Research: something the session looked up and then used or decided on. Write down the answer, the reason it was chosen over the others, and what it depends on (a version, a limit, a date), so that a later session does not search again.
+- Research: something the session looked up and then used or decided on. Write down the answer, the reason it was chosen over the others, and what it depends on (a version, a limit, a date), so that a later session does not search again. It counts when the answer is in public documentation too: the session had to look in several places, and the next one would as well.
 - A correction: the person told the assistant that it had understood something wrongly or worked in a wrong way. One correction counts, and several about the same thing count more. Write down what the person wanted, how it was misread, and what a later session does instead, as a rule it can follow before it starts: what to ask or state first, and which reading is the right one. The pattern is the misreading and how to avoid it, not the feature that was built.
 - A convention, an architecture decision or an integration pattern of this project that the session found out.
 
 When the record holds more than one, take the one that would save the person the most time or the most repeating of themselves.
 
-Many records hold none of these, and saying so is a good answer. Return skip: true with a one-line reason unless the pattern would save real time in a later session. Always skip:
+Many records hold none of these, and saying so is a good answer. Unless the pattern would save real time in a later session, return skip: true with a one-line reason and every other field an empty string. Always skip:
 - Typos, simple syntax errors and other trivial fixes.
 - One-off trouble: an outage, a slow network, a mistake that will not come back.
 - A pattern that one of the existing learned skills below already covers as well.
