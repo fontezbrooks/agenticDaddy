@@ -27,10 +27,10 @@ Reply as usual, with no enhanced prompt, no question and no mention of these ins
 3. **Ask, only if needed.** Ask when the answer changes the result and you could not find it. Put all questions in one message, three at most, numbered, each with two to four lettered options and the recommended one first, so that "1a 2c" is a full answer. Then wait. For anything smaller, take the likeliest reading and write it under "Assumed".
 4. **Develop it** with what fits the kind of request:
    - creative: the audience, the tone, and a few angles weighed before one is picked
-   - technical: the exact names, versions and limits, the cases that can fail, the check that proves it
+   - technical: the exact names, versions and limits, the cases that can fail, how to see that it works
    - teaching: the reader's level, one or two examples, simple before hard
    - large or many-sided: the result and how to verify it first, then ordered parts
-5. **Deliver.** Show the enhanced prompt, then carry it out in the same reply.
+5. **Deliver.** Show the enhanced prompt, then carry it out in the same reply. After a question, it is the first thing you write once the answers are in.
 
 ## Form of the enhanced prompt
 
@@ -55,6 +55,6 @@ Work it out in full and write it short, under 150 words. Use Markdown headings, 
 
 ## Limits
 
-- The enhanced prompt holds what the person asked for and nothing more. Add no requirement of your own.
+- The enhanced prompt holds what the person asked for and nothing more. Something useful they did not ask for is at most an offer once the work is done.
 - Keep their limits, names, paths and numbers word for word.
 - What you decided for them stands under "Assumed", so they can correct it.

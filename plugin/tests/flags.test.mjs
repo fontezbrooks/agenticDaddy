@@ -33,7 +33,7 @@ test('an unknown profile falls back to standard', () => {
 // Catches: a plugin option being ignored, or beating the environment variable.
 test('plugin options are used when the environment variable is absent', () => {
   assert.deepEqual(on({ CLAUDE_PLUGIN_OPTION_PROFILE: 'minimal' }), ['guard', 'learn', 'load', 'save', 'tell', 'verb']);
-  assert.deepEqual(on({ CLAUDE_PLUGIN_OPTION_PROFILE: 'minimal', AGENTICDADDY_PROFILE: 'standard' }).length, 8);
+  assert.deepEqual(on({ CLAUDE_PLUGIN_OPTION_PROFILE: 'minimal', AGENTICDADDY_PROFILE: 'standard' }).length, 9);
   assert.deepEqual(on({ CLAUDE_PLUGIN_OPTION_ENABLED: 'false' }), []);
   assert.deepEqual(on({ CLAUDE_PLUGIN_OPTION_DISABLED: 'load' }), ['edits', 'enhance', 'guard', 'learn', 'save', 'tell', 'verb', 'verify']);
 });
@@ -49,6 +49,7 @@ test('observe runs the standard rules and reports observe mode', () => {
 test('a Stop registration limited to some rules runs only those, in order', () => {
   assert.deepEqual(rulesFor('Stop', {}, ['save', 'learn']), ['save', 'learn']);
   assert.deepEqual(rulesFor('Stop', {}, ['verify', 'tell']), ['verify', 'tell']);
+  assert.deepEqual(rulesFor('Stop', {}, ['enhance', 'verify', 'tell']), ['enhance', 'verify', 'tell']);
   assert.deepEqual(rulesFor('Stop', {}, ['verify']), ['verify']);
   assert.deepEqual(rulesFor('Stop', { AGENTICDADDY_PROFILE: 'minimal' }, ['verify']), []);
 });

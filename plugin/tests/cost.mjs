@@ -31,7 +31,7 @@ const CASES = [
   ['UserPromptExpansion', ['UserPromptExpansion'], { ...fixture('verb/user-prompt-expansion.json'), ...at }, false],
   ['UserPromptSubmit (an answer)', ['UserPromptSubmit'], { session_id: SESSION, cwd: repo, transcript_path: transcript, hook_event_name: 'UserPromptSubmit', prompt: 'go on' }, false],
   ['UserPromptSubmit (tell, enhance)', ['UserPromptSubmit'], { session_id: SESSION, cwd: repo, transcript_path: transcript, hook_event_name: 'UserPromptSubmit', prompt: 'Build me something that tracks my invoices.' }, false],
-  ['Stop verify, tell', ['Stop', 'verify', 'tell'], { ...fixture('Stop/stop.json'), ...at }, false],
+  ['Stop enhance, verify, tell', ['Stop', 'enhance', 'verify', 'tell'], { ...fixture('Stop/stop.json'), ...at }, false],
   ['Stop save, learn', ['Stop', 'save', 'learn'], { ...fixture('Stop/stop.json'), ...at }, false],
   // The learn rule is on in both. It starts the worker, detached, unless one is still going for
   // this session. The worker finds no signal in the fixture transcript and makes no call.

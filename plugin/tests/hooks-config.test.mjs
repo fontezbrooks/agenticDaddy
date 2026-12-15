@@ -47,11 +47,11 @@ test('Bash is registered for PreToolUse, PostToolUse and PostToolUseFailure', ()
 
 // Catches: verify and save sharing one Stop process, so a slow save delays the block decision. And a
 // notice in the async one: Claude Code never shows an async hook's output to a person.
-test('Stop has one blocking registration for verify and tell, and one async registration for save and learn', () => {
+test('Stop has one blocking registration for enhance, verify and tell, and one async registration for save and learn', () => {
   const hooks = config.Stop.flatMap((reg) => reg.hooks);
   assert.equal(hooks.length, 2);
   assert.equal(hooks.filter((h) => h.async === true && h.command.endsWith('Stop save learn')).length, 1);
-  assert.equal(hooks.filter((h) => !h.async && h.command.endsWith('Stop verify tell')).length, 1);
+  assert.equal(hooks.filter((h) => !h.async && h.command.endsWith('Stop enhance verify tell')).length, 1);
 });
 
 // Catches: the dispatcher crashing, and so printing an error, on an event it has no rule for.
@@ -80,4 +80,11 @@ test('PreCompact is registered for manual and auto and runs dispatch.mjs', () =>
 // Catches: a notice nobody sees, because its hook is async, or a prompt that waits for learning.
 test('UserPromptSubmit has one registration, for tell and enhance, in a hook that is not async', () => {
   assert.deepEqual(config.UserPromptSubmit, [{ hooks: [{ type: 'command', command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs" UserPromptSubmit', timeout: 5 }] }]);
+});
+
+// Catches: the enhancer loaded at every edit and command, or never hearing that a question was answered.
+test('PostToolUse runs edits for edits and Bash, and enhance for an answered question only', () => {
+  const commands = (tool) => config.PostToolUse.filter((reg) => matches(reg, tool)).flatMap((reg) => reg.hooks.map((hook) => hook.command.split('dispatch.mjs" ')[1]));
+  for (const tool of ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Bash']) assert.deepEqual(commands(tool), ['PostToolUse edits'], tool);
+  assert.deepEqual(commands('AskUserQuestion'), ['PostToolUse enhance']);
 });

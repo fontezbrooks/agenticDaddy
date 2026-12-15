@@ -25,6 +25,8 @@ const DEFAULTS = Object.freeze({
   ended: false, // the session ended, and was not resumed
   isAutomation: false, // an automation wrote the last prompt, so nobody reads this session (rules/tell.mjs)
   isEnhancerSent: false, // the conversation holds the prompt enhancer's instructions (rules/enhance.mjs)
+  isEnhancing: false, // the last prompt went to the enhancer, and its enhanced prompt was not shown yet
+  isCarriedOn: false, // the enhancer carried this turn on past a stop, and verify has not blocked since
 });
 
 export function root(env = process.env) {

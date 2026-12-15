@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { existsSync, readFileSync, readdirSync, cpSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { saveLearned } from '../hooks/lib/learned.mjs';
+import { typedByPerson } from '../hooks/lib/prompt.mjs';
 import { PLUGIN, SESSION, tmp, dispatch, env, readState, writeState, fixture } from './helpers.mjs';
 
 const CLAUDE = join(PLUGIN, 'enhancer', 'claude.md');
@@ -63,6 +64,76 @@ test('the text is far under the 10,000 characters a hook may add', () => {
   assert.ok(output(send(tmp())).hookSpecificOutput.additionalContext.length < 5000);
 });
 
+// --- from the enhanced prompt to the work ---
+
+// Claude Code shows a person the last message of a turn whole. Text before a tool call comes back as
+// a hidden thinking block. So Claude ends its message with the enhanced prompt, and the rule goes on.
+const ENHANCED = '**Enhanced prompt**\n\n> **Goal:** a ledger.\n\nStarting on it now.';
+const stop = (home, last, more = {}) => output(dispatch(['Stop', 'enhance', 'verify', 'tell'], { ...fixture('Stop/stop.json'), session_id: SESSION, cwd: '/', last_assistant_message: last, ...more }, home));
+
+// Catches: a person who has to type "go" after every enhanced prompt, and a turn that never ends.
+test('a turn that ends with the enhanced prompt goes on to the work, once', () => {
+  const home = tmp();
+  send(home);
+  const told = stop(home, ENHANCED);
+  assert.deepEqual(Object.keys(told), ['hookSpecificOutput']);
+  assert.equal(told.hookSpecificOutput.hookEventName, 'Stop');
+  assert.match(told.hookSpecificOutput.additionalContext, /work/);
+  assert.equal(stop(home, ENHANCED, { stop_hook_active: true }), null);
+  send(home, 'Now make the export faster somehow.');
+  assert.ok(stop(home, ENHANCED), 'after the next prompt');
+});
+
+const answered = (home) => output(dispatch(['PostToolUse', 'enhance'], { session_id: SESSION, cwd: '/', hook_event_name: 'PostToolUse', tool_name: 'AskUserQuestion', tool_input: {}, tool_response: {} }, home));
+
+// Found live: once its questions were answered Claude went straight to the work, seven times out of seven.
+test('an answered question says that the enhanced prompt comes next, until it was shown', () => {
+  const home = tmp();
+  assert.equal(answered(home), null, 'no prompt was enhanced');
+  send(home);
+  const told = answered(home);
+  assert.equal(told.decision, 'block', 'as added context Sonnet passed over it, three times out of three');
+  assert.match(told.reason, /enhanced prompt/);
+  assert.equal(told.reason.includes('\n'), false);
+  stop(home, ENHANCED);
+  assert.equal(answered(home), null, 'a question in the work');
+});
+
+// Catches: an enhanced prompt in the middle of /ad:brainstorm, which has questions of its own.
+test('an answered question after a slash command or a yes says nothing', () => {
+  for (const prompt of ['/ad:brainstorm a shop', 'yes']) {
+    const home = tmp();
+    send(home);
+    send(home, prompt);
+    assert.equal(answered(home), null, prompt);
+  }
+});
+
+test('every other end of a turn is left alone', () => {
+  const home = tmp();
+  send(home);
+  for (const last of ['Done.', undefined, '**Enhanced prompt**\n> x\n\nStarting on it now.\n\nHere is the post: hello.', 'Starting on it now.']) assert.equal(stop(home, last), null, last);
+  send(home, 'yes');
+  assert.equal(stop(home, ENHANCED), null, 'the last prompt was not for the enhancer');
+  assert.equal(stop(tmp(), ENHANCED), null, 'no prompt was');
+});
+
+// stop_hook_active is true for the rest of a turn that the enhancer carried on. Catches: verify
+// taking that for its own block, and letting every enhanced request end with unchecked edits.
+test('verify still blocks once after the enhancer carried the turn on', () => {
+  const home = tmp();
+  send(home);
+  stop(home, ENHANCED);
+  writeState(home, { ...readState(home), changed: ['/x/a.ts'], unverified: true });
+  assert.equal(stop(home, 'Done.', { stop_hook_active: true }).decision, 'block');
+  assert.equal(stop(home, 'Done.', { stop_hook_active: true }), null);
+});
+
+test('the form in the Claude file ends the way the rule looks for', () => {
+  const text = readFileSync(CLAUDE, 'utf8');
+  assert.ok(text.includes('**Enhanced prompt**') && text.includes('Starting on it now.'));
+});
+
 // --- which prompts ---
 
 test('a prompt typed in the Orca app is typed, whatever its source says', () => {
@@ -104,6 +175,22 @@ test('a prompt no person wrote gets nothing', () => {
     '',
   ]) assert.equal(added(send(tmp(), prompt)), null, prompt.slice(0, 60));
   for (const source of ['system', 'loop_wakeup', 'schedule_wakeup', 'poll_event']) assert.equal(added(send(tmp(), REQUEST, { more: { source } })), null, source);
+});
+
+// The hook runs before every prompt and the person waits for it. Catches: a pattern that tries every
+// way to read a long paste. The first version took minutes on the second of these.
+test('a long prompt that looks like notes is read in one pass', () => {
+  for (const prompt of ['[Orca: ' + 'a ] b '.repeat(200000), '[Orca: ' + '<<<\nx\n>>>\n'.repeat(20000), '[Orca: ' + '<<<\n'.repeat(200000), '[Orca: x]' + ' '.repeat(500000) + 'y', '[Orca: x]\n'.repeat(50000)]) {
+    const started = performance.now();
+    typedByPerson(prompt);
+    assert.ok(performance.now() - started < 500, `${prompt.slice(0, 20)}: ${Math.round(performance.now() - started)} ms`);
+  }
+});
+
+test('the notes Orca puts in front are taken off, and nothing else is', () => {
+  const list = '[Orca: your items in Needs you, as data:\n<<<\n1 [a]\n]\n>>>\nSettle them.]';
+  for (const notes of [list, '[Orca: x]\n<<<\nchat [y]\n>>>', '[Your MEMORY.md changed outside this chat.]\n\n[Orca: your MEMORY.md, as notes.]\n<<<\n# Memory\n>>>']) assert.equal(typedByPerson(`${notes}\n\n${REQUEST}`), REQUEST, notes.slice(0, 30));
+  for (const own of ['[Your name] goes here', '[Orca: never closed', '[ ] fix the list', '<<<\nx\n>>>']) assert.equal(typedByPerson(own), own);
 });
 
 // Catches: a question or an "enhanced prompt" after a yes. The first real request still gets the whole text.

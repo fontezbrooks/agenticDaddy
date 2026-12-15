@@ -1,9 +1,16 @@
-// enhance (UserPromptSubmit, SessionStart): put the prompt enhancer's instructions beside what a
-// person types. The session itself then asks what is missing, writes the enhanced prompt and goes
-// on with the work. A hook can't replace a prompt (hooks reference), and a second model would not
-// know the conversation and would be paid for on every prompt.
-// The whole text goes in once a session. Claude Code keeps it in the conversation until a
-// compaction, so at SessionStart this rule only notes that one happened. After that, one line.
+// enhance (UserPromptSubmit, PostToolUse, Stop, SessionStart): put the prompt enhancer's instructions beside
+// what a person types. The session itself then asks what is missing, writes the enhanced prompt
+// and goes on with the work. A hook can't replace a prompt (hooks reference), and a second model
+// would not know the conversation and would be paid for on every prompt.
+// The whole text goes in once a session, and one line with each later prompt. Claude Code keeps
+// it in the conversation until a compaction, so at SessionStart this rule only notes that one
+// happened.
+// Stop: a person sees the last message of a turn whole, but text before a tool call comes back
+// as a hidden thinking block (Claude's prompting guides, "User-facing progress updates"). So the
+// enhanced prompt is a message of its own that ends the turn, and this rule carries the turn on.
+// PostToolUse: when a question is answered, one line. Without it Claude starts on the work and
+// the enhanced prompt is never shown. The tool has run by then, so `block` stops nothing: it puts
+// the line beside the answers. As added context it was passed over (plan 2026-12-15-prompt-enhancer.md).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { read, update, kind, observe } from '../lib/state.mjs';
@@ -12,6 +19,12 @@ import { typedByPerson } from '../lib/prompt.mjs';
 
 const ENHANCER = join(import.meta.dirname, '..', '..', 'enhancer', 'claude.md');
 const REMINDER = 'The agenticDaddy prompt enhancer is still on: a vague or incomplete request is enhanced first, as described earlier in this session. Everything else gets the normal reply.';
+// The terminal shows both lines to the person too, this one under "hook reported a problem" and
+// the other after "Stop hook says:".
+const ANSWERED = 'No problem, only the next step: the next message is the enhanced prompt and nothing else, with no tool call, ending with "Starting on it now." Nothing is edited or run before it. (A question in the middle of work already under way needs none.)';
+const CARRY_ON = 'The enhanced prompt is shown. The work it describes starts now, no approval needed.';
+// How a message that ends with the enhanced prompt looks (enhancer/claude.md).
+const ENDS_ENHANCED = /\bEnhanced prompt\b[\s\S]*\bStarting on it now\W*$/;
 // Turns Claude Code starts by itself. Any other value, or none, says nothing about who typed.
 const NOT_TYPED = new Set(['system', 'loop_wakeup', 'schedule_wakeup', 'poll_event']);
 const SLASH_COMMAND = /^\/[\w:.-]+(?:\s|$)/;
@@ -29,21 +42,37 @@ function isAnswer(text) {
 // The file without the comment that holds the credit.
 const instructions = () => readFileSync(ENHANCER, 'utf8').replace(/^<!--[\s\S]*?-->/, '').trim();
 
-export default function enhance(input, { event, env }) {
-  const session = input.session_id;
-  const state = read(session); // throws on a bad session id, and the dispatcher prints nothing
-  if (event === 'SessionStart') {
-    if (input.source === 'compact' && state.isEnhancerSent) update(session, (s) => ({ ...s, isEnhancerSent: false }));
-    return null;
-  }
+const context = (event, additionalContext) => ({ hookSpecificOutput: { hookEventName: event, additionalContext } });
+
+// What goes beside this prompt, or null when it stays as it is.
+function besidePrompt(input, state, env) {
   if ((state.kind ?? kind(env)) !== 'attended' || NOT_TYPED.has(input.source)) return null;
   const text = typedByPerson(input.prompt);
   if (text === '' || SLASH_COMMAND.test(text) || isAnswer(text)) return null;
-  if (isObserve(env)) {
+  return state.isEnhancerSent ? REMINDER : instructions();
+}
+
+export default function enhance(input, { event, env }) {
+  const session = input.session_id;
+  const state = read(session); // throws on a bad session id, and the dispatcher prints nothing
+  const change = (fields) => {
+    if (Object.entries(fields).some(([key, value]) => state[key] !== value)) update(session, (s) => ({ ...s, ...fields }));
+  };
+  if (event === 'SessionStart') {
+    if (input.source === 'compact') change({ isEnhancerSent: false });
+    return null;
+  }
+  if (event === 'PostToolUse') return state.isEnhancing ? { decision: 'block', reason: ANSWERED } : null;
+  if (event === 'Stop') {
+    if (!state.isEnhancing || !ENDS_ENHANCED.test(input.last_assistant_message ?? '')) return null;
+    change({ isEnhancing: false, isCarriedOn: true });
+    return context(event, CARRY_ON);
+  }
+  const text = besidePrompt(input, state, env);
+  if (text !== null && isObserve(env)) {
     observe({ session, rule: 'enhance', would: 'add the enhancer' });
     return null;
   }
-  const additionalContext = state.isEnhancerSent ? REMINDER : instructions();
-  if (!state.isEnhancerSent) update(session, (s) => ({ ...s, isEnhancerSent: true }));
-  return { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext } };
+  change({ isEnhancing: text !== null, isCarriedOn: false, isEnhancerSent: state.isEnhancerSent || text !== null });
+  return text === null ? null : context(event, text);
 }
