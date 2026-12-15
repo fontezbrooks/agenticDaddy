@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rulesFor, isObserve } from '../hooks/lib/flags.mjs';
 
-const ALL = ['SessionStart', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'SessionEnd', 'UserPromptExpansion'];
+const ALL = ['SessionStart', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'SessionEnd', 'UserPromptExpansion', 'PreCompact'];
 const on = (env) => [...new Set(ALL.flatMap((e) => rulesFor(e, env)))].sort();
 
 // Catches: the master switch leaving a rule running.
@@ -12,35 +12,35 @@ test('AGENTICDADDY=off turns every rule off', () => {
 
 // Catches: the list read as one name, so neither rule is turned off.
 test('DISABLED=guard,verify turns off exactly those two', () => {
-  assert.deepEqual(on({ AGENTICDADDY_DISABLED: 'guard,verify' }), ['edits', 'load', 'save', 'verb']);
-  assert.deepEqual(on({ AGENTICDADDY_DISABLED: ' guard , verify ' }), ['edits', 'load', 'save', 'verb']);
+  assert.deepEqual(on({ AGENTICDADDY_DISABLED: 'guard,verify' }), ['edits', 'learn', 'load', 'save', 'verb']);
+  assert.deepEqual(on({ AGENTICDADDY_DISABLED: ' guard , verify ' }), ['edits', 'learn', 'load', 'save', 'verb']);
 });
 
 // Catches: minimal still blocking at Stop, or dropping a safety rule.
-test('minimal turns off edits and verify and keeps load, guard, save, verb', () => {
-  assert.deepEqual(on({ AGENTICDADDY_PROFILE: 'minimal' }), ['guard', 'load', 'save', 'verb']);
+test('minimal turns off edits and verify and keeps load, guard, save, verb and learn', () => {
+  assert.deepEqual(on({ AGENTICDADDY_PROFILE: 'minimal' }), ['guard', 'learn', 'load', 'save', 'verb']);
 });
 
-test('the default profile runs all six rules', () => {
-  assert.deepEqual(on({}), ['edits', 'guard', 'load', 'save', 'verb', 'verify']);
+test('the default profile runs all seven rules', () => {
+  assert.deepEqual(on({}), ['edits', 'guard', 'learn', 'load', 'save', 'verb', 'verify']);
 });
 
 // Catches: a typo in the profile silently disabling the safety rules.
 test('an unknown profile falls back to standard', () => {
-  assert.deepEqual(on({ AGENTICDADDY_PROFILE: 'strictest' }), ['edits', 'guard', 'load', 'save', 'verb', 'verify']);
+  assert.deepEqual(on({ AGENTICDADDY_PROFILE: 'strictest' }), ['edits', 'guard', 'learn', 'load', 'save', 'verb', 'verify']);
 });
 
 // Catches: a plugin option being ignored, or beating the environment variable.
 test('plugin options are used when the environment variable is absent', () => {
-  assert.deepEqual(on({ CLAUDE_PLUGIN_OPTION_PROFILE: 'minimal' }), ['guard', 'load', 'save', 'verb']);
-  assert.deepEqual(on({ CLAUDE_PLUGIN_OPTION_PROFILE: 'minimal', AGENTICDADDY_PROFILE: 'standard' }).length, 6);
+  assert.deepEqual(on({ CLAUDE_PLUGIN_OPTION_PROFILE: 'minimal' }), ['guard', 'learn', 'load', 'save', 'verb']);
+  assert.deepEqual(on({ CLAUDE_PLUGIN_OPTION_PROFILE: 'minimal', AGENTICDADDY_PROFILE: 'standard' }).length, 7);
   assert.deepEqual(on({ CLAUDE_PLUGIN_OPTION_ENABLED: 'false' }), []);
-  assert.deepEqual(on({ CLAUDE_PLUGIN_OPTION_DISABLED: 'load' }), ['edits', 'guard', 'save', 'verb', 'verify']);
+  assert.deepEqual(on({ CLAUDE_PLUGIN_OPTION_DISABLED: 'load' }), ['edits', 'guard', 'learn', 'save', 'verb', 'verify']);
 });
 
 // Catches: observe dropping a rule, so the pilot week logs less than standard would do.
 test('observe runs the standard rules and reports observe mode', () => {
-  assert.deepEqual(on({ AGENTICDADDY_PROFILE: 'observe' }), ['edits', 'guard', 'load', 'save', 'verb', 'verify']);
+  assert.deepEqual(on({ AGENTICDADDY_PROFILE: 'observe' }), ['edits', 'guard', 'learn', 'load', 'save', 'verb', 'verify']);
   assert.equal(isObserve({ AGENTICDADDY_PROFILE: 'observe' }), true);
   assert.equal(isObserve({}), false);
 });
@@ -50,4 +50,14 @@ test('a Stop registration limited to one rule runs only that rule', () => {
   assert.deepEqual(rulesFor('Stop', {}, ['save']), ['save']);
   assert.deepEqual(rulesFor('Stop', {}, ['verify']), ['verify']);
   assert.deepEqual(rulesFor('Stop', { AGENTICDADDY_PROFILE: 'minimal' }, ['verify']), []);
+});
+
+// Catches: learning started before the record is written, or a compaction that runs a rule that can print.
+test('PreCompact runs only learn, and SessionEnd runs save and then learn', () => {
+  assert.deepEqual(rulesFor('PreCompact', {}), ['learn']);
+  assert.deepEqual(rulesFor('SessionEnd', {}), ['save', 'learn']);
+  assert.deepEqual(rulesFor('SessionEnd', { AGENTICDADDY_DISABLED: 'learn' }), ['save']);
+  assert.deepEqual(rulesFor('PreCompact', { AGENTICDADDY_DISABLED: 'learn' }), []);
+  assert.deepEqual(rulesFor('PreCompact', { AGENTICDADDY_PROFILE: 'observe' }), ['learn']);
+  assert.deepEqual(rulesFor('SessionEnd', {}, ['save']), ['save']);
 });

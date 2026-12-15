@@ -10,7 +10,7 @@
 // line in learn.log and the session's lock removed. The log holds no transcript text and no
 // reply text.
 import { spawn } from 'node:child_process';
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync } from 'node:fs';
 import { randomInt } from 'node:crypto';
 import { root, project } from './lib/state.mjs';
 import { readFrom, digest } from './lib/transcript.mjs';
@@ -161,7 +161,6 @@ async function main() {
     process.exit(0);
   }, WAIT_MS + TIMEOUT_MS + HARD_STOP_MS).unref();
   try {
-    writeFileSync(lock, JSON.stringify({ pid: process.pid, at: new Date().toISOString() })); // this process holds it now
     await new Promise((resolve) => setTimeout(resolve, WAIT_MS));
     let outcome;
     try {

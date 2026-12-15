@@ -180,7 +180,8 @@ function sessionsDir(home, proj = project) {
 }
 function save(home, { event = 'Stop', extra = {}, input = {}, transcript = TRANSCRIPT } = {}) {
   const base = event === 'Stop' ? stopEvent : endEvent;
-  const r = dispatch(event === 'Stop' ? ['Stop', 'save'] : 'SessionEnd', { ...base, session_id: SESSION, cwd: repo, transcript_path: transcript, ...input }, home, extra);
+  // The save rule alone: at SessionEnd the learn rule also runs, and it starts a worker (learn-rule.test.mjs).
+  const r = dispatch([event, 'save'], { ...base, session_id: SESSION, cwd: repo, transcript_path: transcript, ...input }, home, extra);
   assert.deepEqual([r.status, r.stdout], [0, '']);
   const dir = sessionsDir(home);
   return existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.md')) : [];
@@ -336,7 +337,7 @@ test('a Stop event with no note --save leaves no ad/handoff in memory', () => {
     const own = gitRepo();
     write(join(own, '.serena', 'project.yml'), 'name: x\n');
     writeState(home, { summary: 'a summary an earlier note --save left', verbs: [{ verb: 'save', args: '' }] });
-    for (const [args, event] of [[['Stop', 'save'], stopEvent], ['SessionEnd', endEvent]]) {
+    for (const [args, event] of [[['Stop', 'save'], stopEvent], [['SessionEnd', 'save'], endEvent]]) {
       const r = dispatch(args, { ...event, session_id: SESSION, cwd: own, transcript_path: TRANSCRIPT }, home, extra);
       assert.deepEqual([r.status, r.stdout], [0, '']);
     }

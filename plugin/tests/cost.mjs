@@ -5,6 +5,8 @@
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { existsSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { DISPATCH, fixture, gitRepo, tmp, write, env, SESSION } from './helpers.mjs';
 
 const { values } = parseArgs({ options: { budget: { type: 'string', default: '60' }, runs: { type: 'string', default: '200' } } });
@@ -29,14 +31,17 @@ const CASES = [
   ['UserPromptExpansion', ['UserPromptExpansion'], { ...fixture('verb/user-prompt-expansion.json'), ...at }, false],
   ['Stop verify', ['Stop', 'verify'], { ...fixture('Stop/stop.json'), ...at }, false],
   ['Stop save', ['Stop', 'save'], { ...fixture('Stop/stop.json'), ...at }, false],
-  ['SessionEnd', ['SessionEnd'], { ...fixture('SessionEnd/end.json'), ...at }, false],
+  // The learn rule is on in both. It starts the worker, detached, unless one is still going for
+  // this session. The worker finds too little in the fixture transcript and makes no call.
+  ['SessionEnd (save, learn)', ['SessionEnd'], { ...fixture('SessionEnd/end.json'), ...at }, false],
+  ['PreCompact (learn)', ['PreCompact'], { ...fixture('PreCompact/manual.json'), ...at }, false],
 ];
 
 function median(nodeArgs, input) {
   const times = [];
   for (let i = 0; i < runs; i++) {
     const started = performance.now();
-    const r = spawnSync(process.execPath, nodeArgs, { input, env: env(home) });
+    const r = spawnSync(process.execPath, nodeArgs, { input, env: env(home, { AGENTICDADDY_LEARN_WAIT_MS: '0' }) });
     times.push(performance.now() - started);
     if (r.status !== 0) throw new Error(`node ${nodeArgs.join(' ')} exited ${r.status}: ${r.stderr}`);
   }
@@ -53,4 +58,8 @@ for (const [label, args, input, budgeted] of CASES) {
   failed ||= over;
   console.log(`${over ? 'FAIL' : 'ok  '} ${ms.toFixed(1).padStart(6)} ms  ${label}${budgeted ? '' : '  (not a tool call, no budget)'}`);
 }
+// No worker outlives this script: the last one removes the session's lock as it ends.
+const lock = join(home, '.claude', 'agenticdaddy', 'state', `${SESSION}.learn.lock`);
+for (let waited = 0; existsSync(lock) && waited < 5000; waited += 50) await sleep(50);
+await sleep(200);
 process.exit(failed ? 1 : 0);
