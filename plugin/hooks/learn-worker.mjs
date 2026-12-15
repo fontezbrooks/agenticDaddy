@@ -16,7 +16,7 @@ import { randomInt } from 'node:crypto';
 import { root, project } from './lib/state.mjs';
 import { join } from 'node:path';
 import { gitInfo } from './lib/state.mjs';
-import { readFrom, digest } from './lib/transcript.mjs';
+import { readFrom, digest, DIGEST_TOTAL } from './lib/transcript.mjs';
 import { brief, SCHEMA, secondBrief, secondInput, improvedFields, SECOND_SCHEMA } from './lib/learn-brief.mjs';
 import { checkFields, listLearned, readLearn, writeLearn, lockPath, logPath, takeLock, releaseLock, archiveDue, archiveUnused, isVisibleFrom, ORIGIN } from './lib/learned.mjs';
 import { writeDraft, waiting, DRAFT_LIMIT, DRAFTS_PER_SESSION } from './lib/drafts.mjs';
@@ -29,7 +29,8 @@ const env = process.env;
 const BUDGET_USD = 0.5;
 const MIN_SECOND_USD = 0.05;
 // The size of the digest in characters. It is what a run costs: about 2 cents for each 10,000.
-const DIGEST = { fallback: 60000, least: 20000, most: 180000 };
+// At the most allowed, 180,000, one run was measured at 35 cents, inside the cap.
+const DIGEST = { fallback: DIGEST_TOTAL, least: 20000, most: 180000 };
 const MIN_PROMPTS_AT_END = 5;
 const MIN_TALK_AT_COMPACTION = 2000;
 const DEFAULT_MODEL = 'sonnet';

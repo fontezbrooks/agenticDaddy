@@ -614,7 +614,7 @@ test('a stretch longer than the digest is cut, and the log line says how much wa
   const s = stub({ stdout: reply({ skip: true, reason: 'x' }) });
   run(home, event('PreCompact', withOutput(Array.from({ length: 12 }, (_, i) => `START${i} ${'w '.repeat(10000)}END${i}`))), s.extra);
   const [call] = calls(s.calls);
-  assert.ok(call.stdin.length < 61000, `${call.stdin.length}`);
+  assert.ok(call.stdin.length < 51000, `${call.stdin.length}`);
   assert.ok(call.stdin.includes('START0 ') && call.stdin.includes('END11') && call.stdin.includes('characters left out'));
   const [line] = log(home);
   assert.equal(line.left_out.step > 0, true);
@@ -623,7 +623,7 @@ test('a stretch longer than the digest is cut, and the log line says how much wa
   assert.equal(line.left_out.entries, 0);
 });
 
-test('the size of the digest is a setting between 20,000 and 180,000 characters, and a value that is not a number means 60,000', () => {
+test('the size of the digest is a setting between 20,000 and 180,000 characters, and a value that is not a number means 50,000', () => {
   const path = () => withOutput(Array.from({ length: 12 }, () => 'w '.repeat(10000)));
   const sent = (extra) => {
     const home = tmp();
@@ -633,7 +633,7 @@ test('the size of the digest is a setting between 20,000 and 180,000 characters,
   };
   const [whole, step] = sent({ AGENTICDADDY_LEARN_DIGEST: '500000' }); // over the top: 180,000
   assert.ok(whole > 90000 && whole < 181000, `${whole}`);
-  assert.equal(step, 1); // at 60,000 it would be step 2
+  assert.equal(step, 1); // at 50,000 it would be step 2
   assert.ok(sent({ CLAUDE_PLUGIN_OPTION_LEARN_DIGEST: '120000' })[0] > 61000);
   assert.ok(sent({ CLAUDE_PLUGIN_OPTION_LEARN_DIGEST: '120000', AGENTICDADDY_LEARN_DIGEST: '30000' })[0] < 31000);
   assert.ok(sent({ AGENTICDADDY_LEARN_DIGEST: '5' })[0] < 21000);

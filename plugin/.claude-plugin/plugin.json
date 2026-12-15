@@ -39,8 +39,8 @@
     "learn_digest": {
       "type": "string",
       "title": "How much of a session a learning run reads",
-      "description": "Characters, from 20000 to 180000. A longer stretch is cut to fit, and the log says what was left out. A larger number reads more and costs more. Any other value means 60000. AGENTICDADDY_LEARN_DIGEST overrides it.",
-      "default": "60000"
+      "description": "Characters, from 20000 to 180000. A longer stretch is cut to fit, and the log says what was left out. A larger number reads more and costs more. Any other value means 50000. AGENTICDADDY_LEARN_DIGEST overrides it.",
+      "default": "50000"
     }
   }
 }

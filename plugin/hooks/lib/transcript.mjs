@@ -134,7 +134,8 @@ export function readFrom(path, offset = 0, { chunk = READ_BYTES } = {}) {
 
 // --- the digest: the stretch as text for the learning run, made with no model ---
 
-const DIGEST_TOTAL = 60000;
+// The size that keeps a month of learning under $20 (learning review, measured 2026-12-15).
+export const DIGEST_TOTAL = 50000;
 const WHOLE = Infinity;
 // How a stretch that is longer than the digest may be is fitted. A step gives the length a
 // field may have: "bulk" is what a tool returned and the content of an edit or a write,

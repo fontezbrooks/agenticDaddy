@@ -366,7 +366,7 @@ const noise = (n, seed) => Array.from({ length: n }, (_, i) => `${seed}${i} `).j
 test('a stretch over the cap keeps every prompt whole and cuts tool results, keeping the start and the end of each', () => {
   const records = Array.from({ length: 10 }, (_, i) => [JSON.parse(userLine(`prompt ${i} ${'p'.repeat(500)}`)), call(`t${i}`, 'Read', { file_path: `f${i}.txt` }), result(`t${i}`, `START${i} ${noise(20000, 'r')} END${i}`)]).flat();
   const d = digest(records);
-  assert.ok(d.text.length <= 60000, `${d.text.length}`);
+  assert.ok(d.text.length <= 50000, `${d.text.length}`);
   for (let i = 0; i < 10; i++) {
     assert.ok(d.text.includes(`USER: prompt ${i} ${'p'.repeat(500)}\n`), `prompt ${i}`);
     assert.ok(d.text.includes(`START${i} `) && d.text.includes(` END${i}\n`), `result ${i}`);
@@ -381,12 +381,11 @@ test('a stretch over the cap keeps every prompt whole and cuts tool results, kee
 test('a stretch that is still over the cap at the last step loses its oldest entries, whole, and says how many', () => {
   const records = Array.from({ length: 70 }, (_, i) => JSON.parse(userLine(`${String(i).padStart(2, '0')} ${'x'.repeat(1990)}`)));
   const d = digest(records); // 70 prompts of 2,000 characters: none can be cut shorter than that
-  assert.ok(d.text.length <= 60000);
-  assert.equal(d.text.length, 60000); // thirty entries of 2,000 characters
-  assert.ok(d.text.startsWith('USER: 40 '), d.text.slice(0, 12)); // an entry is kept whole or not at all
+  assert.equal(d.text.length, 50000); // twenty-five entries of 2,000 characters
+  assert.ok(d.text.startsWith('USER: 45 '), d.text.slice(0, 12)); // an entry is kept whole or not at all
   assert.ok(d.text.endsWith(`USER: 69 ${'x'.repeat(1990)}\n`));
   assert.equal(d.prompts, 70); // the count is of the stretch, not of what was kept
-  assert.equal(d.leftOut.entries, 40);
+  assert.equal(d.leftOut.entries, 45);
   assert.equal(d.leftOut.step, 4);
 });
 
