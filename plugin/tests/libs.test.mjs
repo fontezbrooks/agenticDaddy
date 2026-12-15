@@ -413,3 +413,13 @@ test('a record built with the new masker still has every heading and every heade
   assert.equal(record.sections.Summary, 'Set DB_PASSWORD=[masked] then go');
   assert.equal(record.sections['Last message'], 'The token: see the vault. password: string');
 });
+
+// --- phase 5: the record's "Learned skills written" (plan T8) ---
+
+// Catches: a search for a learned skill's name finding no session.
+test('buildRecord prints the learned names it is given, and parseRecord returns the section', () => {
+  const text = buildRecord({ ...FIELDS, learned: [{ name: 'learned-date-in-utc', result: 'new' }, { name: 'learned-jest-timers', result: 'updated' }] });
+  assert.equal(parseRecord(text).sections['Learned skills written'], '- learned-date-in-utc (new)\n- learned-jest-timers (updated)');
+  assert.equal(parseRecord(buildRecord(FIELDS)).sections['Learned skills written'], '- none');
+  assert.equal(parseRecord(text).sections['Learned skills used'], '- learned-foo (2)'); // the section before it is as it was
+});

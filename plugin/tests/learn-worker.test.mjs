@@ -30,11 +30,11 @@ const PATTERN = {
 // What `claude -p --output-format json` prints (plan, spike S3): the result under structured_output, the cost beside it.
 const reply = (structured, more = {}) => JSON.stringify({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: 0.1112, ...(structured ? { structured_output: structured } : {}), ...more });
 
-// A transcript with `prompts` typed prompts of about 420 characters, a reply to each, and one tool call whose output holds OUTPUTWORD.
+// A transcript with `prompts` typed prompts of about 420 characters, each stamped as Claude Code stamps them, a reply to each, and one tool call whose output holds OUTPUTWORD.
 function transcript(prompts = 6, dir = tmp('ad-tr-')) {
   const lines = [];
   for (let i = 0; i < prompts; i++) {
-    lines.push({ type: 'user', message: { role: 'user', content: `Prompt ${i}: ${'p'.repeat(400)}` } });
+    lines.push({ type: 'user', timestamp: `2026-12-10T10:00:0${i % 10}.000Z`, message: { role: 'user', content: `Prompt ${i}: ${'p'.repeat(400)}` } });
     lines.push({ type: 'assistant', message: { content: [{ type: 'text', text: `Reply ${i}.` }, { type: 'tool_use', id: `t${i}`, name: 'Bash', input: { command: 'npm test' } }] } });
     lines.push({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: `t${i}`, content: 'OUTPUTWORD from the tool' }] } });
   }
@@ -422,4 +422,42 @@ test('after a run the worker archives a skill unused for 90 days, keeps one a re
   oldSkill(home, 'learned-later', dayString(120));
   run(home, event('PreCompact', more(path)), stub({ stdout: reply({ skip: true, reason: 'x' }) }).extra);
   assert.deepEqual(learnedNames(home), ['learned-in-use', 'learned-later']); // the same day: not checked again
+});
+
+// --- the record, written again after a session-end run (plan T8) ---
+
+// At session end the save rule writes the record first, and the worker writes the skill
+// afterwards. Catches: that record saying "none" for ever.
+test('after a SessionEnd run that wrote a skill, the record on disk names it', () => {
+  const home = tmp();
+  const repo = gitRepo(join(tmp(), 'proj'));
+  const path = transcript(6);
+  const ev = { ...fixture('SessionEnd/end.json'), ...event('SessionEnd', path, repo) };
+  assert.equal(dispatch(['SessionEnd', 'save'], ev, home).status, 0); // the save rule, as it runs before the learn rule
+  const dir = join(root(home), 'sessions', 'proj');
+  const [name] = readdirSync(dir).filter((file) => file.endsWith('.md'));
+  const before = readFileSync(join(dir, name), 'utf8');
+  assert.ok(before.includes('## Learned skills written\n- none\n'));
+
+  run(home, ev, stub().extra);
+  assert.deepEqual(readdirSync(dir).filter((file) => file.endsWith('.md')), [name]); // the same file, not a second one
+  const after = readFileSync(join(dir, name), 'utf8');
+  assert.ok(after.includes('## Learned skills written\n- learned-date-in-utc (new)\n'));
+  const start = (text) => text.match(/^start: (.*)$/m)[1];
+  assert.equal(start(after), start(before));
+  assert.equal(start(after), '2026-12-10T10:00:00.000Z'); // the transcript's first record, not the time of the second write
+});
+
+test('after a SessionEnd run that wrote nothing, the record is not written again', () => {
+  const home = tmp();
+  const repo = gitRepo(join(tmp(), 'proj'));
+  run(home, event('SessionEnd', transcript(6), repo), stub({ stdout: reply({ skip: true, reason: 'x' }) }).extra);
+  assert.equal(existsSync(join(root(home), 'sessions')), false);
+});
+
+test('a compaction run that wrote a skill leaves the record to the next Stop', () => {
+  const home = tmp();
+  run(home, event('PreCompact', transcript(6), gitRepo(join(tmp(), 'proj'))), stub().extra);
+  assert.deepEqual(learnedNames(home), ['learned-date-in-utc']);
+  assert.equal(existsSync(join(root(home), 'sessions')), false);
 });

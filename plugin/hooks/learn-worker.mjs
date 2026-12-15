@@ -136,6 +136,18 @@ function log(event, outcome) {
   appendFileSync(logPath(), `${JSON.stringify(line)}\n`);
 }
 
+// At a session's end the save rule wrote the record before this worker wrote the skill, and
+// no later event comes. So the save rule runs once more: it finds the session's record by
+// its id and writes the same file again, now with the skill under "Learned skills written".
+async function recordAgain(event) {
+  try {
+    const { default: save } = await import('./rules/save.mjs');
+    save(event, { env, event: 'SessionEnd' });
+  } catch {
+    // the skill is written and announced; the record keeps what it had
+  }
+}
+
 // The 90-day rule (plugin spec 10.5), after a run and at most once a day. It reads every
 // session record, which a hook must not do on the way to a compaction.
 async function tidy() {
@@ -170,6 +182,7 @@ async function main() {
     }
     if (outcome.moved !== undefined) writeLearn(event.session_id, { ...readLearn(event.session_id), offset: outcome.moved });
     log(event, outcome);
+    if (outcome.name && event.hook_event_name === 'SessionEnd') await recordAgain(event);
     await tidy();
   } finally {
     releaseLock(lock);

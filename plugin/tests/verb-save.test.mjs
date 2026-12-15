@@ -345,3 +345,22 @@ test('a Stop event with no note --save leaves no ad/handoff in memory', () => {
     assert.deepEqual([existsSync(join(own, '.serena', 'memories')), existsSync(join(home, '.serena')), existsSync(join(home, '.claude', 'agenticdaddy', 'memory'))], [false, false, false]);
   }
 });
+
+// --- phase 5: the record names what was learned (plan T8) ---
+
+const learnFile = (home) => join(home, '.claude', 'agenticdaddy', 'state', `${SESSION}.learn.json`);
+const written = (home) => readFileSync(join(sessionsDir(home), save(home)[0]), 'utf8').match(/## Learned skills written\n([\s\S]*?)\n## /)[1];
+
+// Catches: a record that says nothing was learned in the session that learned it.
+test('a Stop event after a learning run lists the new skill under Learned skills written', () => {
+  const home = tmp();
+  write(learnFile(home), JSON.stringify({ offset: 10, written: [{ name: 'learned-date-in-utc', result: 'new' }, { name: 'learned-jest-timers', result: 'updated' }, { name: 'learned-date-in-utc', result: 'updated' }] }));
+  assert.equal(written(home), '- learned-date-in-utc (new)\n- learned-jest-timers (updated)'); // one line a name: new wins over a later update
+});
+
+test('a session that learned nothing prints - none, and so does one whose learn file can\'t be read', () => {
+  const home = tmp();
+  assert.equal(written(home), '- none');
+  write(learnFile(home), '{broken');
+  assert.equal(written(home), '- none');
+});

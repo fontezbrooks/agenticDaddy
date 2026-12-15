@@ -16,6 +16,14 @@ function learnedUses(skills = []) {
   return [...counts].map(([name, n]) => `${name} (${n})`);
 }
 
+// One line a name: what learning wrote in this session, as { name, result }. A skill that
+// was new in this session stays "new" when a later run updated it.
+function learnedWritten(entries = []) {
+  const results = new Map();
+  for (const { name, result } of entries) if (results.get(name) !== 'new') results.set(name, result);
+  return [...results].map(([name, result]) => `${name} (${result})`);
+}
+
 // The part of the last message the record keeps: from the last line that starts with
 // "Landed:" when there is one, so a long reply does not lose its block, else from the start.
 function kept(message) {
@@ -43,7 +51,7 @@ export function buildRecord(fields) {
     '## Checks', list(f.checks, (c) => `\`${c.command}\` exit ${c.exit}`),
     '## Verbs typed', list(f.verbs, (v) => `/ad:${v.verb} ${String(v.args ?? '').slice(0, LIMITS.verbArgs)}`),
     '## Learned skills used', list(learnedUses(f.skills)),
-    '## Learned skills written', list([]), // filled in phase 5
+    '## Learned skills written', list(learnedWritten(f.learned)),
     '## First prompt', oneLine(prompts[0]) || 'none',
     '## Prompts typed', list(prompts),
     '',
