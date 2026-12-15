@@ -32,7 +32,7 @@ Request: $ARGUMENTS
 
    Not a typo or a trivial fix. Not one-off trouble such as an outage. **If there is none, say "nothing worth keeping" and stop.** That is a good answer: most sessions hold no pattern.
 
-7. **If there is one, write its fields as JSON:**
+7. **If there is one, write its fields:**
    - `title`: a descriptive name a person would write as a heading, at most 80 characters. Not the slug.
    - `context`: one line of at most 200 characters that says when this applies.
    - `name`: a lowercase slug of 3 to 48 characters, words joined by single dashes.
@@ -51,20 +51,28 @@ Request: $ARGUMENTS
 
    ```
    ad.mjs learn draft <<'AD_LEARN'
-   {
-     "title": "Dates built in local time shift by a day",
-     "context": "Tests that compare calendar dates on machines in different time zones.",
-     "name": "date-in-utc",
-     "description": "Use when a date test fails only near midnight. Build the date in UTC.",
-     "scope": "global",
-     "problem": "...", "solution": "...", "example": "...", "when_to_use": "...", "updates": "",
-     "verdict": "save", "reason": "One or two sentences on why.",
-     "overlap_skill": "", "overlap_memory": "", "reusable": true, "specific": true
-   }
+   title: Dates built in local time shift by a day
+   context: Tests that compare calendar dates on machines in different time zones.
+   name: date-in-utc
+   description: Use when a date test fails only near midnight. Build the date in UTC.
+   scope: global
+   problem: what goes wrong
+   solution:
+   1. the first step
+   2. the second step
+   example: new Date(Date.UTC(2025, 11, 31))
+   when_to_use: what should bring it to mind
+   updates:
+   verdict: save
+   reason: One or two sentences on why.
+   overlap_skill:
+   overlap_memory:
+   reusable: true
+   specific: true
    AD_LEARN
    ```
 
-   For **absorb** add `"absorb_into"`, the path of the `SKILL.md` as the overlap command printed it, and `"addition"`, the text to add.
+   Each key starts a line with no space before it, and the lines up to the next key are its value. Write it as plain text, not as JSON: Claude Code stops a command that holds JSON. The overlap command takes the same form, without the keys from `verdict` on. For **absorb** add `absorb_into:`, the path of the `SKILL.md` as the overlap command printed it, and `addition:`, the text to add.
 
 10. **Show the draft whole and wait.** Show what the command printed. Say which place you recommend and why: the personal skills folder for a pattern that is useful elsewhere, this repo's `.claude/skills/` (`--project`) for one that is about this codebase. Say that a file in the repo can be committed and pushed, and that others then see it. **End your turn there.** The person types the line that saves it, drops it, or says what to change.
 

@@ -88,6 +88,29 @@ test('learn draft --replace changes a waiting draft and shows it again', () => {
   assert.equal(makeDraft(home, {}, {}, ['--replace', 'learned-nope']).status, 1);
 });
 
+// Claude Code refuses a Bash command whose heredoc holds JSON ("brace with quote character"), found
+// in the live check. Catches: a typed /ad:learn that can't hand its fields over.
+test('the fields can be plain text, one "key: value" each, and a value may run over lines', () => {
+  const home = tmp();
+  const text = [
+    'title: Dates built in local time shift by a day', 'context: Tests that compare dates.', 'name: date-in-utc',
+    'description: Use when a date test fails only near midnight: build the date in UTC.', 'scope: global',
+    'problem: It fails for a few hours a day.', '', 'Only on some machines.',
+    'solution:', '1. Use Date.UTC.', '2. Compare ISO strings.', 'note: this line is part of the solution',
+    'example:', 'name: a key that came before is text here', 'when_to_use: A date is off by one.', 'updates:',
+    'verdict: save', 'reason: Unique.', 'overlap_skill:', 'reusable: true', 'specific: false', '',
+  ].join('\n');
+  const r = learn(home, ['draft'], { input: text });
+  assert.equal(r.status, 0, r.stderr);
+  const kept = JSON.parse(readFileSync(join(drafts(home), 'learned-date-in-utc.json'), 'utf8'));
+  assert.equal(kept.fields.problem, 'It fails for a few hours a day.\n\nOnly on some machines.');
+  assert.equal(kept.fields.solution, '1. Use Date.UTC.\n2. Compare ISO strings.\nnote: this line is part of the solution');
+  assert.equal(kept.fields.example, 'name: a key that came before is text here');
+  assert.deepEqual([kept.fields.name, kept.verdict, kept.checklist.reusable, kept.checklist.specific], ['date-in-utc', 'save', true, false]);
+  assert.equal(learn(home, ['overlap'], { input: text, extra: { AGENTICDADDY_MEMORY: 'files' } }).status, 0);
+  assert.equal(learn(home, ['draft'], { input: 'Here is a draft.\ntitle: x' }).status, 2); // text before the first key
+});
+
 test('an absorb draft takes a path in a skills folder and refuses a plugin\'s', () => {
   const home = tmp();
   const mine = write(skillFile(home, 'dates'), '---\nname: dates\ndescription: Use when dates\n---\n# Dates\n');
@@ -286,7 +309,7 @@ test('while a lock is held a typed save exits 1 and writes nothing, and the type
 
 test('input that is not JSON exits 2, and so does learn with no word, an unknown one or a missing name', () => {
   const home = tmp();
-  for (const r of [learn(home, ['draft'], { input: 'name: x' }), learn(home, ['draft']), learn(home, ['draft'], { input: '[1]' }), learn(home, ['overlap'], { input: '' }), learn(home, []), learn(home, ['teach']), learn(home, ['save']), learn(home, ['drop'])]) {
+  for (const r of [learn(home, ['draft'], { input: '{ "name": ' }), learn(home, ['draft']), learn(home, ['draft'], { input: '[1]' }), learn(home, ['overlap'], { input: '' }), learn(home, []), learn(home, ['teach']), learn(home, ['save']), learn(home, ['drop'])]) {
     assert.equal(r.status, 2);
     assert.match(r.stderr, /Usage: ad\.mjs learn/);
   }

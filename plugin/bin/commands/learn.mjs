@@ -15,7 +15,7 @@ import { readRecords } from './records.mjs';
 import { context, refuse, stdin, UsageError, EXIT } from './context.mjs';
 
 const USAGE = [
-  'Usage: ad.mjs learn overlap                    the draft\'s fields as JSON on standard input: title, context, name, description, scope, problem, solution, example, when_to_use, updates',
+  'Usage: ad.mjs learn overlap                    the draft\'s fields on standard input, one "key: value" each, or as JSON: title, context, name, description, scope, problem, solution, example, when_to_use, updates',
   '       ad.mjs learn draft [--replace <draft>]  the same fields, with verdict (save, improve or absorb), reason, overlap_skill, overlap_memory, reusable, specific, and for absorb: absorb_into (the path of a SKILL.md) and addition',
   '       ad.mjs learn review [<draft>]',
   '       ad.mjs learn save <draft> [--project]   after a person typed /ad:learn save <draft>',
@@ -28,14 +28,34 @@ const SEEN_BY_OTHERS = 'A file in the repo can be committed and pushed, and then
 const withPrefix = (name) => (name.startsWith('learned-') ? name : `learned-${name}`);
 const projectDirOf = (ctx) => (ctx.git ? join(ctx.git.root, '.claude', 'skills') : undefined);
 
+const KEYS = new Set(['title', 'context', 'name', 'description', 'scope', 'problem', 'solution', 'example', 'when_to_use', 'updates', 'verdict', 'reason', 'overlap_skill', 'overlap_memory', 'reusable', 'specific', 'absorb_into', 'addition']);
+const YES_OR_NO = new Set(['reusable', 'specific']);
+
+// "key: value", one key a line, and every line up to the next key belongs to the value. A key
+// that was given already is text. Null when the text does not start with a key.
+function plainFields(text) {
+  const values = new Map();
+  let key = null;
+  for (const line of text.replace(/^\s*\n/, '').split('\n')) {
+    const [, found, rest] = line.match(/^([a-z_]+):(?:[ \t]+(.*))?$/) ?? [];
+    if (KEYS.has(found) && !values.has(found)) values.set(key = found, [rest ?? '']);
+    else if (key === null) return null;
+    else values.get(key).push(line);
+  }
+  return Object.fromEntries([...values].map(([name, lines]) => [name, lines.join('\n').trim()]).map(([name, value]) => [name, YES_OR_NO.has(name) ? value !== 'false' : value]));
+}
+
+// Plain text or JSON. Plain text is what the skill sends: Claude Code refuses a Bash command
+// whose heredoc holds JSON, and asks a person to allow it (learning review, live check).
 function fieldsFromStdin() {
+  const text = stdin();
   let fields;
   try {
-    fields = JSON.parse(stdin());
+    fields = /^\s*[{[]/.test(text) ? JSON.parse(text) : plainFields(text);
   } catch {
     throw new UsageError(`The fields on standard input are not JSON.\n${USAGE}`);
   }
-  if (fields === null || typeof fields !== 'object' || Array.isArray(fields)) throw new UsageError(`The fields on standard input are not a JSON object.\n${USAGE}`);
+  if (fields === null || typeof fields !== 'object' || Array.isArray(fields)) throw new UsageError(`Standard input holds no fields.\n${USAGE}`);
   return fields;
 }
 
