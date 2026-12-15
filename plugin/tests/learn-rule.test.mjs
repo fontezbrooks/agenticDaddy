@@ -16,7 +16,9 @@ const root = (home) => join(home, '.claude', 'agenticdaddy');
 const skills = (home) => join(home, '.claude', 'skills');
 const lockFile = (home) => join(root(home), 'state', `${SESSION}.learn.lock`);
 const logFile = (home) => join(root(home), 'learn.log');
-const log = (home) => (existsSync(logFile(home)) ? readFileSync(logFile(home), 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : []);
+// What each run came to. The line a run writes before its first paid call has no result yet,
+// and a file that was made a moment ago is still empty.
+const log = (home) => (existsSync(logFile(home)) ? readFileSync(logFile(home), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)).filter((line) => line.result !== 'started') : []);
 const calls = (file) => (existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').length : 0);
 
 const PATTERN = {

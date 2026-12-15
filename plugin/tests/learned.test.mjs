@@ -6,8 +6,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
-import { existsSync, readFileSync, readdirSync, mkdirSync, rmSync, renameSync, utimesSync, writeFileSync, chmodSync, symlinkSync } from 'node:fs';
-import { saveLearned, addToLearned, switchSkill, switchLine, switchedOff, listLearned, readLearn, writeLearn, skillsDir, noticesDir, uses, retireUnused, retireDue, reasonNotToRun, spentThisMonth, logPath, ORIGIN } from '../hooks/lib/learned.mjs';
+import { existsSync, readFileSync, readdirSync, mkdirSync, rmSync, renameSync, utimesSync, writeFileSync, chmodSync, symlinkSync, appendFileSync } from 'node:fs';
+import { saveLearned, addToLearned, switchSkill, switchLine, switchedOff, listLearned, readLearn, writeLearn, skillsDir, noticesDir, uses, retireUnused, retireDue, reasonNotToRun, startRun, readLog, spentThisMonth, logPath, ORIGIN } from '../hooks/lib/learned.mjs';
 import { tmp, write, snapshot, PLUGIN } from './helpers.mjs';
 
 const SESSION = 'learn-session-1';
@@ -670,6 +670,38 @@ test('a skill the 90-day rule switched off can be enabled, and can be disabled f
   assert.equal(listLearned(env).length, 1);
 });
 
+// Catches: a skill the person brought back, switched off again by the next day's check (review).
+test('a skill the person enables gets 90 days before the rule can switch it off again', () => {
+  const env = home();
+  const nextDay = () => utimesSync(join(agentRoot(env), 'learned-unused.checked'), new Date(0), new Date(0));
+  learnedOn(env, 'learned-old', { learned: daysAgo(200) }); // switched off by the rule
+  learnedOn(env, 'learned-by-hand', { learned: daysAgo(200) }); // switched off by the person
+  assert.equal(off(env, 'learned-by-hand').result, 'disabled');
+  assert.deepEqual(retireUnused([], env), ['learned-old']);
+  for (const name of ['learned-old', 'learned-by-hand']) assert.equal(on(env, name).result, 'enabled');
+  nextDay();
+  assert.deepEqual(retireUnused([], env), []);
+  const enabledOn = (days) => {
+    for (const name of ['learned-old', 'learned-by-hand']) utimesSync(join(skillsDir(env), name, '.enabled'), new Date(), new Date(Date.now() - days * 86400000));
+    nextDay();
+  };
+  enabledOn(90);
+  assert.deepEqual(retireUnused([], env), []);
+  enabledOn(91);
+  assert.deepEqual(retireUnused([], env), ['learned-by-hand', 'learned-old']);
+});
+
+// A file in a repo can be committed, and the 90-day rule leaves those skills alone.
+test('enabling a skill in a repo leaves no other file there', () => {
+  const env = home();
+  const projectDir = join(tmp('ad-repo-'), '.claude', 'skills');
+  save(env, {}, { projectDir, toProject: true });
+  const before = snapshot(projectDir);
+  assert.equal(off(env, 'learned-date-in-utc', { projectDir, toProject: true }).result, 'disabled');
+  assert.equal(on(env, 'learned-date-in-utc', { projectDir, toProject: true }).result, 'enabled');
+  assert.deepEqual(snapshot(projectDir), before);
+});
+
 test('only a learned skill is switched: not one a person wrote, not a name that is not there, not a path, and no file is overwritten', () => {
   const env = home();
   handWritten(env, 'learned-mine');
@@ -822,4 +854,45 @@ test('a log that is missing or has broken lines counts what can be read', () => 
   assert.equal(spentThisMonth(env), 0);
   write(logPath(env), `{broken\n\nnull\n${JSON.stringify({ at: now(), cost: 1.5 })}\n`);
   assert.equal(spentThisMonth(env), 1.5);
+});
+
+// Catches: two sessions that learn at the same moment and both spend the last 50 cents (review).
+test('a run that is still going holds its 50 cents, and gives back what it did not spend', () => {
+  const env = home();
+  logged(env, { at: now(), cost: 19.2 });
+  assert.equal(startRun('run-a', SESSION, env), '');
+  assert.match(reasonNotToRun('learn-session-2', env), /\$20\.00 a month/);
+  assert.match(startRun('run-b', 'learn-session-2', env), /\$20\.00 a month/);
+  assert.equal(spentThisMonth(env), 19.2); // nothing is spent until a run says what it cost
+  assert.equal(readLog(env).length, 1); // a run that only started has no result to read
+  const ended = (run, cost) => appendFileSync(logPath(env), `${JSON.stringify({ at: now(), run, result: 'skip', cost })}\n`);
+  ended('run-b', 0);
+  ended('run-a', 0.1);
+  assert.equal(startRun('run-c', 'learn-session-2', env), ''); // 19.30 and 0.50
+  assert.equal(spentThisMonth(env).toFixed(2), '19.30');
+});
+
+// Two that wrote their lines before either read them: the one whose line is first goes on.
+test('of two runs that start together only the first in the log goes on', () => {
+  const env = home();
+  logged(env, { at: now(), cost: 19.5 });
+  const start = `import { startRun } from ${JSON.stringify(LEARNED)}; console.log(startRun(process.argv[1], process.argv[1]) === '' ? 'goes on' : 'stops');`;
+  const all = ['a', 'b', 'c', 'd'].map((name) => new Promise((done) => {
+    const child = spawn(process.execPath, ['--input-type=module', '-e', start, `run-${name}`], { env: { ...process.env, ...env } });
+    let out = '';
+    child.stdout.on('data', (chunk) => { out += chunk; });
+    child.on('close', () => done(out.trim()));
+  }));
+  return Promise.all(all).then((results) => assert.deepEqual(results.sort(), ['goes on', 'stops', 'stops', 'stops']));
+});
+
+// Catches: a worker that was killed, and 50 cents less for the rest of the month.
+test('a run that died holds its 50 cents for ten minutes and no longer', () => {
+  const env = home();
+  const started = (minutes) => ({ at: new Date(Date.now() - minutes * 60000).toISOString(), run: 'run-dead', result: 'started' });
+  logged(env, { at: now(), cost: 19.2 }, started(9));
+  assert.match(reasonNotToRun(SESSION, env), /a month/);
+  logged(env, { at: now(), cost: 19.2 }, started(11));
+  assert.equal(reasonNotToRun(SESSION, env), '');
+  assert.equal(startRun('run-a', SESSION, env), '');
 });
