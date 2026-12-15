@@ -128,7 +128,7 @@ ${FIELD_RULES}
 }
 
 const indented = (text) => String(text).replace(/\r\n?|\n/g, '\n    ');
-const KIND = { learned: 'a learned skill', yours: 'a skill the person wrote', plugin: 'a plugin\'s skill, read-only' };
+export const KIND = { learned: 'a learned skill', yours: 'a skill the person wrote', plugin: 'a plugin\'s skill, read-only' };
 
 // The message of the second call: the draft's fields, then what overlap() found. Every line
 // of a field or a body after its first is indented, so no body can start an entry of its own.

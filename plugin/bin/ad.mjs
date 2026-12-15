@@ -18,7 +18,7 @@ const COMMANDS = {
   memory: { summary: 'list | load <key> | migrate --to <backend>. Read a memory by name, or copy agenticDaddy\'s own memories to another backend.', file: 'memory.mjs' },
   load: { summary: 'Print the last session record for this worktree, the handoff, the memory names and the plan line.', file: 'load.mjs' },
   search: { summary: '<words> [--project <name>] [--days <n>] [--all]. Search every session record on this machine, and memory.', file: 'search.mjs' },
-  learn: { summary: 'save | list | forget <name>. Write a learned skill from the fields on standard input, list the learned skills, or move one to the archive.', file: 'learn.mjs' },
+  learn: { summary: 'overlap | draft | review | save <draft> [--project] | drop <draft> | list | forget <name>. Compare a pattern with what exists, keep it as a draft, show the drafts, save or drop one a person typed the command for, list the learned skills, or move one to the archive.', file: 'learn.mjs' },
 };
 
 const WIDTH = Math.max(...Object.keys(COMMANDS).map((name) => name.length));

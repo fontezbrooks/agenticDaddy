@@ -1,7 +1,6 @@
 // save (Stop async, SessionEnd): write the session record that load reads next time
 // (hooks spec 5.5, plugin spec 9). One file per session, rewritten each turn. No model
-// call, no output. The learning worker runs it once more after it writes a skill at a
-// session's end, so the record names what was learned.
+// call, no output.
 import { existsSync, readdirSync, readFileSync, unlinkSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { read, update, root, gitInfo, project, kind, writeAtomic } from '../lib/state.mjs';
@@ -27,12 +26,13 @@ function prune(dir, names) {
   writeFileSync(marker, '');
 }
 
-// The end of the turn ends the grant a typed /ad:task set. The state is written only when
-// there is a grant to remove. This registration is async, so a slow run can still be going
-// when the person types the next /ad:task: a grant newer than this run is left alone.
-function endGrant(session, started) {
-  const isOld = (state) => state.taskGrant && !(Date.parse(state.taskGrant) > started);
-  if (isOld(read(session))) update(session, (s) => (isOld(s) ? { ...s, taskGrant: null } : s));
+// The end of the turn ends the grants a typed /ad:task or /ad:learn save set. The state is
+// written only when there is a grant to remove. This registration is async, so a slow run can
+// still be going when the person types the next one: a grant newer than this run is left alone.
+function endGrants(session, started) {
+  const isOld = (at) => Boolean(at) && !(Date.parse(at) > started);
+  const old = (s) => [isOld(s.taskGrant) && 'taskGrant', isOld(s.learnGrant?.at) && 'learnGrant'].filter(Boolean);
+  if (old(read(session)).length) update(session, (s) => ({ ...s, ...Object.fromEntries(old(s).map((key) => [key, null])) }));
 }
 
 export default function save(input, { env, event }) {
@@ -68,10 +68,10 @@ export default function save(input, { env, event }) {
     notes: state.notes,
     summary: state.summary,
     skills: transcript.skills,
-    learned: readLearn(session, env).written, // what learning wrote in this session, from its own file
+    learned: readLearn(session, env).written, // the learned skills a person saved in this session
     lastMessage: input.last_assistant_message ?? transcript.lastAssistant,
   }));
   prune(dir, names);
-  if (event === 'Stop') endGrant(session, started);
+  if (event === 'Stop') endGrants(session, started);
   return null;
 }

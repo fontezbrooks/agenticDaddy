@@ -16,8 +16,8 @@ function learnedUses(skills = []) {
   return [...counts].map(([name, n]) => `${name} (${n})`);
 }
 
-// One line a name: what learning wrote in this session, as { name, result }. A skill that
-// was new in this session stays "new" when a later run updated it.
+// One line a name: the learned skills a person saved in this session, as { name, result }. A
+// skill that was new in this session stays "new" when a later save updated it.
 function learnedWritten(entries = []) {
   const results = new Map();
   for (const { name, result } of entries) if (results.get(name) !== 'new') results.set(name, result);

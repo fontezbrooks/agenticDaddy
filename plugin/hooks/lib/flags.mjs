@@ -10,7 +10,7 @@ const EVENT_RULES = {
   PostToolUse: ['edits'],
   PostToolUseFailure: ['edits'],
   Stop: ['verify', 'save'],
-  SessionEnd: ['save', 'learn'], // the record first: the worker learn starts writes it again when it learns something
+  SessionEnd: ['save', 'learn'],
   PreCompact: ['learn'],
   UserPromptExpansion: ['verb'],
 };

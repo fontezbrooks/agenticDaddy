@@ -22,6 +22,7 @@ const DEFAULTS = Object.freeze({
   kind: null, // attended | bot | headless
   activePlan: null,
   taskGrant: null, // when a person typed /ad:task this turn. It approves one standard plan (plugin spec 6.9).
+  learnGrant: null, // { action, id, project, at }: the draft a person typed /ad:learn save or drop for this turn.
 });
 
 export function root(env = process.env) {

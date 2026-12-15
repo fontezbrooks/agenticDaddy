@@ -83,6 +83,7 @@ export function writeDraft(input, { env = process.env, projectDir, replace } = {
   const checklist = { skill: line(input.checklist?.skill, NAME_LENGTH), memory: line(input.checklist?.memory, NAME_LENGTH), reusable: input.checklist?.reusable !== false, specific: input.checklist?.specific !== false };
   const draft = {
     made: old?.made ?? new Date().toISOString(),
+    written: new Date().toISOString(), // a yes typed before this moment was for another text
     by: old?.by ?? (input.by === 'typed' ? 'typed' : 'run'),
     session: old?.session ?? line(input.session, NAME_LENGTH),
     project: old?.project ?? line(input.project, NAME_LENGTH),

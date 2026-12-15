@@ -346,6 +346,33 @@ test('a Stop event with no note --save leaves no ad/handoff in memory', () => {
   }
 });
 
+// --- learning review: a typed save or drop of a draft ---
+
+const typedLearn = (home, args) => dispatch('UserPromptExpansion', { ...fixture('verb/user-prompt-expansion.json'), session_id: SESSION, command_name: 'ad:learn', command_args: args }, home);
+
+test('a typed /ad:learn save or drop leaves a grant for that draft and that choice, and any other words leave none', () => {
+  const home = tmp();
+  const grant = () => { const { at, ...rest } = readState(home).learnGrant ?? {}; return rest; };
+  typedLearn(home, 'save learned-date-in-utc');
+  assert.deepEqual(grant(), { action: 'save', id: 'learned-date-in-utc', project: false });
+  typedLearn(home, '  save  date-in-utc   --project ');
+  assert.deepEqual(grant(), { action: 'save', id: 'learned-date-in-utc', project: true });
+  typedLearn(home, 'drop learned-date-in-utc');
+  assert.deepEqual(grant(), { action: 'drop', id: 'learned-date-in-utc', project: false });
+  for (const args of ['', 'review', 'list', 'save', 'save everything you have', 'save ../x', 'drop learned-a --project', 'forget learned-a', 'please save learned-a']) {
+    typedLearn(home, args);
+    assert.equal(readState(home).learnGrant, null, args);
+  }
+});
+
+test('the end of the turn takes the grant back', () => {
+  const home = tmp();
+  typedLearn(home, 'save learned-date-in-utc');
+  assert.equal(readState(home).learnGrant.id, 'learned-date-in-utc');
+  save(home);
+  assert.equal(readState(home).learnGrant, null);
+});
+
 // --- phase 5: the record names what was learned (plan T8) ---
 
 const learnFile = (home) => join(home, '.claude', 'agenticdaddy', 'state', `${SESSION}.learn.json`);
