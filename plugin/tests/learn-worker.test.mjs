@@ -259,8 +259,8 @@ test('a third new skill in one session is not written, and no call is made for i
   assert.deepEqual(log(home).map((line) => line.result), ['new', 'new', 'limit']);
 });
 
-// Catches: tool output, or the brief, arriving where the other belongs.
-test('the stub\'s standard input holds the digest inside the tag and no tool output', () => {
+// Catches: the digest, or the brief, arriving where the other belongs.
+test('the stub\'s standard input holds the digest inside the tag, with what the tools returned', () => {
   const home = tmp();
   const s = stub();
   run(home, event('PreCompact', transcript()), s.extra);
@@ -269,8 +269,7 @@ test('the stub\'s standard input holds the digest inside the tag and no tool out
   assert.ok(tag, call.stdin.slice(0, 60));
   assert.ok(call.stdin.endsWith(`</${tag}>\n`));
   assert.ok(call.stdin.includes(`USER: Prompt 0: ${'p'.repeat(400)}\n`));
-  assert.ok(call.stdin.includes('TOOL: Bash npm test -> ok\n'));
-  assert.ok(!call.stdin.includes('OUTPUTWORD'));
+  assert.ok(call.stdin.includes('TOOL: Bash npm test -> ok\n  result: OUTPUTWORD from the tool\n'));
   const brief = call.args[call.args.indexOf('--system-prompt') + 1];
   assert.ok(brief.includes(`<${tag}>`)); // the brief names the tag, and the digest is not in the brief
   assert.ok(!brief.includes('Prompt 0:'));

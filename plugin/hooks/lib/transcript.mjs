@@ -128,40 +128,86 @@ export function readFrom(path, offset = 0, { chunk = READ_BYTES } = {}) {
   }
 }
 
-const DIGEST = { prompt: 2000, said: 500, target: 200, error: 300, total: 60000 };
-const flat = (value) => String(value ?? '').replace(/\s*[\r\n]+\s*/g, ' ').trim();
-const resultText = (content) => (typeof content === 'string' ? content : Array.isArray(content) ? content.map((part) => part?.text ?? '').join('\n') : '');
+// --- the digest: the stretch as text for the learning run, made with no model ---
 
-// What a tool call was aimed at: the command, the file, the pattern. Never what it returned.
-function target(input = {}) {
-  const value = input.command ?? input.file_path ?? input.notebook_path ?? input.path ?? input.pattern ?? input.skill ?? input.url ?? input.query ?? '';
-  return mask(flat(value)).slice(0, DIGEST.target);
+const DIGEST_TOTAL = 60000;
+const WHOLE = Infinity;
+// How a stretch that is longer than the digest may be is fitted. A step gives the length a
+// field may have: "bulk" is what a tool returned and the content of an edit or a write,
+// "talk" is a typed prompt, the model's own text and the target of a tool call. The first
+// step that fits is used, so bulk gives way before talk does. When the last step is still
+// too long, the oldest entries are dropped.
+const STEPS = [
+  { bulk: WHOLE, talk: WHOLE },
+  { bulk: 8000, talk: WHOLE },
+  { bulk: 2000, talk: WHOLE },
+  { bulk: 500, talk: 4000 },
+  { bulk: 150, talk: 2000 },
+];
+// A field that is cut keeps its start and its end: a compiler says what is wrong at the
+// start of its output, a test runner at the end.
+const HEAD_SHARE = 0.6;
+const MARKER_ROOM = 60; // a cut that saves less than its own marker takes is not made
+
+// The line and paragraph separators and "next line": a model reads each as a line break.
+const SEPARATORS = String.fromCharCode(0x2028, 0x2029, 0x85);
+const LINE_BREAK = new RegExp('\\r\\n?|[' + SEPARATORS + '\\v\\f]', 'g');
+// Every line of a field after its first is indented. So a line that starts with USER:,
+// CLAUDE: or TOOL:, or with the name of a call's field, was written by this module: a web
+// page or a file that holds such a line can't pass for the person or for a tool call.
+const inside = (text) => text.replace(LINE_BREAK, '\n').replace(/\n/g, '\n    ');
+
+function fit(text, limit) {
+  if (text.length <= limit + MARKER_ROOM) return text;
+  const head = Math.ceil(limit * HEAD_SHARE);
+  return `${text.slice(0, head)} [… ${(text.length - limit).toLocaleString('en-US')} characters left out …] ${text.slice(text.length - (limit - head))}`;
 }
 
-// " -> ok", or " -> exit 1: <the first 300 characters of the error>". Empty when the result is not written yet.
+const resultText = (content) => (typeof content === 'string' ? content : Array.isArray(content) ? content.map((part) => part?.text ?? '').join('\n') : '');
+const TARGETS = ['command', 'file_path', 'notebook_path', 'path', 'pattern', 'skill', 'url', 'query'];
+const FIELD_NAME = /^[A-Za-z0-9_]{1,40}$/;
+
+// " -> ok", " -> exit 1" or " -> error". Empty when the result is not written yet.
 function outcome(result) {
   if (!result) return '';
   if (!result.is_error) return ' -> ok';
-  const text = resultText(result.content);
-  const code = text.match(/^Exit code (\d+)/);
-  const error = mask(flat(code ? text.slice(code[0].length) : text)).slice(0, DIGEST.error);
-  return ` -> ${code ? `exit ${code[1]}` : 'error'}${error ? `: ${error}` : ''}`;
+  const code = resultText(result.content).match(/^Exit code (\d+)/);
+  return code ? ` -> exit ${code[1]}` : ' -> error';
 }
 
-// The stretch as text for the learning run, made with no model (plugin spec 10.3, step 3):
-// typed prompts, the model's own text, and one line per tool call. Tool output is dropped
-// whole. Each field is masked whole and then cut to its length: a cut can take away the part
-// the masker knows a secret by, such as the @ after a URL's password. Then the text is cut to
-// the newest 60,000 characters at a line break. `prompts` counts
-// the typed prompts of the whole stretch.
-export function digest(records) {
+// One tool call as fields: its name and what it was aimed at, every other text it was given
+// (the old and new text of an edit, the content of a write), and what it returned. Each field
+// is masked whole here, before anything is cut: a cut can take away the part the masker
+// knows a secret by, such as the @ after a URL's password.
+function toolFields(block, result) {
+  const input = block.input !== null && typeof block.input === 'object' ? block.input : {};
+  const targetKey = TARGETS.find((key) => input[key] !== undefined && input[key] !== null);
+  const fields = [{ label: 'TOOL: ', kind: 'talk', text: mask(`${block.name} ${targetKey ? input[targetKey] : ''}`.trim()), after: outcome(result) }];
+  for (const [key, value] of Object.entries(input)) {
+    if (key === targetKey || value === null || (typeof value !== 'string' && typeof value !== 'object')) continue;
+    const text = typeof value === 'string' ? value : JSON.stringify(value);
+    if (text) fields.push({ label: `  ${FIELD_NAME.test(key) ? key : 'input'}: `, kind: 'bulk', text: mask(text) });
+  }
+  const returned = result ? resultText(result.content) : '';
+  if (returned) fields.push({ label: '  result: ', kind: 'bulk', text: mask(returned) });
+  return fields;
+}
+
+// The stretch as text for the learning run: what the person typed, what the model said, and
+// each tool call with what it was given and what it returned. Left out: the model's thinking,
+// images, hook output, attachments and the records of sub-agents.
+// Returns the text, the count of typed prompts in the whole stretch, `talk` (the characters
+// of prompts, the model's text and tool-call lines, before any cut), and `leftOut`: the step
+// that was used, how many fields were cut, how many characters did not go in, and how many of
+// the oldest entries were dropped. All four are 0 when the stretch went in whole.
+export function digest(records, { total = DIGEST_TOTAL } = {}) {
   const main = records.filter((record) => record && !record.isSidechain);
   const results = new Map();
   for (const record of main) {
     if (record.type !== 'user' || !Array.isArray(record.message?.content)) continue;
     for (const block of record.message.content) if (block?.type === 'tool_result') results.set(block.tool_use_id, block);
   }
-  const lines = [];
+  const entries = [];
   let prompts = 0;
   for (const record of main) {
     const content = record.message?.content;
@@ -169,16 +215,34 @@ export function digest(records) {
       const text = typedText(content);
       if (!text) continue;
       prompts += 1;
-      lines.push(`USER: ${mask(text).slice(0, DIGEST.prompt)}`);
+      entries.push([{ label: 'USER: ', kind: 'talk', text: mask(text) }]);
     } else if (record.type === 'assistant' && Array.isArray(content)) {
       for (const block of content) {
-        if (block?.type === 'text' && block.text) lines.push(`CLAUDE: ${mask(block.text).slice(0, DIGEST.said)}`);
-        if (block?.type === 'tool_use') lines.push(`TOOL: ${block.name} ${target(block.input)}`.trimEnd() + outcome(results.get(block.id)));
+        if (block?.type === 'text' && block.text) entries.push([{ label: 'CLAUDE: ', kind: 'talk', text: mask(block.text) }]);
+        if (block?.type === 'tool_use') entries.push(toolFields(block, results.get(block.id)));
       }
     }
   }
-  const text = lines.map((line) => `${line}\n`).join('');
-  if (text.length <= DIGEST.total) return { text, prompts };
-  const cut = text.length - DIGEST.total;
-  return { text: text.slice(text[cut - 1] === '\n' ? cut : text.indexOf('\n', cut) + 1), prompts };
+  const talk = entries.flat().reduce((sum, field) => sum + (field.kind === 'talk' ? field.text.length : 0), 0);
+  const length = (texts) => texts.reduce((sum, text) => sum + text.length, 0);
+
+  let whole = 0;
+  for (const [step, limits] of STEPS.entries()) {
+    let fields = 0;
+    const texts = entries.map((entry) => entry.map((field) => {
+      const text = fit(field.text, limits[field.kind]);
+      if (text !== field.text) fields += 1;
+      return `${field.label}${inside(text)}${field.after ?? ''}\n`;
+    }).join(''));
+    if (step === 0) whole = length(texts);
+    const isLast = step === STEPS.length - 1;
+    if (length(texts) > total && !isLast) continue;
+    // The newest entries that fit, each whole.
+    let first = texts.length;
+    for (let size = 0; first > 0 && size + texts[first - 1].length <= total; first--) size += texts[first - 1].length;
+    // One entry longer than the whole digest: its start is kept.
+    const text = first === texts.length && texts.length ? texts.at(-1).slice(0, total) : texts.slice(first).join('');
+    const dropped = first === texts.length && texts.length ? texts.length - 1 : first;
+    return { text, prompts, talk, leftOut: { step, fields, characters: Math.max(0, whole - text.length), entries: dropped } };
+  }
 }
