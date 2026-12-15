@@ -5,15 +5,15 @@
 //   AGENTICDADDY_DISABLED=<id,id>             single rules off
 
 const EVENT_RULES = {
-  SessionStart: ['load'],
+  SessionStart: ['enhance', 'load'], // enhance prints nothing here
   PreToolUse: ['guard'],
-  PostToolUse: ['edits'],
+  PostToolUse: ['edits', 'enhance'], // one registration each: enhance runs only for an answered question
   PostToolUseFailure: ['edits'],
-  Stop: ['verify', 'tell', 'save', 'learn'],
+  Stop: ['enhance', 'verify', 'tell', 'save', 'learn'],
   SessionEnd: ['save', 'learn'],
   PreCompact: ['learn'],
   UserPromptExpansion: ['verb'],
-  UserPromptSubmit: ['tell'],
+  UserPromptSubmit: ['tell', 'enhance'],
 };
 
 const MINIMAL = new Set(['load', 'guard', 'save', 'verb', 'learn', 'tell']);
@@ -27,7 +27,7 @@ export function profile(env = process.env) {
   return PROFILES.has(raw) ? raw : 'standard';
 }
 
-// observe: the standard rules run, but guard and verify only log what they would have done.
+// observe: the standard rules run, but guard, verify and enhance only log what they would have done.
 export function isObserve(env = process.env) {
   return profile(env) === 'observe';
 }
@@ -43,7 +43,7 @@ function disabled(env) {
 }
 
 // The rules to run for an event, in order. `only` limits a registration to some rules
-// (Stop has two registrations: one for verify and tell, one async for save and learn).
+// (Stop has two registrations: one for enhance, verify and tell, one async for save and learn).
 export function rulesFor(event, env = process.env, only = []) {
   if (isOff(env)) return [];
   const off = disabled(env);

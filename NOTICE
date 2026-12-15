@@ -2,7 +2,7 @@ agenticDaddy
 Copyright (c) 2026 Fontez. Licensed under the MIT License (see LICENSE).
 
 Parts of this plugin are adapted from the projects below. Each is under the MIT
-License. The copyright notice of each follows, then the permission notice they share.
+License, except Lyra, which has a note of its own. The copyright notice of each follows, then the permission notice they share.
 
 --------------------------------------------------------------------------------
 superpowers (https://github.com/obra/superpowers)
@@ -87,6 +87,15 @@ save and load it is the command name only:
 - plugin/skills/troubleshoot/SKILL.md, after commands/troubleshoot.md
 - plugin/skills/save/SKILL.md, after commands/save.md
 - plugin/skills/load/SKILL.md, after commands/load.md
+
+--------------------------------------------------------------------------------
+Lyra (by Anand Tyagi, https://github.com/ananddtyagi, in the cc-marketplace repo)
+
+No licence was found for Lyra, so the MIT License below does not cover it. No text
+is copied. These files follow its method (take apart, find what is missing,
+develop, deliver) and its choice of techniques by kind of request, in our own words:
+- plugin/enhancer/claude.md
+- plugin/enhancer/chatgpt.md
 
 --------------------------------------------------------------------------------
 MIT License

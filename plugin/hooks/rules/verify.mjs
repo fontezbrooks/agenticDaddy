@@ -1,6 +1,7 @@
 // verify (Stop): don't finish a turn with unchecked edits (hooks spec 5.4).
 // It blocks once per turn: when stop_hook_active is true the stop goes through and one
-// note is left for the record. It runs no checks itself; that is the model's job.
+// note is left for the record. It is true as well when the enhancer carried the turn on, and that
+// was no block of this rule: isCarriedOn says so. It runs no checks itself; that is the model's job.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { read, update, observe } from '../lib/state.mjs';
@@ -16,7 +17,7 @@ export default function verify(input, { env }) {
   const failed = state.lastCheck && state.lastCheck.exit !== 0;
   if (state.changed.length === 0 || !(state.unverified || failed)) return null;
 
-  if (input.stop_hook_active) {
+  if (input.stop_hook_active && !state.isCarriedOn) {
     // One note, replaced each time: a run of these must not push real notes out of the list.
     update(input.session_id, (s) => ({
       ...s,
@@ -46,5 +47,6 @@ export default function verify(input, { env }) {
     observe({ session: input.session_id, rule: 'verify', would: 'block', reason, detail: `${state.changed.length} changed file(s)` });
     return null;
   }
+  if (state.isCarriedOn) update(input.session_id, (s) => ({ ...s, isCarriedOn: false }));
   return { decision: 'block', reason };
 }
