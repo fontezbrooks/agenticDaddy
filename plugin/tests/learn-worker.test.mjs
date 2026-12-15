@@ -471,3 +471,18 @@ test('a wait or a timer that is not a number falls back to its default instead o
   assert.equal(r.status, 0);
   assert.deepEqual(log(home).map((line) => line.result), ['new']);
 });
+
+// Catches: a run told about another project's skill, which it could then name in `updates` (review, round 1).
+test('the brief lists global skills and this project\'s, and not another project\'s', () => {
+  const home = tmp();
+  const scoped = (name, scope) => write(join(skills(home), name, 'SKILL.md'), `---\nname: ${name}\ndescription: "Use when ${name} applies."\nmetadata:\n  origin: agenticdaddy-learn\n  scope: ${scope}\n  learned: ${dayString(1)}\n  session: s\n  revised: 0\n  revised_on: \n---\n# x\n`);
+  scoped('learned-everywhere', 'global');
+  scoped('learned-here', 'project:myproj');
+  scoped('learned-elsewhere', 'project:other');
+  const s = stub({ stdout: reply({ skip: true, reason: 'x' }) });
+  run(home, event('PreCompact', transcript(), gitRepo(join(tmp(), 'myproj'))), s.extra);
+  const [call] = calls(s.calls);
+  const brief = call.args[call.args.indexOf('--system-prompt') + 1];
+  assert.ok(brief.includes('- learned-everywhere: ') && brief.includes('- learned-here: '));
+  assert.equal(brief.includes('learned-elsewhere'), false);
+});

@@ -215,6 +215,11 @@ function samePattern(description, existing) {
   return [...fresh].filter((word) => old.has(word)).length / fresh.size >= SAME_PATTERN;
 }
 
+// A skill a project may use and may replace: a global one, or its own. A skill scoped to
+// another project is never matched and never updated from here: an update keeps the old
+// scope, so project A would get project B's rules, and B would get none.
+export const isVisibleFrom = (skill, project) => skill.scope === 'global' || (Boolean(project) && skill.scope === `project:${project}`);
+
 // --- writing ---
 
 function insideSkills(folder, env) {
@@ -259,7 +264,7 @@ function create(f, context) {
     } catch (error) {
       if (error.code !== 'EEXIST') return refused(`the write failed: ${error.code}`);
       const there = readSkill(folder);
-      if (there?.origin === ORIGIN && samePattern(f.description, there.description)) return update(name, f, context);
+      if (there?.origin === ORIGIN && isVisibleFrom(there, context.project) && samePattern(f.description, there.description)) return update(name, f, context);
       continue;
     }
     const file = join(folder, 'SKILL.md');
@@ -299,9 +304,10 @@ export function saveLearned(fields, { session, project, env = process.env } = {}
     if (!existsSync(join(folder, 'SKILL.md'))) return refused('updates names a learned skill that does not exist');
     // Checked before the skill's lock is made: nothing is written into a folder this plugin does not own.
     if (!isOurs(f.updates, env)) return refused(`agenticDaddy did not write ${f.updates}, so it is left alone`);
+    if (!isVisibleFrom(readSkill(folder), project)) return refused(`${f.updates} belongs to another project, so it is left alone`);
     result = update(f.updates, f, context);
   } else {
-    const same = listLearned(env).find((skill) => skill.origin === ORIGIN && samePattern(f.description, skill.description));
+    const same = listLearned(env).find((skill) => skill.origin === ORIGIN && isVisibleFrom(skill, project) && samePattern(f.description, skill.description));
     if (same) result = update(same.name, f, context);
     else if (atLimit(session, env)) return refused('this session already wrote two new learned skills, and two new ones a session is the limit');
     else result = create(f, context);

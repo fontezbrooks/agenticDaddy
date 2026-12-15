@@ -10,7 +10,7 @@ import { parseHeader } from '../lib/record.mjs';
 import { activePlan, planLine, isOpen } from '../lib/plans.mjs';
 import { memory } from '../../memory/index.mjs';
 import { STACK_RULES, bunLine } from '../lib/stack.mjs';
-import { listLearned, announceDir, logPath, ORIGIN } from '../lib/learned.mjs';
+import { listLearned, announceDir, logPath, isVisibleFrom, ORIGIN } from '../lib/learned.mjs';
 
 const CAP = 6000;
 const HANDOFF_CAP = 1200;
@@ -177,7 +177,7 @@ export function learnedText({ env, projectName, attended, afterRead, budget = In
   const here = `project:${projectName}`;
   const newest = (skill) => (skill.revisedOn > skill.learned ? skill.revisedOn : skill.learned);
   const picked = skills
-    .filter((skill) => skill.scope === 'global' || skill.scope === here)
+    .filter((skill) => isVisibleFrom(skill, projectName))
     .sort((a, b) => ((a.scope === here) !== (b.scope === here) ? (a.scope === here ? -1 : 1) : newest(b).localeCompare(newest(a))))
     .slice(0, LEARNED.shown);
   const announced = attended ? quiet(() => announcements(skills, env, afterRead, limit), []) : [];

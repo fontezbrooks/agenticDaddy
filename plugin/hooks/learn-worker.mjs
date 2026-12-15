@@ -15,7 +15,7 @@ import { randomInt } from 'node:crypto';
 import { root, project } from './lib/state.mjs';
 import { readFrom, digest } from './lib/transcript.mjs';
 import { brief, SCHEMA } from './lib/learn-brief.mjs';
-import { saveLearned, listLearned, readLearn, writeLearn, atLimit, lockPath, logPath, takeLock, releaseLock, archiveDue, archiveUnused, ORIGIN } from './lib/learned.mjs';
+import { saveLearned, listLearned, readLearn, writeLearn, atLimit, lockPath, logPath, takeLock, releaseLock, archiveDue, archiveUnused, isVisibleFrom, ORIGIN } from './lib/learned.mjs';
 
 const started = Date.now();
 const env = process.env;
@@ -100,7 +100,9 @@ async function learn(event) {
   if (atLimit(session)) return { result: 'limit' };
 
   const tag = `session-digest-${randomInt(100000, 2 ** 31)}`; // a line in the transcript can't close a tag it can't know
-  const skills = listLearned().filter((skill) => skill.origin === ORIGIN);
+  // The skills this run may update: global ones and this project's own.
+  const projectName = project(event.cwd);
+  const skills = listLearned().filter((skill) => skill.origin === ORIGIN && isVisibleFrom(skill, projectName));
   mkdirSync(root(), { recursive: true });
   const ran = await ask(brief({ tag, skills }), `<${tag}>\n${stretch.text}</${tag}>\n`);
 
@@ -115,7 +117,7 @@ async function learn(event) {
   if (answer === null || typeof answer !== 'object') return { result: 'failed', cost, detail: `the reply has no structured_output${subtype}` };
   if (answer.skip === true) return { result: 'skip', cost, moved: read.offset };
 
-  const saved = saveLearned(answer, { session, project: project(event.cwd) });
+  const saved = saveLearned(answer, { session, project: projectName });
   if (saved.result === 'busy') return { result: 'busy', cost };
   // A refusal's reason names the field and the rule. It never quotes the reply.
   if (saved.result === 'refused') return { result: 'refused', cost, detail: saved.reason, moved: read.offset };

@@ -49,7 +49,7 @@ Request: $ARGUMENTS
    - `description`: one line of at most 300 characters, "Use when <something a later session can observe>. <one line on the pattern>".
    - `scope`: `global` when the pattern would be useful in a different project, `project` when it is about this codebase.
    - `problem`: what goes wrong and how it shows. `solution`: the steps a later session can follow. `example`: a short code or command example, or an empty string. `when_to_use`: what should bring this skill to mind.
-   - `updates`: the name of a learned skill this is a better version of, from the list. Otherwise an empty string.
+   - `updates`: the name of a learned skill this is a better version of, from the list. It must be a global one or this project's own. Otherwise an empty string.
 
 6. **What never goes into a field:**
    - A secret, a token, a password, personal data, a customer's name or an internal host name. Describe it instead.

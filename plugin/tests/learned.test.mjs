@@ -465,3 +465,47 @@ test('readLearn reads a damaged learn file as far as it can', () => {
   write(file, 'null');
   assert.deepEqual(readLearn(SESSION, env), { offset: 0, written: [] });
 });
+
+// --- one project's skill is never replaced from another project (review, round 1) ---
+
+// Catches: project B's fix written over project A's skill, which keeps A's scope: A then gets B's rules, and B gets none.
+test('the same description saved as a project pattern in two projects makes two skills, and each keeps its own text', () => {
+  const env = home();
+  const a = saveLearned({ ...FIELDS, scope: 'project', solution: 'THE-RULE-OF-A' }, { session: 'session-a', project: 'alpha', env });
+  const b = saveLearned({ ...FIELDS, scope: 'project', solution: 'THE-RULE-OF-B' }, { session: 'session-b', project: 'beta', env });
+  assert.deepEqual([a.result, a.name, b.result, b.name], ['new', 'learned-date-in-utc', 'new', 'learned-date-in-utc-2']);
+  assert.deepEqual(listLearned(env).map((s) => s.scope), ['project:alpha', 'project:beta']);
+  assert.ok(readFileSync(a.path, 'utf8').includes('THE-RULE-OF-A'));
+  assert.ok(readFileSync(b.path, 'utf8').includes('THE-RULE-OF-B'));
+  assert.equal(existsSync(`${a.path}.prev`), false);
+});
+
+test('a pattern like another project\'s, under another name, is a new skill, and the other project\'s is the same bytes', () => {
+  const env = home();
+  const a = saveLearned({ ...FIELDS, scope: 'project' }, { session: 'session-a', project: 'alpha', env });
+  const before = readFileSync(a.path, 'utf8');
+  const b = saveLearned({ ...FIELDS, name: 'other-name', scope: 'global' }, { session: 'session-b', project: 'beta', env });
+  assert.deepEqual([b.result, b.name], ['new', 'learned-other-name']);
+  assert.equal(readFileSync(a.path, 'utf8'), before);
+});
+
+test('a pattern like a global skill, or like this project\'s own, is still an update of it', () => {
+  const env = home();
+  save(env, { scope: 'global' });
+  assert.deepEqual(saveLearned({ ...FIELDS, name: 'from-beta', scope: 'project' }, { session: 'session-b', project: 'beta', env }).name, 'learned-date-in-utc');
+  const own = home();
+  save(own, { scope: 'project' }); // project proj
+  const again = save(own, { name: 'second-name', scope: 'global' }, { session: 'learn-session-2' }); // the same project
+  assert.deepEqual([again.result, again.name], ['updated', 'learned-date-in-utc']);
+});
+
+test('updates naming another project\'s skill is refused, and that skill is the same bytes', () => {
+  const env = home();
+  const a = saveLearned({ ...FIELDS, scope: 'project' }, { session: 'session-a', project: 'alpha', env });
+  const before = snapshot(join(env.HOME, '.claude', 'skills'));
+  const r = saveLearned({ ...FIELDS, updates: 'learned-date-in-utc', solution: 'THE-RULE-OF-B' }, { session: 'session-b', project: 'beta', env });
+  assert.equal(r.result, 'refused');
+  assert.match(r.reason, /another project/);
+  assert.deepEqual(snapshot(join(env.HOME, '.claude', 'skills')), before);
+  assert.ok(existsSync(a.path));
+});
