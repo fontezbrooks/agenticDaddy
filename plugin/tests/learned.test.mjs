@@ -450,3 +450,18 @@ test('two workers that finish together leave both names', async () => {
   ]);
   assert.deepEqual(readdirSync(join(env.HOME, '.claude', 'agenticdaddy', 'learned-new')), ['learned-first-thing', 'learned-second-thing']);
 });
+
+// The learn file is read by the save rule at every Stop and by the worker before every run.
+// Catches: one bad value in it stopping the session record, or leaving a stretch unread for ever.
+test('readLearn reads a damaged learn file as far as it can', () => {
+  const env = home();
+  const file = join(env.HOME, '.claude', 'agenticdaddy', 'state', `${SESSION}.learn.json`);
+  write(file, JSON.stringify({ offset: 'far', written: [null, 7, { name: 'learned-x' }, { name: 'learned-y', result: 'new' }, { name: 3, result: 'new' }] }));
+  assert.deepEqual(readLearn(SESSION, env), { offset: 0, written: [{ name: 'learned-y', result: 'new' }] });
+  write(file, JSON.stringify({ offset: -5, written: 'none' }));
+  assert.deepEqual(readLearn(SESSION, env), { offset: 0, written: [] });
+  write(file, JSON.stringify({ offset: 1200, written: [] }));
+  assert.equal(readLearn(SESSION, env).offset, 1200);
+  write(file, 'null');
+  assert.deepEqual(readLearn(SESSION, env), { offset: 0, written: [] });
+});

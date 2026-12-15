@@ -59,12 +59,17 @@ export const learnPath = (session, env = process.env) => `${learnFile(session, e
 export const lockPath = (session, env = process.env) => `${learnFile(session, env)}.lock`;
 
 export function readLearn(session, env = process.env) {
-  const empty = { offset: 0, written: [] };
+  // Read as far as it can be: the save rule reads this at every Stop, and a marker that is
+  // not a byte count would leave the stretch unread for ever.
   try {
-    const kept = JSON.parse(readFileSync(learnPath(session, env), 'utf8'));
-    return { ...empty, ...kept, written: Array.isArray(kept.written) ? kept.written : [] };
+    const kept = JSON.parse(readFileSync(learnPath(session, env), 'utf8')) ?? {};
+    const written = Array.isArray(kept.written) ? kept.written : [];
+    return {
+      offset: Number.isSafeInteger(kept.offset) && kept.offset >= 0 ? kept.offset : 0,
+      written: written.filter((entry) => typeof entry?.name === 'string' && typeof entry.result === 'string').map(({ name, result }) => ({ name, result })),
+    };
   } catch {
-    return empty;
+    return { offset: 0, written: [] };
   }
 }
 

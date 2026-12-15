@@ -26,9 +26,10 @@ const URL_PASSWORD = /\b([a-z][a-z0-9+.-]*:\/\/[^\s:@/]+:)[^\s@/]+(?=@)/gi;
 // "Bearer <token>" as in a header. A token has a digit; a word in a sentence does not.
 const BEARER = /\b(Bearer\s+)([A-Za-z0-9._~+/=-]{16,})/gi;
 
-// NAME=value or NAME: value, where the name holds SECRET, TOKEN, PASSWORD, PASSWD or API_KEY.
+// NAME=value or NAME: value, where the name holds SECRET, TOKEN, PASSWORD, PASSWD or API_KEY
+// (also written APIKEY or API-KEY, as in the X-API-Key header).
 // Groups: the name, the separator, then a quoted value or a bare one.
-const ASSIGNMENT = /\b([A-Za-z0-9_.-]*(?:secret|token|password|passwd|api_?key)[A-Za-z0-9_-]*)(["']?\s*[=:]\s*)(?:(["'])([^"'\n]{6,}?)\3|([^\s"'&;,)]+))/gi;
+const ASSIGNMENT = /\b([A-Za-z0-9_.-]*(?:secret|token|password|passwd|api[_-]?key)[A-Za-z0-9_-]*)(["']?\s*[=:]\s*)(?:(["'])([^"'\n]{6,}?)\3|([^\s"'&;,)]+))/gi;
 
 const MIN_LENGTH = 6;
 const NOT_VALUES = new Set(['undefined', 'string', 'number', 'boolean', 'required', 'optional', 'redacted']);

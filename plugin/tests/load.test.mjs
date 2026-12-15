@@ -579,3 +579,17 @@ test('an unreadable skills folder still prints the handoff', () => {
   assert.ok(out.includes('SENTINEL-5 Next: nothing.'));
   assert.match(out, /No AI attribution/);
 });
+
+// Catches: an announcement's file removed for a line that the cap then cut off, so nobody was told.
+test('an announcement that does not fit the room is left for the next start', () => {
+  const home = tmp();
+  for (let i = 1; i <= 3; i++) {
+    learned(home, `learned-n${i}`);
+    announce(home, `learned-n${i}`);
+  }
+  const one = 'New learned skill learned-n1: ~/.claude/skills/learned-n1/SKILL.md. Nobody reviewed it. To remove it: /ad:learn forget learned-n1';
+  const text = learnedText({ env: { HOME: home }, projectName: project, attended: true, limit: one.length + 20 });
+  assert.equal(text, one);
+  assert.deepEqual(readdirSync(newDir(home)), ['learned-n2', 'learned-n3']);
+  assert.equal(count(learnedText({ env: { HOME: home }, projectName: project, attended: true }), 'New learned skill'), 2);
+});

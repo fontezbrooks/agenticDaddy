@@ -26,8 +26,10 @@ const DEFAULT_MODEL = 'sonnet';
 const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:[\]-]*$/;
 // The transcript is written late, so the worker waits before it reads (hooks reference).
 // These two variables are for tests: they shorten a wait and can't turn a check off.
-const WAIT_MS = Number(env.AGENTICDADDY_LEARN_WAIT_MS ?? 2000);
-const TIMEOUT_MS = Number(env.AGENTICDADDY_LEARN_TIMEOUT_MS ?? 120000);
+// A value that is not a number of milliseconds means the default, never zero.
+const milliseconds = (value, fallback) => (/^\d+$/.test(value ?? '') ? Number(value) : fallback);
+const WAIT_MS = milliseconds(env.AGENTICDADDY_LEARN_WAIT_MS, 2000);
+const TIMEOUT_MS = milliseconds(env.AGENTICDADDY_LEARN_TIMEOUT_MS, 120000);
 const HARD_STOP_MS = 5000;
 
 function readEvent() {

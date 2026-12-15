@@ -328,6 +328,8 @@ test('masks the value of a NAME=value or NAME: value whose name says it is a sec
     ["API_KEY = 'abcdefghijkl'", "API_KEY = '[masked]'"],
     ['curl -H "X-Auth-Token: 9a8b7c6d5e4f"', 'curl -H "X-Auth-Token: [masked]"'],
     ['PASSWORD="p@ss word"', 'PASSWORD="[masked]"'],
+    ['-H "X-API-Key: 9a8b7c6d5e4f"', '-H "X-API-Key: [masked]"'],
+    ['api-key=Zx81-qwerty', 'api-key=[masked]'],
   ];
   for (const [text, masked] of cases) assert.equal(mask(text), masked, text);
 });

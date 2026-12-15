@@ -123,7 +123,7 @@ const tilde = (path, env) => (path.startsWith(`${env.HOME}/`) ? `~${path.slice(e
 // Each skill learning wrote or changed since a person was last told, named once. The names
 // wait as one small file each, so no writer rewrites another's entry. Only the files of the
 // names printed here are removed: a name that arrives while this runs waits for the next start.
-function announcements(skills, env, afterRead) {
+function announcements(skills, env, afterRead, room) {
   const dir = announceDir(env);
   const waiting = readdirSync(dir).sort();
   afterRead?.(); // tests only: the moment another session's worker adds a name
@@ -137,7 +137,10 @@ function announcements(skills, env, afterRead) {
     }
     if (lines.length === LEARNED.announced) break;
     const what = readFileSync(file, 'utf8').trim() === 'updated' ? 'Updated' : 'New';
-    lines.push(`${what} learned skill ${name}: ${tilde(join(skill.path, 'SKILL.md'), env)}. Nobody reviewed it. To remove it: /ad:learn forget ${name}`);
+    const line = `${what} learned skill ${name}: ${tilde(join(skill.path, 'SKILL.md'), env)}. Nobody reviewed it. To remove it: /ad:learn forget ${name}`;
+    // A line that would be cut off by the cap is not printed, and its file stays for the next start.
+    if ([...lines, line].join('\n').length > room) break;
+    lines.push(line);
     rmSync(file, { force: true });
   }
   return lines;
@@ -177,7 +180,7 @@ export function learnedText({ env, projectName, attended, afterRead, budget = In
     .filter((skill) => skill.scope === 'global' || skill.scope === here)
     .sort((a, b) => ((a.scope === here) !== (b.scope === here) ? (a.scope === here ? -1 : 1) : newest(b).localeCompare(newest(a))))
     .slice(0, LEARNED.shown);
-  const announced = attended ? quiet(() => announcements(skills, env, afterRead), []) : [];
+  const announced = attended ? quiet(() => announcements(skills, env, afterRead, limit), []) : [];
   const failing = quiet(() => isFailing(env), false) ? [`Learning has failed three times in a row. The reasons are in ${tilde(logPath(env), env)}.`] : [];
   const fixed = [...announced, ...failing, LEARNED_HEADER].join('\n').length + 1;
   const width = Math.max(LEARNED.minLine, Math.min(LEARNED.line, Math.floor((budget - fixed) / (picked.length || 1)) - 1));

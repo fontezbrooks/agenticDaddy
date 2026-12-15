@@ -461,3 +461,13 @@ test('a compaction run that wrote a skill leaves the record to the next Stop', (
   assert.deepEqual(learnedNames(home), ['learned-date-in-utc']);
   assert.equal(existsSync(join(root(home), 'sessions')), false);
 });
+
+// The two variables that shorten a wait are for tests, but anybody can set them.
+// Catches: a value that is not a number ending every run at once, so learning never runs and never says why.
+test('a wait or a timer that is not a number falls back to its default instead of ending the run', () => {
+  const home = tmp();
+  const s = stub();
+  const r = run(home, event('PreCompact', transcript()), { ...s.extra, AGENTICDADDY_LEARN_TIMEOUT_MS: 'soon', AGENTICDADDY_LEARN_WAIT_MS: '-1' });
+  assert.equal(r.status, 0);
+  assert.deepEqual(log(home).map((line) => line.result), ['new']);
+});
