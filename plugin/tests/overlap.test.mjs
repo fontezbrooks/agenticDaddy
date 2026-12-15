@@ -1,0 +1,95 @@
+// Tests for the overlap search of the second look (learning review, point 4): which skills
+// and memories a draft is compared with. Made with no model. Every path is under a temporary
+// HOME, and memory uses the files backend.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { overlap } from '../hooks/lib/overlap.mjs';
+import { saveLearned, skillsDir } from '../hooks/lib/learned.mjs';
+import { tmp, write, snapshot } from './helpers.mjs';
+
+const FIELDS = {
+  title: 'Dates built in local time shift by a day',
+  context: 'Tests that compare calendar dates on machines in different time zones.',
+  name: 'date-in-utc',
+  description: 'Use when a date test fails only near midnight. Build the date in UTC.',
+  scope: 'global',
+  problem: 'A test that builds a date in local time fails for a few hours a day.',
+  solution: 'Build the date with Date.UTC and compare ISO strings.',
+  example: '',
+  when_to_use: 'A date assertion is off by one day on some machines.',
+  updates: '',
+};
+const skill = (name, description, body = '# Body\n') => `---\nname: ${name}\ndescription: ${description}\n---\n${body}`;
+const SAME = 'Use when a date test fails near midnight, build the date in UTC';
+
+function setup() {
+  const env = { HOME: tmp('ad-overlap-'), AGENTICDADDY_MEMORY: 'files' };
+  const repo = tmp('ad-repo-');
+  const projectDir = join(repo, '.claude', 'skills');
+  const pluginRoot = tmp('ad-plugin-');
+  const installed = join(env.HOME, '.claude', 'plugins', 'cache', 'market', 'other', '1.0.0');
+  write(join(env.HOME, '.claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'other@market': [{ scope: 'user', installPath: installed }], 'gone@market': [{ installPath: join(env.HOME, 'nowhere') }] } }));
+  return { env, repo, projectDir, pluginRoot, installed, options: { env, cwd: repo, projectDir, pluginRoot } };
+}
+
+// Catches: a draft that repeats what a skill already says, because the second look never saw that skill.
+test('it finds a learned skill with its body, a hand-written one, one in the project, a plugin\'s and this plugin\'s own', async () => {
+  const s = setup();
+  saveLearned({ ...FIELDS, solution: 'LEARNEDBODYWORD is in the body.' }, { session: 'session-a', project: 'proj', env: s.env });
+  write(join(skillsDir(s.env), 'dates', 'SKILL.md'), skill('dates', SAME, '# Mine\nHANDWORD\n'));
+  write(join(s.projectDir, 'repo-dates', 'SKILL.md'), skill('repo-dates', SAME, '# Repo\nREPOWORD\n'));
+  write(join(s.installed, 'skills', 'tz', 'SKILL.md'), skill('tz', `"${SAME}"`, '# Theirs\nPLUGINWORD\n'));
+  write(join(s.pluginRoot, 'skills', 'verify', 'SKILL.md'), skill('verify', SAME, '# Ours\nOWNWORD\n'));
+  write(join(skillsDir(s.env), 'unrelated', 'SKILL.md'), skill('unrelated', 'Use when a webpack build runs out of memory'));
+  const found = await overlap(FIELDS, s.options);
+  const byName = Object.fromEntries(found.skills.map((entry) => [entry.name, entry]));
+  assert.deepEqual(Object.keys(byName).sort(), ['dates', 'learned-date-in-utc', 'repo-dates', 'tz', 'verify']);
+  assert.deepEqual(found.skills.map((entry) => entry.label), ['S1', 'S2', 'S3', 'S4', 'S5']);
+  assert.deepEqual([byName['learned-date-in-utc'].kind, byName.dates.kind, byName['repo-dates'].kind, byName.tz.kind, byName.verify.kind], ['learned', 'yours', 'yours', 'plugin', 'plugin']);
+  assert.ok(byName['learned-date-in-utc'].body.includes('LEARNEDBODYWORD'));
+  assert.ok(byName.dates.body.includes('HANDWORD') && byName['repo-dates'].body.includes('REPOWORD') && byName.tz.body.includes('PLUGINWORD') && byName.verify.body.includes('OWNWORD'));
+  assert.equal(byName.dates.path, join(skillsDir(s.env), 'dates', 'SKILL.md'));
+  // A plugin's file is never a place to add to.
+  assert.deepEqual([byName.dates.editable, byName['repo-dates'].editable, byName['learned-date-in-utc'].editable, byName.tz.editable, byName.verify.editable], [true, true, true, false, false]);
+});
+
+test('it reads nothing from the old learned folder, and changes no file', async () => {
+  const s = setup();
+  write(join(skillsDir(s.env), 'learned', 'SKILL.md'), skill('learned', SAME));
+  write(join(skillsDir(s.env), 'learned', 'date-in-utc.md'), `# ${SAME}\n`);
+  write(join(skillsDir(s.env), 'learned', 'dates', 'SKILL.md'), skill('dates', SAME));
+  const before = snapshot(s.env.HOME);
+  assert.deepEqual((await overlap(FIELDS, s.options)).skills, []);
+  assert.deepEqual(snapshot(s.env.HOME), before);
+});
+
+test('at most six skills, the closest first, each body masked whole and then cut', async () => {
+  const s = setup();
+  for (let i = 0; i < 8; i++) write(join(skillsDir(s.env), `dates-${i}`, 'SKILL.md'), skill(`dates-${i}`, SAME));
+  write(join(skillsDir(s.env), 'closest', 'SKILL.md'), skill('closest', FIELDS.description, `${'x'.repeat(2980)} postgres://dbuser:hunter2Winter@db.internal/main ${'y'.repeat(4000)}`));
+  write(join(skillsDir(s.env), 'far', 'SKILL.md'), skill('far', 'Use when a date looks odd'));
+  const found = await overlap(FIELDS, s.options);
+  assert.equal(found.skills.length, 6);
+  assert.equal(found.skills[0].name, 'closest');
+  assert.equal(found.skills.some((entry) => entry.name === 'far'), false);
+  assert.ok(found.skills[0].body.length <= 3100);
+  assert.equal(found.skills[0].body.includes('hunter2'), false);
+});
+
+test('it finds a memory of the project and a global one that hold most of the draft\'s words, with their text', async () => {
+  const s = setup();
+  const memory = join(s.env.HOME, '.claude', 'agenticdaddy', 'memory');
+  const project = s.repo.split('/').at(-1);
+  write(join(memory, 'projects', project, 'ad', 'notes', 'dates.md'), 'A date test fails near midnight on some machines: build the date in UTC. PROJECTMEMORYWORD\n');
+  write(join(memory, 'global', 'ad', 'notes', 'utc.md'), 'Remember: date test fails midnight, build in UTC everywhere, machines differ by a day. GLOBALMEMORYWORD\n');
+  write(join(memory, 'global', 'ad', 'notes', 'lunch.md'), 'The date of the team lunch.\n');
+  const found = await overlap(FIELDS, s.options);
+  assert.deepEqual(found.memories.map((entry) => [entry.label, entry.scope, entry.key]).sort(), [['M1', 'project', 'ad/notes/dates'], ['M2', 'global', 'ad/notes/utc']]);
+  assert.ok(found.memories[0].text.includes('PROJECTMEMORYWORD'));
+});
+
+test('with no skills folder, no plugins file and no memory it finds nothing and does not throw', async () => {
+  const env = { HOME: tmp('ad-overlap-'), AGENTICDADDY_MEMORY: 'files' };
+  assert.deepEqual(await overlap(FIELDS, { env, cwd: tmp(), pluginRoot: tmp() }), { skills: [], memories: [] });
+});
