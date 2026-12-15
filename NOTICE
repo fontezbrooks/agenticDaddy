@@ -55,11 +55,15 @@ Adapted files:
   in part from rules/vue/security.md
 - plugin/hooks/lib/learn-brief.mjs and plugin/skills/learn/SKILL.md
   in part from commands/learn.md: what to look for in a session, what to skip, and
-  the body of a learned skill (Problem, Solution, Example, When to use)
+  the body of a learned skill (title, Extracted, Context, Problem, Solution, Example,
+  When to use), and from commands/learn-eval.md: the checklist, the four verdicts and
+  the choice between the personal folder and the project's
+- plugin/hooks/lib/overlap.mjs
+  in part from commands/learn-eval.md: what a draft is compared with
 The layout of plugin/rules/ (a common pack, language packs that extend it, paths
 front matter) follows rules/README.md.
 No file is copied for these: plugin/hooks/rules/learn.mjs and
-plugin/hooks/learn-worker.mjs make a model call at compaction, as
+plugin/hooks/learn-worker.mjs make model calls at compaction, as
 scripts/hooks/pre-compact.js does. Theirs waits for it. Ours runs after the hook
 has returned.
 

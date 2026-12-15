@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync } from 'nod
 import { join } from 'node:path';
 import { mask } from './mask.mjs';
 import { root, writeAtomic } from './state.mjs';
-import { checkFields, checkAddition, allowedTarget, sameAs, skillText, skillsDir } from './learned.mjs';
+import { checkFields, checkAddition, allowedTarget, listLearned, isVisibleFrom, sameAs, skillText, skillsDir, ORIGIN } from './learned.mjs';
 
 // At most this many drafts wait. At the limit no new one is made, and a learning run makes
 // no model call, so nothing is spent while nobody reviews. Nothing is deleted to make room.
@@ -76,8 +76,10 @@ export function writeDraft(input, { env = process.env, projectDir, replace } = {
     const addition = checkAddition(input.absorb.addition);
     if (!addition.text) return refused(addition.reason);
     absorb = { into, addition: addition.text };
-  } else if (!fields.updates) {
-    fields.updates = sameAs(fields.description, { project: input.project, env, projectDir })?.name ?? '';
+  } else {
+    // What a save would replace: the skill the run named when this project may replace it, else one that says the same.
+    const named = listLearned(env, projectDir).find((skill) => skill.name === fields.updates && skill.origin === ORIGIN && isVisibleFrom(skill, input.project));
+    fields.updates = (named ?? sameAs(fields.description, { project: input.project, env, projectDir }))?.name ?? '';
   }
 
   const checklist = { skill: line(input.checklist?.skill, NAME_LENGTH), memory: line(input.checklist?.memory, NAME_LENGTH), reusable: input.checklist?.reusable !== false, specific: input.checklist?.specific !== false };

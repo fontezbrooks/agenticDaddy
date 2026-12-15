@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { gitInfo } from './lib/state.mjs';
 import { readFrom, digest, DIGEST_TOTAL } from './lib/transcript.mjs';
 import { brief, SCHEMA, secondBrief, secondInput, improvedFields, SECOND_SCHEMA } from './lib/learn-brief.mjs';
-import { checkFields, listLearned, readLearn, writeLearn, lockPath, logPath, takeLock, releaseLock, archiveDue, archiveUnused, isVisibleFrom, ORIGIN } from './lib/learned.mjs';
+import { checkFields, checkAddition, listLearned, readLearn, writeLearn, lockPath, logPath, takeLock, releaseLock, archiveDue, archiveUnused, isVisibleFrom, ORIGIN } from './lib/learned.mjs';
 import { writeDraft, waiting, DRAFT_LIMIT, DRAFTS_PER_SESSION } from './lib/drafts.mjs';
 import { overlap } from './lib/overlap.mjs';
 
@@ -123,16 +123,16 @@ const tag = (name) => `${name}-${randomInt(100000, 2 ** 31)}`; // a line in the 
 // The second look (ecc's /learn-eval): what the draft's fields became, the verdict, and what
 // a person is told. A second look that can't be made leaves the draft as it was, marked
 // "unchecked": the first call was paid for. Returns { drop } when the verdict is to drop.
+const unchecked = (answer, why, cost = 0) => ({ fields: answer, verdict: 'unchecked', reason: '', checklist: {}, cost, note: why });
 async function secondLook(answer, fields, { event, projectDir, left }) {
-  const unchecked = (why) => ({ fields: answer, verdict: 'unchecked', reason: '', checklist: {}, cost: 0, note: why });
-  if (left < MIN_SECOND_USD) return unchecked(`the second look was not made: under $${MIN_SECOND_USD.toFixed(2)} of the cap was left`);
+  if (left < MIN_SECOND_USD) return unchecked(answer, `the second look was not made: under $${MIN_SECOND_USD.toFixed(2)} of the cap was left`);
   const found = await overlap(fields, { env, cwd: event.cwd, projectDir });
   const name = tag('draft-and-overlap');
   const look = read(await ask(secondBrief({ tag: name }), secondInput({ tag: name, fields, found }), SECOND_SCHEMA, left));
   const cost = look.cost ?? 0;
-  if (look.failed) return { ...unchecked(`the second look failed: ${look.failed}`), cost };
+  if (look.failed) return unchecked(answer, `the second look failed: ${look.failed}`, cost);
   const reply = look.answer;
-  if (!SECOND_SCHEMA.properties.verdict.enum.includes(reply.verdict)) return { ...unchecked('the second look failed: its verdict is not one of the four'), cost };
+  if (!SECOND_SCHEMA.properties.verdict.enum.includes(reply.verdict)) return unchecked(answer, 'the second look failed: its verdict is not one of the four', cost);
 
   const skill = found.skills.find((entry) => entry.label === reply.overlap_skill);
   const memory = found.memories.find((entry) => entry.label === reply.overlap_memory);
@@ -149,7 +149,10 @@ async function secondLook(answer, fields, { event, projectDir, left }) {
   }
   if (reply.verdict === 'absorb') {
     const target = found.skills.find((entry) => entry.label === reply.absorb_into);
-    if (target?.editable) return { ...kept, absorb: { into: target.path, addition: reply.addition } };
+    if (target?.editable) {
+      if (!checkAddition(reply.addition).text) return { ...kept, verdict: 'save', note: 'the addition failed a check' };
+      return { ...kept, absorb: { into: target.path, addition: reply.addition } };
+    }
     const why = target ? `Not added to ${target.name}: ${target.kind === 'draft' ? 'it is a draft itself' : 'a plugin\'s files are never changed'}.` : 'Not added to another skill: the one it named was not among those shown.';
     return { ...kept, verdict: 'save', reason: `${why} ${reply.reason ?? ''}` };
   }
@@ -186,7 +189,8 @@ async function learn(event) {
   const checked = checkFields(first.answer);
   if (!checked.fields) return { result: 'refused', cost: first.cost, detail: checked.reason, ...done };
 
-  const looked = await secondLook(first.answer, checked.fields, { event, projectDir, left: BUDGET_USD - first.cost });
+  const looked = await secondLook(first.answer, checked.fields, { event, projectDir, left: BUDGET_USD - first.cost })
+    .catch((error) => unchecked(first.answer, `the second look failed: ${error.code ?? error.name}`));
   const cost = first.cost + looked.cost;
   if (looked.drop) return { result: 'drop', cost, detail: looked.drop, ...done };
   const { fields, verdict, reason, checklist, absorb } = looked;

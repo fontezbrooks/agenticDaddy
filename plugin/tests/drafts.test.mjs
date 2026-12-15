@@ -112,6 +112,13 @@ test('a draft that repeats a learned skill is marked as replacing it', () => {
   assert.equal(r.draft.fields.updates, 'learned-date-in-utc');
 });
 
+// Catches: a draft that a person says yes to and that can then never be saved, because the skill it "replaces" is not there.
+test('a draft that says it replaces a skill that is not there, or is not ours, is kept as a new one', () => {
+  const env = home();
+  write(join(skillsDir(env), 'learned-mine', 'SKILL.md'), '---\nname: learned-mine\ndescription: Use when mine\n---\n# Mine\n');
+  for (const updates of ['learned-nope', 'learned-mine', '../x']) assert.equal(draft(env, { fields: { ...FIELDS, updates } }).draft.fields.updates, '', updates);
+});
+
 test('an absorb draft names a skill that may be added to, and holds the addition', () => {
   const env = home();
   const target = write(join(skillsDir(env), 'dates', 'SKILL.md'), '---\nname: dates\ndescription: Use when dates\n---\n# Dates\n');

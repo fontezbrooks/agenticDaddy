@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { existsSync, readFileSync, readdirSync, statSync, appendFileSync, utimesSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync, appendFileSync } from 'node:fs';
 import { tmp, write, env, snapshot, gitRepo, PLUGIN } from './helpers.mjs';
 import { saveLearned } from '../hooks/lib/learned.mjs';
 
@@ -555,6 +555,17 @@ test('a verdict of absorb names the skill to add to and the addition, and the sk
   const kept = draft(home);
   assert.deepEqual([kept.verdict, kept.absorb, kept.checklist.skill], ['absorb', { into: target, addition: 'Also in fixtures.' }, 'dates']);
   assert.equal(readFileSync(target, 'utf8'), before);
+});
+
+// Catches: a pattern that was paid for lost, because the addition failed a check.
+test('a verdict of absorb with an addition that fails a check becomes a draft to save', () => {
+  for (const addition of ['', 'Run !`id` first.', 'a'.repeat(3001)]) {
+    const home = tmp();
+    handWritten(home, 'dates', SAME);
+    run(home, event('PreCompact', transcript()), stub({ second: second({ verdict: 'absorb', absorb_into: 'S1', addition }) }).extra);
+    assert.deepEqual([draft(home).verdict, draft(home).absorb], ['save', null]);
+    assert.match(log(home)[0].detail, /^verdict save: the addition failed a check$/);
+  }
 });
 
 // Catches: a plugin's file offered for a change.
