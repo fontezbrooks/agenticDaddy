@@ -74,7 +74,7 @@ function learnFile(session, env) {
   if (!isSessionId(session)) throw new Error('invalid session id');
   return join(root(env), 'state', `${session}.learn`);
 }
-export const learnPath = (session, env = process.env) => `${learnFile(session, env)}.json`;
+const learnPath = (session, env = process.env) => `${learnFile(session, env)}.json`;
 export const lockPath = (session, env = process.env) => `${learnFile(session, env)}.lock`;
 
 export function readLearn(session, env = process.env) {
