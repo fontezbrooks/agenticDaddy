@@ -698,6 +698,21 @@ test('a skill that a run is writing is not switched, and one that was switched o
   assert.deepEqual(readdirSync(join(skillsDir(env), 'learned-date-in-utc')), ['SKILL.md.disabled']); // its own lock is gone
 });
 
+// Catches: the 90-day rule, or a disable without --project, renaming a file in a repo through a link (review).
+test('a learned skill that is a link to somewhere else is not switched, by a person or by the 90-day rule', () => {
+  const env = home();
+  const repo = tmp('ad-repo-');
+  write(join(repo, 'learned-linked', 'SKILL.md'), readFileSync(learnedOn(home(), 'learned-linked', { learned: daysAgo(200) }), 'utf8'));
+  mkdirSync(skillsDir(env), { recursive: true });
+  symlinkSync(join(repo, 'learned-linked'), join(skillsDir(env), 'learned-linked'));
+  const before = snapshot(repo);
+  const r = off(env, 'learned-linked');
+  assert.equal(r.result, 'refused');
+  assert.match(r.reason, /a link/);
+  assert.deepEqual(retireUnused([], env), []);
+  assert.deepEqual(snapshot(repo), before);
+});
+
 test('a disable and an update started together never leave the skill on and off at once', async () => {
   const code = `import { switchSkill } from ${JSON.stringify(LEARNED)}; let r; do { r = switchSkill('learned-date-in-utc', { on: false }); } while (r.result === 'busy'); console.log(r.result);`;
   for (let round = 0; round < 5; round++) {

@@ -384,16 +384,16 @@ function usable(session, { toProject, projectDir }) {
 // when it may be changed from here, else one that says the same. Undefined for a new skill.
 export function replacedBy(f, context) {
   const skills = changeable(context);
-  return skills.find((skill) => skill.name === f.updates) ?? skills.find((skill) => samePattern(f.description, skill.description));
+  return skills.find((skill) => skill.name === f.updates) ?? (context.exact ? undefined : skills.find((skill) => samePattern(f.description, skill.description)));
 }
 
 // Checks the ten fields and writes the skill, or a better version of the one that says the
 // same. Returns what it did: { result: 'new' | 'updated', name, path }, { result: 'disabled',
 // name, reason } for a pattern the person switched off, or { result: 'refused' | 'busy',
 // reason }, all three with nothing written. `projectDir` is the project's skills folder.
-// `toProject` writes there and nowhere else, and only a person asks for it. With `asNew` no
-// skill is replaced, whatever it says.
-export function saveLearned(fields, { session, project, env = process.env, projectDir, toProject = false, asNew = false } = {}) {
+// `toProject` writes there and nowhere else, and only a person asks for it. With `exact` only
+// the skill named in `updates` is replaced, and never one that says the same.
+export function saveLearned(fields, { session, project, env = process.env, projectDir, toProject = false, exact = false } = {}) {
   const context = { session, project, env, projectDir, toProject };
   const why = usable(session, context);
   if (why) return refused(why);
@@ -402,7 +402,7 @@ export function saveLearned(fields, { session, project, env = process.env, proje
   const off = switchedOff(f, context);
   if (off) return { result: 'disabled', name: off.name, reason: `the person switched ${off.name} off, and this says the same` };
   // A name in `updates` that can't be changed from here is no reason to lose the pattern: it becomes a skill of its own.
-  const same = asNew ? undefined : replacedBy(f, context);
+  const same = replacedBy(f, { ...context, exact });
   const done = same ? update(same, f, context) : create(f, context);
   if (done.path) noteWritten(session, done, toProject ? 'project' : 'personal', env);
   return done;
@@ -462,6 +462,7 @@ export function switchSkill(name, { on, toProject = false, env = process.env, pr
   const state = on ? 'on' : 'disabled';
   const path = join(skill.path, FILES[state]);
   if (skill.state === state) return { result: 'same', name, path, place };
+  if (!isInPlace(skill)) return refused(`${skill.path} is a link to another folder, and a file there is not changed`);
   if (existsSync(path)) return refused(`${path} is in the way`);
   try {
     if (!rename(skill.path, skill.state, state)) return { result: 'busy', reason: `a learning run is writing ${name} right now` };
@@ -507,7 +508,7 @@ export function retireUnused(records, env = process.env) {
   writeFileSync(checkedMarker(env), '');
   const used = uses(records);
   const cutoff = new Date(Date.now() - UNUSED_DAYS * DAY_MS).toISOString().slice(0, 10);
-  return listLearned(env).filter((skill) => skill.origin === ORIGIN && DATE.test(skill.learned)).flatMap((skill) => {
+  return listLearned(env).filter((skill) => skill.origin === ORIGIN && DATE.test(skill.learned) && isInPlace(skill)).flatMap((skill) => {
     const newest = [skill.learned, skill.revisedOn, used.get(skill.name)?.last ?? ''].filter((date) => DATE.test(date)).sort().at(-1);
     if (newest >= cutoff) return [];
     try {

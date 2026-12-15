@@ -643,6 +643,18 @@ test('the second look is told which skill a save would replace', () => {
   assert.equal(log(home)[0].result, 'updated');
 });
 
+// Catches: a better description that happens to match another skill, and that skill's advice
+// gone, though the second look approved a new one (review).
+test('improved fields never turn a new skill into a replacement', () => {
+  const home = tmp();
+  const other = { ...PATTERN, name: 'slow-builds', description: 'Use when a build is slow on cold caches. Warm them first.', solution: 'OLD-ADVICE' };
+  saveLearned(other, { session: 'earlier-session', project: 'proj', env: { HOME: home } });
+  const before = text(home, 'learned-slow-builds');
+  run(home, event('PreCompact', transcript()), stub({ second: second({ verdict: 'improve', improved: { description: other.description } }) }).extra);
+  assert.equal(text(home, 'learned-slow-builds'), before);
+  assert.deepEqual(learnedNames(home), ['learned-date-in-utc', 'learned-slow-builds']);
+});
+
 // The second look is the only gate. Catches: text nobody and nothing checked that every later
 // session follows, and a stretch that is paid for again and again.
 test('when the second look can\'t be made nothing is saved and the stretch is tried once more, and after two paid runs the marker moves', () => {

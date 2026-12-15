@@ -165,8 +165,9 @@ function save({ fields, verdict, absorb }, context) {
   const added = absorb ? addToLearned(absorb.into, { title: fields.title, addition: absorb.addition }, context) : null;
   if (added?.path) return { ...added, detail: 'verdict absorb' };
   if (added?.result === 'busy') return { ...added, detail: added.reason };
-  const isAbsorb = verdict === 'absorb'; // an addition was approved, and never a replacement
-  const done = saveLearned(fields, { ...context, asNew: isAbsorb });
+  // Only what the second look judged is replaced: the skill in "updates", and none after an absorb.
+  const isAbsorb = verdict === 'absorb';
+  const done = saveLearned({ ...fields, updates: isAbsorb ? '' : fields.updates }, { ...context, exact: true });
   if (!done.path) return { ...done, detail: done.reason };
   return { ...done, detail: `verdict ${verdict}${isAbsorb ? ': saved as a skill of its own' : ''}` };
 }
