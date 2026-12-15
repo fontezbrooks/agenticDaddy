@@ -427,3 +427,13 @@ test('the check does not run twice in one day', () => {
   assert.equal(archiveDue(env), true);
   assert.deepEqual(archiveUnused([], env), ['learned-b']);
 });
+
+// Each name to announce is its own file, so no writer rewrites another's entry (plan T9).
+test('two workers that finish together leave both names', async () => {
+  const env = home();
+  await Promise.all([
+    saveInProcess(env, { name: 'first-thing', description: 'Use when alpha bravo charlie delta echo.' }, 'session-a'),
+    saveInProcess(env, { name: 'second-thing', description: 'Use when foxtrot golf hotel india juliet.' }, 'session-b'),
+  ]);
+  assert.deepEqual(readdirSync(join(env.HOME, '.claude', 'agenticdaddy', 'learned-new')), ['learned-first-thing', 'learned-second-thing']);
+});
