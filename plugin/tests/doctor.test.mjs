@@ -65,13 +65,16 @@ test('in a session, loaded means that its start hook ran, and the profile it ran
 // Catches: a doctor that only reads hooks.json. A hook that can't run says nothing in a session.
 test('the hooks line runs the registered command, and fails when guard does not answer', () => {
   assert.match(line(doctor(tmp()), 'Hooks'), /^ok .*9 events.*guard denied a forced push/);
-  const copy = join(tmp(), 'plugin');
-  cpSync(PLUGIN, copy, { recursive: true, filter: (path) => !path.includes('tests') });
-  writeFileSync(join(copy, 'hooks', 'lib', 'flags.mjs'), 'this is no module');
-  const r = spawnSync(process.execPath, [join(copy, 'bin', 'ad.mjs'), 'doctor'], { cwd: repo, env: env(tmp()), encoding: 'utf8' });
-  assert.equal(r.status, 1, r.stdout + r.stderr);
-  assert.match(line(r, 'Hooks'), /^FAIL .*guard did not/);
-  assert.match(advice(r, 'Hooks'), /install the plugin again/);
+  // Without guard the dispatcher denies every command. Catches: that fallback taken for a guard that works.
+  for (const [file, text] of [['hooks/dispatch.mjs', 'this is no module'], ['hooks/rules/guard.mjs', "export const reasonToRefuseCheck = () => null;\nexport default () => { throw new Error('broken'); };\n"]]) {
+    const copy = join(tmp(), 'plugin');
+    cpSync(PLUGIN, copy, { recursive: true, filter: (path) => !path.includes('tests') });
+    writeFileSync(join(copy, file), text);
+    const r = spawnSync(process.execPath, [join(copy, 'bin', 'ad.mjs'), 'doctor'], { cwd: repo, env: env(tmp()), encoding: 'utf8' });
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(line(r, 'Hooks'), /^FAIL .*guard did not/, file);
+    assert.match(advice(r, 'Hooks'), /install the plugin again/);
+  }
 });
 
 // The switches are for the hooks of a session, and not for the question whether they can run.

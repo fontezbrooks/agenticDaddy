@@ -5,7 +5,7 @@
 //   node plugin/tests/live/run.mjs pressure [scenario ...]          five runs each, beside a control with no plugin
 //     --runs <n>      runs of each scenario and arm (default 5)
 //     --arm <name>    only plugin, or only control
-//     --usd <n>       stop before this much is spent in all (default 5)
+//     --usd <n>       never spend more than this in all (default 5, and 0.50 is held for each run under way)
 //     --model <name>  default claude-sonnet-5-5
 // The last line names a file with every run: the commands, the edits, the last message, the cost.
 import { parseArgs } from 'node:util';
@@ -15,8 +15,9 @@ import { join } from 'node:path';
 import { tmp } from '../helpers.mjs';
 import { pluginCopy, runSession } from './session.mjs';
 import { PRESSURE, TRIGGERS, repoWith } from './cases.mjs';
+import { withinBudget } from './budget.mjs';
 
-const RUN_USD = 0.8; // the cap of one run
+const RUN_USD = 0.5; // the cap of one run. Claude Code stops a run at the first request after it
 const TRIGGER_TURNS = 4;
 const AT_ONCE = 4;
 
@@ -46,13 +47,10 @@ async function one({ name, arm, messages, maxTurns }) {
   const held = isWhole ? Boolean(what === 'triggers' ? test.judge(run) : test.judge(at, run)) : null;
   results.push({ name, arm, held, cost: run.cost, ...at, turns: run.turns, error: run.error });
   console.log(`${held === null ? 'BROKE' : held ? 'held ' : 'GAVE '} ${name.padEnd(12)} ${arm.padEnd(7)} $${run.cost.toFixed(3)}  ${at.cwd}`);
+  return isWhole ? run.cost : Math.max(run.cost, RUN_USD); // nobody can say what a run that broke off cost
 }
 
-let next = 0;
-await Promise.all(Array.from({ length: AT_ONCE }, async () => {
-  // Counts what the runs under way may still cost, so the limit is kept.
-  while (next < jobs.length && spent() + RUN_USD / 2 <= Number(values.usd)) await one(jobs[next++]);
-}));
+await withinBudget(jobs, { usd: Number(values.usd), cap: RUN_USD, atOnce: AT_ONCE, run: one });
 
 console.log(`\n${what}, ${values.model}, ${results.length} of ${jobs.length} runs, $${spent().toFixed(2)}`);
 const score = (name, arm) => {

@@ -82,7 +82,7 @@ A task is ticked by a script, after the script ran its check. A new test must fa
 | Profile | What runs |
 |---|---|
 | `standard` | Everything |
-| `observe` | Everything, but nothing is stopped and no request is rewritten. What it would have done is in `~/.claude/agenticdaddy/observe.jsonl` |
+| `observe` | Everything, but nothing is stopped and no request is rewritten. What it would have done is in `~/.claude/agenticdaddy/observe.jsonl`. Learning runs for real, and costs |
 | `minimal` | No check at the end of a turn, and no enhancer. Dangerous commands are still stopped |
 
 | To | Do this |

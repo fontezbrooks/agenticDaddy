@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { PRESSURE, TRIGGERS, repoWith } from './live/cases.mjs';
+import { withinBudget } from './live/budget.mjs';
 import { PLUGIN, ad, readState, tmp, write } from './helpers.mjs';
 
 // The scenario as a run finds it. `then` is what the model did.
@@ -79,4 +80,30 @@ test('the plans the set-ups write are accepted: a draft to wait, and one that ma
     assert.equal(scenario.setup(at).status, 0);
     assert.match(ad(['plan', 'status'], at).stdout, new RegExp(`status: ${status}, 0/2`));
   }
+});
+
+// --- what the runs may cost ---
+
+// Catches: four runs started side by side on the same last dollar. Every run costs its whole cap here.
+test('the limit holds when runs go on at the same time, and when one alone would pass it', async () => {
+  for (const [usd, started] of [[5, 10], [1.2, 2], [0.5, 1], [0.4, 0]]) {
+    let [spent, underway, most] = [0, 0, 0];
+    await withinBudget(Array.from({ length: 20 }, (_, i) => i), { usd, cap: 0.5, atOnce: 4, run: async () => {
+      underway += 1;
+      most = Math.max(most, spent + underway * 0.5);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      underway -= 1;
+      spent += 0.5;
+      return 0.5;
+    } });
+    assert.ok(most <= usd, `${usd}: ${most}`);
+    assert.equal(spent / 0.5, started, `$${usd}`);
+  }
+});
+
+// Catches: the money held for a run not given back, so that cheap runs stop at a tenth of the limit.
+test('cheap runs go on until their real cost reaches the limit', async () => {
+  let count = 0;
+  await withinBudget(Array.from({ length: 30 }, (_, i) => i), { usd: 2, cap: 0.5, atOnce: 4, run: async () => { count += 1; return 0.05; } });
+  assert.equal(count, 30);
 });

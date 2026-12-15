@@ -66,7 +66,8 @@ function hooks() {
   const input = JSON.stringify({ session_id: 'doctor', cwd: PLUGIN_ROOT, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'git push --force origin main' } });
   const env = { ...process.env, CLAUDE_PLUGIN_ROOT: PLUGIN_ROOT, AGENTICDADDY: 'on', AGENTICDADDY_PROFILE: 'standard', AGENTICDADDY_DISABLED: '' };
   const r = spawnSync('sh', ['-c', command], { input, env, encoding: 'utf8' });
-  if (!/"permissionDecision":"deny"/.test(r.stdout ?? '')) return fail(`guard did not answer a test question${r.stderr ? `: ${r.stderr.trim().split('\n').find((l) => /Error/.test(l)) ?? `exit ${r.status}`}` : '.'}`, advice);
+  // Guard's own reason: when guard is broken the dispatcher denies as well, with another one.
+  if (!/guard: A forced push to main/.test(r.stdout ?? '')) return fail(`guard did not answer a test question${r.stderr ? `: ${r.stderr.trim().split('\n').find((l) => /Error/.test(l)) ?? `exit ${r.status}`}` : '.'}`, advice);
   return ok(`${Object.keys(events).length} events registered, and guard denied a forced push to main in a test.`);
 }
 
