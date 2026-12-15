@@ -135,7 +135,7 @@ test('learn overlap prints the closest skills with their bodies and paths, says 
   assert.ok(r.stdout.includes(skillFile(home, 'dates')));
   assert.ok(r.stdout.includes('BODYWORD'));
   assert.deepEqual(snapshot(home), before);
-  assert.match(learn(home, ['overlap'], { input: JSON.stringify({ ...FIELDS, description: 'Use when nothing else matches zebra quagga.' }), extra: { AGENTICDADDY_MEMORY: 'files' } }).stdout, /no skill and no memory looks close/i);
+  assert.match(learn(home, ['overlap'], { input: JSON.stringify({ ...FIELDS, title: 'Okapi and zebra', description: 'Use when zebra quagga okapi gnu.' }), extra: { AGENTICDADDY_MEMORY: 'files' } }).stdout, /no skill and no memory looks close/i);
 });
 
 // --- review ---

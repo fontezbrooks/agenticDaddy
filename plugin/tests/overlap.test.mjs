@@ -74,16 +74,26 @@ test('it reads nothing from the old learned folder, and changes no file', async 
   assert.deepEqual(snapshot(s.env.HOME), before);
 });
 
-test('at most six skills, the closest first, each body masked whole and then cut', async () => {
+// Catches: a skill on the same subject that is never shown, because its description is worded
+// differently and only its body holds the telling words (live check).
+test('a hand-written skill on the same subject is found by the rare words in its body, among many that share only common ones', async () => {
+  const s = setup();
+  for (let i = 0; i < 40; i++) write(join(s.installed, 'skills', `plugin-${i}`, 'SKILL.md'), skill(`plugin-${i}`, `Use when a test run fails and you must find the cause in project ${i}`, '# Steps\nRun the test, read the error, pass the fix on.\n'));
+  write(join(skillsDir(s.env), 'node-runner', 'SKILL.md'), skill('node-runner', 'Use when running the Node runner', '# Node\nRun one file with node --test. A quoted glob works too. A folder does not.\n'));
+  const found = await overlap({ ...FIELDS, name: 'node-test-folder-glob', title: 'node --test fails on a folder; pass a quoted glob', description: 'Use when node --test fails with Cannot find module on a folder. Pass a quoted glob instead.' }, s.options);
+  assert.equal(found.skills[0]?.name, 'node-runner');
+});
+
+test('at most five skills, the closest first, each body masked whole and then cut', async () => {
   const s = setup();
   for (let i = 0; i < 8; i++) write(join(skillsDir(s.env), `dates-${i}`, 'SKILL.md'), skill(`dates-${i}`, SAME));
-  write(join(skillsDir(s.env), 'closest', 'SKILL.md'), skill('closest', FIELDS.description, `${'x'.repeat(2980)} postgres://dbuser:hunter2Winter@db.internal/main ${'y'.repeat(4000)}`));
+  write(join(skillsDir(s.env), 'closest', 'SKILL.md'), skill('closest', `${FIELDS.description} ${FIELDS.title}`, `${'x'.repeat(1480)} postgres://dbuser:hunter2Winter@db.internal/main ${'y'.repeat(4000)}`));
   write(join(skillsDir(s.env), 'far', 'SKILL.md'), skill('far', 'Use when a date looks odd'));
   const found = await overlap(FIELDS, s.options);
-  assert.equal(found.skills.length, 6);
+  assert.equal(found.skills.length, 5);
   assert.equal(found.skills[0].name, 'closest');
   assert.equal(found.skills.some((entry) => entry.name === 'far'), false);
-  assert.ok(found.skills[0].body.length <= 3100);
+  assert.ok(found.skills[0].body.length <= 1600);
   assert.equal(found.skills[0].body.includes('hunter2'), false);
 });
 

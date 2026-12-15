@@ -12,21 +12,38 @@ import { parseSkill, skillsDir, allowedTarget, ORIGIN, OLD_FOLDER } from './lear
 import { listDrafts, draftsDir } from './drafts.mjs';
 import { memory } from '../../memory/index.mjs';
 
-const SKILLS_SHOWN = 6;
+const SKILLS_SHOWN = 5;
 const MEMORIES_SHOWN = 3;
-const BODY_LENGTH = 3000;
+const BODY_LENGTH = 1500;
 const MEMORY_LENGTH = 1500;
-// The share of the draft description's words that a skill's name and description, or a
-// memory's text, must hold to be shown.
-const SKILL_SHARE = 0.4;
-const MEMORY_SHARE = 0.5;
+// What an entry must score to be shown: 0 when it holds none of the draft's words, and over 1
+// when it holds nearly all of them.
+const LEAST_SCORE = 0.35;
 const COMMON = new Set(['use', 'when', 'the', 'and', 'for', 'with', 'that', 'this', 'only', 'from', 'into', 'are', 'was', 'not']);
 
-const words = (text) => new Set(String(text).toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 2 && !COMMON.has(word)));
-const share = (wanted, text) => {
-  const held = words(text);
-  return wanted.size ? [...wanted].filter((word) => held.has(word)).length / wanted.size : 0;
-};
+const tokens = (text) => String(text).toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 2 && !COMMON.has(word));
+// The closest entries first (BM25, the usual ranking of a text search): a word few entries hold
+// says much, a word many hold ("test", "error") says little, and a long text does not win by
+// its length. An entry's `head`, a skill's name and description, counts three times its body.
+// ponytail: whole words, no stemming and no meaning. A skill that says the same in other
+// words is missed here, and the person at the review is the one who notices.
+const K = 1.2;
+const B = 0.75;
+function closest(wanted, entries, count) {
+  const texts = entries.map((entry) => {
+    const held = new Map();
+    for (const word of [...tokens(entry.head), ...tokens(entry.head), ...tokens(entry.head), ...tokens(entry.body)]) held.set(word, (held.get(word) ?? 0) + 1);
+    return { held, length: [...held.values()].reduce((sum, n) => sum + n, 0) };
+  });
+  const average = texts.reduce((sum, text) => sum + text.length, 0) / (texts.length || 1);
+  const weight = [...wanted].map((word) => [word, Math.log(1 + entries.length / Math.max(1, texts.filter(({ held }) => held.has(word)).length))]);
+  const all = weight.reduce((sum, [, w]) => sum + w, 0) || 1;
+  const score = ({ held, length }) => weight.reduce((sum, [word, w]) => {
+    const n = held.get(word) ?? 0;
+    return sum + (w * n * (K + 1)) / (n + K * (1 - B + (B * length) / average));
+  }, 0) / all;
+  return entries.map((entry, i) => ({ ...entry, score: score(texts[i]) })).filter((entry) => entry.score >= LEAST_SCORE).sort((x, y) => y.score - x.score).slice(0, count);
+}
 // Masked whole, then cut.
 const cut = (text, length) => {
   const masked = mask(text);
@@ -83,33 +100,27 @@ async function memories(wanted, { cwd, env }) {
     const store = await memory({ cwd, env });
     for (const scope of ['project', 'global']) {
       for (const { key } of await store.list({ scope })) {
-        const text = (await store.load({ scope, key })) ?? '';
-        const score = share(wanted, text);
-        if (score >= MEMORY_SHARE) found.push({ scope, key, text, score });
+        found.push({ scope, key, head: key, body: (await store.load({ scope, key })) ?? '' });
       }
     }
   } catch {
     // a store that can't be read: the skills are still compared
   }
-  return found.sort((a, b) => b.score - a.score).slice(0, MEMORIES_SHOWN).map(({ scope, key, text }, i) => ({ label: `M${i + 1}`, scope, key, text: cut(text, MEMORY_LENGTH) }));
+  return closest(wanted, found, MEMORIES_SHOWN).map(({ scope, key, body }, i) => ({ label: `M${i + 1}`, scope, key, text: cut(body, MEMORY_LENGTH) }));
 }
 
 // { skills, memories }: the closest first, each with a label (S1, M1) a reply can name.
 // `fields` are a draft's fields, `cwd` the session's folder, `projectDir` the project's
 // skills folder when there is one.
 export async function overlap(fields, { env = process.env, cwd, projectDir, pluginRoot = join(import.meta.dirname, '..', '..') } = {}) {
-  const wanted = words(fields.description);
+  const wanted = new Set(tokens(`${fields.title} ${fields.description}`));
   const options = { env, projectDir };
   const all = [
     ...[projectDir, skillsDir(env)].filter(Boolean).flatMap(folders).flatMap((folder) => readSkill(folder, null, options)),
     ...pluginDirs(env, pluginRoot).flatMap(folders).flatMap((folder) => readSkill(folder, 'plugin', options)),
     ...waitingDrafts(env),
   ];
-  const skills = all
-    .map((skill) => ({ ...skill, score: share(wanted, `${skill.name} ${skill.description}`) }))
-    .filter((skill) => skill.score >= SKILL_SHARE)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, SKILLS_SHOWN)
-    .map(({ score, body, ...skill }, i) => ({ label: `S${i + 1}`, ...skill, body: cut(body, BODY_LENGTH) }));
+  const skills = closest(wanted, all.map((skill) => ({ ...skill, head: `${skill.name} ${skill.description}` })), SKILLS_SHOWN)
+    .map(({ score, head, body, ...skill }, i) => ({ label: `S${i + 1}`, ...skill, body: cut(body, BODY_LENGTH) }));
   return { skills, memories: await memories(wanted, { cwd, env }) };
 }

@@ -187,7 +187,7 @@ async function learn(event) {
   if (!checked.fields) return { result: 'refused', cost: first.cost, detail: checked.reason, ...done };
 
   const looked = await secondLook(first.answer, checked.fields, { event, projectDir, left: BUDGET_USD - first.cost });
-  const cost = Math.round((first.cost + looked.cost) * 10000) / 10000;
+  const cost = first.cost + looked.cost;
   if (looked.drop) return { result: 'drop', cost, detail: looked.drop, ...done };
   const { fields, verdict, reason, checklist, absorb } = looked;
   const written = writeDraft({ fields, verdict, reason, checklist, absorb, session, project: projectName, worktree, by: 'run' }, { env, projectDir });
@@ -204,7 +204,7 @@ function log(event, outcome) {
     trigger: event.trigger ?? event.reason ?? '',
     result: outcome.result,
     name: outcome.name ?? '',
-    cost: outcome.cost ?? 0,
+    cost: Math.round((outcome.cost ?? 0) * 10000) / 10000,
     seconds: Math.round((Date.now() - started) / 100) / 10,
     detail: outcome.detail ?? '',
     // What of the stretch did not go into the digest. Never left out without this line.
