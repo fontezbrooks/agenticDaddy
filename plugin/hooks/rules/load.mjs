@@ -6,6 +6,7 @@
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { read, update, root, gitInfo, project, kind, sessionKind } from '../lib/state.mjs';
+import { profile, disabled } from '../lib/flags.mjs';
 import { parseHeader } from '../lib/record.mjs';
 import { activePlan, planLine, isOpen } from '../lib/plans.mjs';
 import { memory } from '../../memory/index.mjs';
@@ -210,7 +211,7 @@ export default async function load(input, { env }) {
   const projectName = project(cwd);
   let state = read('none');
   try {
-    state = input.source === 'compact' ? read(input.session_id) : update(input.session_id, (s) => ({ ...s, kind: kind(env), ended: false }));
+    state = input.source === 'compact' ? read(input.session_id) : update(input.session_id, (s) => ({ ...s, kind: kind(env), setup: { profile: profile(env), off: [...disabled(env)] }, ended: false }));
   } catch {
     // no usable session id: print without state
   }

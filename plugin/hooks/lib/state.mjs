@@ -20,6 +20,7 @@ const DEFAULTS = Object.freeze({
   rulings: [],
   summary: '',
   kind: null, // attended | bot | headless
+  setup: null, // { profile, off }: the switches this session's hooks run with. Only a hook sees the plugin options, and `ad.mjs doctor` reads them here.
   activePlan: null,
   taskGrant: null, // when a person typed /ad:task this turn. It approves one standard plan (plugin spec 6.9).
   ended: false, // the session ended, and was not resumed

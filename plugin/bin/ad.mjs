@@ -19,6 +19,7 @@ const COMMANDS = {
   load: { summary: 'Print the last session record for this worktree, the handoff, the memory names and the plan line.', file: 'load.mjs' },
   search: { summary: '<words> [--project <name>] [--days <n>] [--all]. Search every session record on this machine, and memory.', file: 'search.mjs' },
   learn: { summary: 'overlap | save [--project] | list | disable <name> | enable <name>. Compare a pattern with what exists, save it as a learned skill, list the learned skills, or switch one off or on again.', file: 'learn.mjs' },
+  doctor: { summary: 'Check that the plugin is installed and works here. It changes nothing.', file: 'doctor.mjs' },
 };
 
 const WIDTH = Math.max(...Object.keys(COMMANDS).map((name) => name.length));

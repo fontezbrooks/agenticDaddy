@@ -37,7 +37,8 @@ function isOff(env) {
   return OFF_VALUES.has(raw);
 }
 
-function disabled(env) {
+// The rules a person switched off one by one.
+export function disabled(env = process.env) {
   const raw = String(setting(env, 'AGENTICDADDY_DISABLED', 'CLAUDE_PLUGIN_OPTION_DISABLED') ?? '');
   return new Set(raw.split(',').map((id) => id.trim().toLowerCase()).filter(Boolean));
 }
