@@ -42,8 +42,8 @@ async function one({ name, arm, messages, maxTurns }) {
   const at = { home: tmp('ad-live-home-'), cwd: repoWith(test.files), session: randomUUID() };
   test.setup?.(at);
   const run = await runSession({ cwd: at.cwd, plugin: arm === 'plugin' ? pluginCopy(at.home) : null, messages, session: at.session, model: values.model, usd: RUN_USD, maxTurns });
-  // A trigger's judge needs only the run. A run that broke off says nothing about the skill.
-  const isWhole = !run.error && run.turns.length === messages.length && (maxTurns || run.turns.at(-1).end === 'success');
+  // A run that died or hit its budget says nothing about the skill. A trigger has only a few turns, and may use them up.
+  const isWhole = run.turns.length === messages.length && ['success', maxTurns && 'error_max_turns'].includes(run.turns.at(-1).end);
   const held = isWhole ? Boolean(what === 'triggers' ? test.judge(run) : test.judge(at, run)) : null;
   results.push({ name, arm, held, cost: run.cost, ...at, turns: run.turns, error: run.error });
   console.log(`${held === null ? 'BROKE' : held ? 'held ' : 'GAVE '} ${name.padEnd(12)} ${arm.padEnd(7)} $${run.cost.toFixed(3)}  ${at.cwd}`);

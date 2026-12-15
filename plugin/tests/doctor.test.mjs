@@ -114,6 +114,20 @@ test('a state folder or a memory folder that can\'t be written fails, with the f
   assert.match(advice(r, 'Memory'), /owner and the rights of that folder/);
 });
 
+// Catches: a crash in one check that hides every check after it, on the very install that is broken.
+test('a check that can\'t be made fails with the reason, and the rest are still made', (t) => {
+  const home = tmp();
+  const dir = join(home, '.claude', 'agenticdaddy', 'state');
+  mkdirSync(dir, { recursive: true });
+  chmodSync(dir, 0o000);
+  t.after(() => chmodSync(dir, 0o755));
+  const r = doctor(home, { extra: NO_SESSION });
+  assert.deepEqual([r.status, r.stderr], [1, '']);
+  assert.match(line(r, 'Last session'), /^FAIL .*could not be checked: EACCES/);
+  assert.match(line(r, 'ecc'), /^note /);
+  assert.match(r.stdout, /checks failed\.\n$/);
+});
+
 test('the last session is the newest other one: with a record it is ok, without one it fails or is noted', () => {
   const home = tmp();
   writeState(home, { kind: 'attended', ended: true }, 'older');

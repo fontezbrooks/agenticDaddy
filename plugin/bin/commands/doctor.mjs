@@ -133,12 +133,21 @@ function ecc() {
 
 const CHECKS = [['Node', node], ['Plugin', plugin], ['Hooks', hooks], ['State folders', stateFolders], ['Memory', memoryStore], ['Last session', lastSession], ['Learning', learning], ['SuperClaude', superClaude], ['ecc', ecc]];
 
+// A check that throws fails with the reason, and the ones after it are still made.
+async function safely(check, ctx) {
+  try {
+    return await check(ctx);
+  } catch (error) {
+    return fail(`could not be checked: ${tilde(error.message)}.`, 'Look at the owner and the rights of that file or folder.');
+  }
+}
+
 export default async function doctor(_name, args) {
   const ctx = context(args);
   if (ctx.positionals.length) throw new UsageError('Usage: ad.mjs doctor');
   let failed = 0;
   for (const [name, check] of CHECKS) {
-    const { status, text, advice } = await check(ctx);
+    const { status, text, advice } = await safely(check, ctx);
     console.log(`${status.padEnd(4)} ${name}: ${text}${advice ? `\n     -> ${advice}` : ''}`);
     if (status === 'FAIL') failed += 1;
   }

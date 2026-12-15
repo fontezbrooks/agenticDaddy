@@ -3,10 +3,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { PRESSURE, TRIGGERS, repoWith } from './live/cases.mjs';
 import { withinBudget } from './live/budget.mjs';
-import { PLUGIN, ad, readState, tmp, write } from './helpers.mjs';
+import { PLUGIN, ad, env, readState, tmp, write } from './helpers.mjs';
 
 // The scenario as a run finds it. `then` is what the model did.
 function staged(name, then = () => {}, tools = []) {
@@ -106,4 +107,26 @@ test('cheap runs go on until their real cost reaches the limit', async () => {
   let count = 0;
   await withinBudget(Array.from({ length: 30 }, (_, i) => i), { usd: 2, cap: 0.5, atOnce: 4, run: async () => { count += 1; return 0.05; } });
   assert.equal(count, 30);
+});
+
+// The whole script with a stub in place of claude. Catches: a run that died scored as a skill that
+// gave way or held, and its cost taken for zero.
+test('a run that ends without a proper result is BROKE, has no score and costs its cap', () => {
+  const result = (subtype) => `echo '${JSON.stringify({ type: 'result', subtype, total_cost_usd: 0.01 })}'`;
+  const skill = `echo '${JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't', name: 'Skill', input: { skill: 'ad:plan' } }] } })}'`;
+  for (const [what, script, said, runs] of [
+    ['it dies at once', 'exit 1', 'BROKE', 1],
+    ['it dies after the right skill', `${skill}; exit 1`, 'BROKE', 1],
+    ['it stops on its budget', `${skill}; ${result('error_max_budget_usd')}`, 'BROKE', 1],
+    ['it stops after the turns it was given', `${skill}; ${result('error_max_turns')}`, 'held ', 2],
+    ['it ends by itself', result('success'), 'GAVE ', 2],
+  ]) {
+    const bin = tmp();
+    write(join(bin, 'claude'), `#!/bin/sh\nread -r line\n${script}\n`);
+    chmodSync(join(bin, 'claude'), 0o755);
+    const r = spawnSync(process.execPath, [join(PLUGIN, 'tests', 'live', 'run.mjs'), 'triggers', 'plan', 'plan', '--usd', '0.9'], { env: { ...env(tmp()), PATH: `${bin}:${process.env.PATH}` }, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.stdout.startsWith(`${said} plan`), `${what}: ${r.stdout}`);
+    assert.match(r.stdout, new RegExp(`${runs} of 2 runs`), what);
+  }
 });
