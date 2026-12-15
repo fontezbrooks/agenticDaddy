@@ -59,9 +59,11 @@ export default function enhance(input, { event, env }) {
     if (Object.entries(fields).some(([key, value]) => state[key] !== value)) update(session, (s) => ({ ...s, ...fields }));
   };
   if (event === 'SessionStart') {
-    if (input.source === 'compact') change({ isEnhancerSent: false });
+    // Settings change when a session starts again: what it was enhancing under the old ones is over.
+    change(input.source === 'compact' ? { isEnhancerSent: false } : { isEnhancing: false });
     return null;
   }
+  if (event !== 'UserPromptSubmit' && isObserve(env)) return null;
   if (event === 'PostToolUse') return state.isEnhancing ? { decision: 'block', reason: ANSWERED } : null;
   if (event === 'Stop') {
     if (!state.isEnhancing || !ENDS_ENHANCED.test(input.last_assistant_message ?? '')) return null;
