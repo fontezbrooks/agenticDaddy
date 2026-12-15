@@ -147,6 +147,7 @@ function turn(ctx, on) {
   if (refusal !== null) return refusal;
   const projectDir = projectDirOf(ctx);
   const done = switchSkill(name, { on, toProject, projectDir });
+  if (done.result === 'busy') return refuse(`${name} was not changed: ${done.reason}. Try again in a moment.`);
   if (done.result === 'refused') {
     const elsewhere = toProject ? null : listLearned(process.env, projectDir, ['on', 'disabled', 'unused']).find((skill) => skill.name === name && skill.place === 'project' && skill.origin === ORIGIN);
     return refuse(elsewhere ? `${name} is stored in this repo. Nothing was changed. A person types: ${switchLine(word, elsewhere)}` : `${given}: ${done.reason}. Nothing was changed. See: /ad:learn list`);

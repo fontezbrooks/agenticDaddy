@@ -571,7 +571,7 @@ test('without toProject a skill in the repo is never changed, and with it only t
   const again = save(env, { solution: 'For the repo.' }, { projectDir: dir, toProject: true });
   assert.deepEqual(again, { result: 'updated', name: 'learned-date-in-utc', path: inRepo.path });
   assert.equal(readFileSync(personal.path, 'utf8'), mine);
-  assert.deepEqual(readdirSync(noticesDir(env)), ['personal-learned-date-in-utc.json', 'project-learned-date-in-utc.json']);
+  assert.equal(readdirSync(noticesDir(env)).length, 2);
 });
 
 // A skill in a repo is the repo's file: the 90-day rule changes only what is in the personal folder.
@@ -683,6 +683,36 @@ test('only a learned skill is switched: not one a person wrote, not a name that 
   assert.equal(readFileSync(`${path}.disabled`, 'utf8'), 'a copy somebody kept');
 });
 
+// Catches: a skill the person disabled, back on because a run that had read it wrote it a moment later (review).
+test('a skill that a run is writing is not switched, and one that was switched off is not written', () => {
+  const env = home();
+  const { path } = save(env);
+  const lock = write(join(skillsDir(env), 'learned-date-in-utc', '.lock'), '{}');
+  assert.equal(off(env, 'learned-date-in-utc').result, 'busy');
+  learnedOn(env, 'learned-old', { learned: daysAgo(91) });
+  write(join(skillsDir(env), 'learned-old', '.lock'), '{}');
+  assert.deepEqual(retireUnused([], env), []);
+  assert.ok(existsSync(path));
+  rmSync(lock);
+  assert.equal(off(env, 'learned-date-in-utc').result, 'disabled');
+  assert.deepEqual(readdirSync(join(skillsDir(env), 'learned-date-in-utc')), ['SKILL.md.disabled']); // its own lock is gone
+});
+
+test('a disable and an update started together never leave the skill on and off at once', async () => {
+  const code = `import { switchSkill } from ${JSON.stringify(LEARNED)}; let r; do { r = switchSkill('learned-date-in-utc', { on: false }); } while (r.result === 'busy'); console.log(r.result);`;
+  for (let round = 0; round < 5; round++) {
+    const env = home();
+    save(env);
+    const disabled = new Promise((resolve) => {
+      const child = spawn(process.execPath, ['--input-type=module', '-e', code], { env: { HOME: env.HOME, PATH: process.env.PATH } });
+      child.on('exit', resolve);
+    });
+    await Promise.all([disabled, saveInProcess(env, { updates: 'learned-date-in-utc', solution: 'TEXT-OF-A' }, 'session-a')]);
+    const files = readdirSync(join(skillsDir(env), 'learned-date-in-utc'));
+    assert.ok(files.includes('SKILL.md.disabled') && !files.includes('SKILL.md'), files.join());
+  }
+});
+
 // The open review comment on this pull request: a line built from a flag named the wrong one of the two.
 test('with one name in both places, each is switched by its own line, and the other stays as it is', () => {
   const env = home();
@@ -730,6 +760,16 @@ test('a skill switched off in the repo counts too, one of another project does n
   const file = save(unused).path;
   renameSync(file, `${file}.unused`);
   assert.deepEqual([save(unused)].map((r) => [r.result, r.name]), [['new', 'learned-date-in-utc-2']]);
+});
+
+// Catches: a skill nobody is told about, because another repo has one of the same name (review).
+test('two repos that save a skill of one name leave a notice each, and an update adds none', () => {
+  const env = home();
+  const dirs = [projectDir(), projectDir()];
+  for (const dir of dirs) save(env, {}, { projectDir: dir, toProject: true });
+  save(env, { solution: 'Better.' }, { projectDir: dirs[0], toProject: true });
+  const paths = readdirSync(noticesDir(env)).map((file) => JSON.parse(readFileSync(join(noticesDir(env), file), 'utf8')).path);
+  assert.deepEqual(paths.sort(), dirs.map((dir) => join(dir, 'learned-date-in-utc')).sort());
 });
 
 // --- what a run keeps to ---

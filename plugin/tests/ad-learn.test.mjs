@@ -205,6 +205,16 @@ test('disable switches a skill off and says how to switch it on, and enable brin
   assert.equal(readFileSync(file, 'utf8'), text);
 });
 
+test('while a run is writing the skill, disable says to try again and changes nothing', () => {
+  const home = tmp();
+  learned(home, 'learned-alpha');
+  write(join(skills(home), 'learned-alpha', '.lock'), '{}');
+  const r = learn(home, ['disable', 'alpha']);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /try again/i);
+  assert.ok(existsSync(skillFile(home, 'learned-alpha')));
+});
+
 // Catches: the next session like it, or a typed /ad:learn, bringing back what the person switched off.
 test('a disabled skill is not saved again by a typed /ad:learn, and the answer says how to enable it', () => {
   const home = tmp();

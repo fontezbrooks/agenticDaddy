@@ -9,6 +9,7 @@
 // Every path is built from HOME in the environment, or from the project folder it is given.
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, renameSync, statSync, existsSync, realpathSync } from 'node:fs';
 import { join, resolve, dirname, sep } from 'node:path';
+import { createHash } from 'node:crypto';
 import { mask } from './mask.mjs';
 import { root, isSessionId, writeAtomic } from './state.mjs';
 
@@ -355,12 +356,14 @@ export const noticesDir = (env = process.env) => join(root(env), 'learned-new');
 // The session record's "Learned skills written" reads the first, and the person is told from the second.
 function noteWritten(session, done, place, env) {
   const at = new Date().toISOString();
+  const path = dirname(done.path);
+  const repo = place === 'project' ? `${createHash('sha256').update(path).digest('hex').slice(0, 12)}-` : ''; // two repos can hold one name
   const kept = readLearn(session, env);
   writeLearn(session, { ...kept, written: [...kept.written, { name: done.name, result: done.result, at }] }, env);
   mkdirSync(noticesDir(env), { recursive: true });
   try {
     // "fail if it exists": a skill nobody was told about is still new to them after an update.
-    writeFileSync(join(noticesDir(env), `${place}-${done.name}.json`), JSON.stringify({ name: done.name, result: done.result, place, path: dirname(done.path), session, at }), { flag: 'wx' });
+    writeFileSync(join(noticesDir(env), `${place}-${repo}${done.name}.json`), JSON.stringify({ name: done.name, result: done.result, place, path, session, at }), { flag: 'wx' });
   } catch (error) {
     if (error.code !== 'EEXIST') throw error;
   }
@@ -377,12 +380,20 @@ function usable(session, { toProject, projectDir }) {
   return toProject && !projectDir ? 'there is no project folder to store it in' : '';
 }
 
+// The learned skill a save of these checked fields would replace: the one named in `updates`
+// when it may be changed from here, else one that says the same. Undefined for a new skill.
+export function replacedBy(f, context) {
+  const skills = changeable(context);
+  return skills.find((skill) => skill.name === f.updates) ?? skills.find((skill) => samePattern(f.description, skill.description));
+}
+
 // Checks the ten fields and writes the skill, or a better version of the one that says the
 // same. Returns what it did: { result: 'new' | 'updated', name, path }, { result: 'disabled',
 // name, reason } for a pattern the person switched off, or { result: 'refused' | 'busy',
 // reason }, all three with nothing written. `projectDir` is the project's skills folder.
-// `toProject` writes there and nowhere else, and only a person asks for it.
-export function saveLearned(fields, { session, project, env = process.env, projectDir, toProject = false } = {}) {
+// `toProject` writes there and nowhere else, and only a person asks for it. With `asNew` no
+// skill is replaced, whatever it says.
+export function saveLearned(fields, { session, project, env = process.env, projectDir, toProject = false, asNew = false } = {}) {
   const context = { session, project, env, projectDir, toProject };
   const why = usable(session, context);
   if (why) return refused(why);
@@ -390,9 +401,8 @@ export function saveLearned(fields, { session, project, env = process.env, proje
   if (!f) return refused(reason);
   const off = switchedOff(f, context);
   if (off) return { result: 'disabled', name: off.name, reason: `the person switched ${off.name} off, and this says the same` };
-  const skills = changeable(context);
   // A name in `updates` that can't be changed from here is no reason to lose the pattern: it becomes a skill of its own.
-  const same = skills.find((skill) => skill.name === f.updates) ?? skills.find((skill) => samePattern(f.description, skill.description));
+  const same = asNew ? undefined : replacedBy(f, context);
   const done = same ? update(same, f, context) : create(f, context);
   if (done.path) noteWritten(session, done, toProject ? 'project' : 'personal', env);
   return done;
@@ -430,8 +440,21 @@ export function addToLearned(name, { title, addition }, { session, project, env 
 
 // --- switching one off and on again ---
 
+// Renames the file of a skill from one state to another, unless a run is writing it: a run that
+// had read SKILL.md would write it again after the rename. False when it is being written.
+function rename(folder, from, to) {
+  const lock = join(folder, '.lock');
+  if (!takeLock(lock)) return false;
+  try {
+    renameSync(join(folder, FILES[from]), join(folder, FILES[to]));
+    return true;
+  } finally {
+    releaseLock(lock);
+  }
+}
+
 // Renames a learned skill's file in its own folder. Returns { result: 'disabled' | 'enabled' |
-// 'same', name, path, place }, or { result: 'refused', reason }.
+// 'same', name, path, place }, or { result: 'refused' | 'busy', reason }.
 export function switchSkill(name, { on, toProject = false, env = process.env, projectDir } = {}) {
   const place = toProject ? 'project' : 'personal';
   const skill = listLearned(env, projectDir, Object.keys(FILES)).find((entry) => entry.name === name && entry.place === place && entry.origin === ORIGIN);
@@ -441,7 +464,7 @@ export function switchSkill(name, { on, toProject = false, env = process.env, pr
   if (skill.state === state) return { result: 'same', name, path, place };
   if (existsSync(path)) return refused(`${path} is in the way`);
   try {
-    renameSync(join(skill.path, FILES[skill.state]), path);
+    if (!rename(skill.path, skill.state, state)) return { result: 'busy', reason: `a learning run is writing ${name} right now` };
   } catch (error) {
     return refused(`the file could not be renamed: ${error.code ?? error.message}`);
   }
@@ -488,8 +511,7 @@ export function retireUnused(records, env = process.env) {
     const newest = [skill.learned, skill.revisedOn, used.get(skill.name)?.last ?? ''].filter((date) => DATE.test(date)).sort().at(-1);
     if (newest >= cutoff) return [];
     try {
-      renameSync(join(skill.path, FILES.on), join(skill.path, FILES.unused));
-      return [skill.name];
+      return rename(skill.path, 'on', 'unused') ? [skill.name] : [];
     } catch {
       return [];
     }

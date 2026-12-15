@@ -20,7 +20,7 @@ import { rulesFor } from './lib/flags.mjs';
 import { signals, around } from './lib/signals.mjs';
 import { readFrom, digest, DIGEST_TOTAL } from './lib/transcript.mjs';
 import { brief, SCHEMA, secondBrief, secondInput, improvedFields, SECOND_SCHEMA } from './lib/learn-brief.mjs';
-import { saveLearned, addToLearned, checkFields, switchedOff, listLearned, readLearn, writeLearn, lockPath, logPath, takeLock, releaseLock, retireDue, retireUnused, isVisibleFrom, reasonNotToRun, RUN_USD, ORIGIN } from './lib/learned.mjs';
+import { saveLearned, addToLearned, replacedBy, checkFields, switchedOff, listLearned, readLearn, writeLearn, lockPath, logPath, takeLock, releaseLock, retireDue, retireUnused, isVisibleFrom, reasonNotToRun, RUN_USD, ORIGIN } from './lib/learned.mjs';
 import { overlap } from './lib/overlap.mjs';
 
 const started = Date.now();
@@ -164,9 +164,11 @@ async function secondLook(answer, fields, { cwd, projectDir, left }) {
 function save({ fields, verdict, absorb }, context) {
   const added = absorb ? addToLearned(absorb.into, { title: fields.title, addition: absorb.addition }, context) : null;
   if (added?.path) return { ...added, detail: 'verdict absorb' };
-  const done = saveLearned(fields, context);
+  if (added?.result === 'busy') return { ...added, detail: added.reason };
+  const isAbsorb = verdict === 'absorb'; // an addition was approved, and never a replacement
+  const done = saveLearned(fields, { ...context, asNew: isAbsorb });
   if (!done.path) return { ...done, detail: done.reason };
-  return { ...done, detail: `verdict ${verdict}${verdict === 'absorb' ? ': saved as a skill of its own' : ''}` };
+  return { ...done, detail: `verdict ${verdict}${isAbsorb ? ': saved as a skill of its own' : ''}` };
 }
 
 // What the run came to: { result, name?, cost?, detail?, signals?, leftOut?, moved? }. `moved`
@@ -202,7 +204,9 @@ async function learn(event) {
   const off = switchedOff(checked.fields, context);
   if (off) return { result: 'disabled', name: off.name, detail: 'the person switched it off', ...done };
 
-  const looked = await secondLook(first.answer, checked.fields, { cwd: event.cwd, projectDir, left: RUN_USD - first.cost })
+  // The second look judges what the save will do: a new skill, or a better version of this one.
+  const updates = replacedBy(checked.fields, context)?.name ?? '';
+  const looked = await secondLook({ ...first.answer, updates }, { ...checked.fields, updates }, { cwd: event.cwd, projectDir, left: RUN_USD - first.cost })
     .catch((error) => ({ failed: error.code ?? error.name, cost: 0 }));
   const cost = first.cost + looked.cost;
   if (looked.failed) return { result: 'failed', detail: `the second look: ${looked.failed}`, ...about, cost };
