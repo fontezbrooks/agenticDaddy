@@ -23,7 +23,7 @@ The plugin turns what a session solved into a skill that later sessions can use.
 
 **What a run is.** One `claude -p` call with no tools, no MCP servers and none of your settings. It gets the typed prompts, the model's own text and one line per tool call, at most 60,000 characters, with keys, tokens and passwords masked. It never gets what a tool returned. Most runs answer "nothing worth keeping".
 
-**What it costs.** Each run is a paid model call on your login, capped at $0.50. Measured on 2026-12-14 with the `sonnet` alias: 11 to 12 cents for a run with a full digest, and under one cent for a short one. At about 100 runs a month that is about $10. If every run hit the cap, 180 runs would be $90. The plugin option `learn_model`, or `AGENTICDADDY_LEARN_MODEL`, picks another model.
+**What it costs.** Each run is a paid model call on your login, capped at $0.50. Measured on 2026-12-14 with the `sonnet` alias: 11 to 12 cents for a run with a full digest, and 1 to 4 cents for a short stretch. At 80 to 180 runs a month that is about $8, in a range of $4 to $20. If every run hit the cap, 180 runs would be $90. A run that goes over the cap is still paid for: the cap stops the next request, not the one that went over. The plugin option `learn_model`, or `AGENTICDADDY_LEARN_MODEL`, picks another model.
 
 **Where a skill goes.** `~/.claude/skills/learned-<name>/SKILL.md`. It is saved without asking first. The next session start that a person reads names it, with its path and the command that removes it. Session start also lists up to five learned skills that fit the project. Nobody reviewed a learned skill: it says so in its first line.
 
