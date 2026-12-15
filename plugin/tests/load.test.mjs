@@ -5,7 +5,6 @@ import { join, basename } from 'node:path';
 import { utimesSync, existsSync, readdirSync } from 'node:fs';
 import { buildRecord } from '../hooks/lib/record.mjs';
 import { memory } from '../memory/index.mjs';
-import { learnedText } from '../hooks/rules/load.mjs';
 import { ad, body, task, dispatch, fixture, gitRepo, tmp, write, readState, writeState, SESSION } from './helpers.mjs';
 
 const start = fixture('SessionStart/startup.json');
@@ -406,14 +405,16 @@ test('compact still prints only the plan line and the notes', () => {
 // --- phase 5: learned skills at session start (plan T9) ---
 
 const skillsDir = (home) => join(home, '.claude', 'skills');
-const newDir = (home) => join(home, '.claude', 'agenticdaddy', 'learned-new');
+const draftsDir = (home) => join(home, '.claude', 'agenticdaddy', 'learned-drafts');
 const learnLog = (home) => join(home, '.claude', 'agenticdaddy', 'learn.log');
 
 // A learned skill as saveLearned() writes it.
 function learned(home, name, { scope = 'global', on = '2026-12-01', description = `Use when ${name} applies.`, origin = 'agenticdaddy-learn', revisedOn = '' } = {}) {
   write(join(skillsDir(home), name, 'SKILL.md'), `---\nname: ${name}\ndescription: "${description}"\nmetadata:\n  origin: ${origin}\n  scope: ${scope}\n  learned: ${on}\n  session: s\n  revised: 0\n  revised_on: ${revisedOn}\n---\n# x\n`);
 }
-const announce = (home, name, what = 'new') => write(join(newDir(home), name), what);
+// A draft that waits. The session start only counts the files.
+const draft = (home, name) => write(join(draftsDir(home), `${name}.json`), '{}');
+const WAITING = /^\d+ learned drafts? .*$/m;
 const learnedLines = (out) => out.split('\n').filter((line) => line.startsWith('- learned-'));
 const runs = (home, ...results) => write(learnLog(home), results.map((result) => JSON.stringify({ at: '2026-12-14T10:00:00.000Z', session: 's', event: 'PreCompact', result })).join('\n') + '\n');
 
@@ -452,69 +453,50 @@ test('five learned lines take at most 700 characters, however long the descripti
   assert.ok(lines.join('\n').length <= 700, `${lines.join('\n').length}`);
 });
 
-// Catches: a new skill no session is told about, and a new skill announced at every start.
-test('a new skill is named with its path once, and not at the next startup', () => {
+// Catches: drafts that wait and nobody is told.
+test('a start that a person reads says how many drafts are waiting and how to review them, every time until they are reviewed', () => {
+  const home = tmp();
+  assert.equal(WAITING.test(load(home)), false);
+  draft(home, 'learned-date-in-utc');
+  assert.equal(load(home).match(WAITING)?.[0], '1 learned draft is waiting for your review. To see it: /ad:learn review');
+  draft(home, 'learned-other');
+  for (const source of ['startup', 'resume', 'clear']) assert.equal(load(home, { source }).match(WAITING)?.[0], '2 learned drafts are waiting for your review. To see them: /ad:learn review', source);
+  assert.deepEqual(readdirSync(draftsDir(home)), ['learned-date-in-utc.json', 'learned-other.json']); // a start changes nothing
+});
+
+test('at the limit the line says that nothing new is learned until some are reviewed', () => {
+  const home = tmp();
+  for (let i = 0; i < 10; i++) draft(home, `learned-n${i}`);
+  assert.equal(load(home).match(WAITING)?.[0], '10 learned drafts are waiting for your review. To see them: /ad:learn review. That is the limit: nothing new is learned until some are saved or dropped.');
+});
+
+// Nobody reads a bot's start text, and a bot can't review.
+test('a bot session and a headless one are not told about drafts', () => {
   const home = tmp();
   learned(home, 'learned-date-in-utc');
-  learned(home, 'learned-revised');
-  announce(home, 'learned-date-in-utc');
-  announce(home, 'learned-revised', 'updated');
-  const first = load(home);
-  assert.ok(first.includes('New learned skill learned-date-in-utc: ~/.claude/skills/learned-date-in-utc/SKILL.md. Nobody reviewed it. To remove it: /ad:learn forget learned-date-in-utc\n'));
-  assert.ok(first.includes('Updated learned skill learned-revised: ~/.claude/skills/learned-revised/SKILL.md.'));
-  assert.deepEqual(readdirSync(newDir(home)), []);
-  const second = load(home);
-  assert.equal(/New learned skill|Updated learned skill/.test(second), false);
-  assert.equal(learnedLines(second).length, 2); // still named among the five
-});
-
-test('a new skill scoped to another project is announced too, and a name whose skill folder is gone is removed without a line', () => {
-  const home = tmp();
-  learned(home, 'learned-elsewhere', { scope: 'project:some-other-repo' });
-  announce(home, 'learned-elsewhere');
-  announce(home, 'learned-forgotten');
-  const out = load(home);
-  assert.ok(out.includes('New learned skill learned-elsewhere:'));
-  assert.equal(out.includes('learned-forgotten'), false);
-  assert.deepEqual(readdirSync(newDir(home)), []);
-});
-
-// Catches: one writer's name lost because another reader emptied the folder.
-test('a name added while a startup is printing is still there for the next startup', () => {
-  const home = tmp();
-  learned(home, 'learned-first');
-  learned(home, 'learned-second');
-  announce(home, 'learned-first');
-  const text = learnedText({ env: { HOME: home }, projectName: project, attended: true, afterRead: () => announce(home, 'learned-second') });
-  assert.ok(text.includes('New learned skill learned-first:'));
-  assert.equal(text.includes('New learned skill learned-second:'), false);
-  assert.deepEqual(readdirSync(newDir(home)), ['learned-second']);
-  assert.ok(load(home).includes('New learned skill learned-second:'));
-});
-
-test('a start announces at most three, and the rest wait for the next start', () => {
-  const home = tmp();
-  for (let i = 1; i <= 5; i++) {
-    learned(home, `learned-n${i}`);
-    announce(home, `learned-n${i}`);
-  }
-  assert.equal(count(load(home), 'New learned skill'), 3);
-  assert.deepEqual(readdirSync(newDir(home)), ['learned-n4', 'learned-n5']);
-  assert.equal(count(load(home), 'New learned skill'), 2);
-});
-
-// Nobody reads a bot's start text, so the announcement waits for a person.
-test('a bot session names the five and leaves the new one for the next attended session', () => {
-  const home = tmp();
-  learned(home, 'learned-date-in-utc');
-  announce(home, 'learned-date-in-utc');
+  draft(home, 'learned-other');
   for (const extra of [{ AGENTICDADDY_KIND: 'bot' }, { AGENTICDADDY_KIND: 'headless' }]) {
     const out = load(home, { extra });
     assert.deepEqual(learnedLines(out), ['- learned-date-in-utc: Use when learned-date-in-utc applies.']);
-    assert.equal(out.includes('New learned skill'), false);
-    assert.deepEqual(readdirSync(newDir(home)), ['learned-date-in-utc']);
+    assert.equal(WAITING.test(out), false);
   }
-  assert.ok(load(home).includes('New learned skill learned-date-in-utc:'));
+});
+
+// A draft is not a skill: it is not among the five, and its text is not printed.
+test('a start never names a draft among the learned skills', () => {
+  const home = tmp();
+  write(join(draftsDir(home), 'learned-secret-draft.json'), JSON.stringify({ fields: { description: 'Use when DRAFTWORD.' } }));
+  const out = load(home);
+  assert.deepEqual(learnedLines(out), []);
+  assert.equal(out.includes('DRAFTWORD') || out.includes('learned-secret-draft'), false);
+});
+
+test('a skill stored in this repo is named, before the personal ones', () => {
+  const home = tmp();
+  const own = gitRepo();
+  learned(home, 'learned-global-newer', { on: '2026-12-10' });
+  write(join(own, '.claude', 'skills', 'learned-in-repo', 'SKILL.md'), `---\nname: learned-in-repo\ndescription: "Use when learned-in-repo applies."\nmetadata:\n  origin: agenticdaddy-learn\n  scope: project:${own.split('/').at(-1)}\n  learned: 2026-11-01\n  session: s\n  revised: 0\n  revised_on: \n---\n# x\n`);
+  assert.deepEqual(learnedLines(load(home, { cwd: own })).map((line) => line.split(':')[0]), ['- learned-in-repo', '- learned-global-newer']);
 });
 
 test('three failed runs print the failure line, and a success after them removes it', () => {
@@ -532,15 +514,14 @@ test('three failed runs print the failure line, and a success after them removes
 test('compact prints no learned line', () => {
   const home = tmp();
   learned(home, 'learned-date-in-utc');
-  announce(home, 'learned-date-in-utc');
+  draft(home, 'learned-other');
   runs(home, 'failed', 'failed', 'failed');
   const out = load(home, { source: 'compact' });
   assert.equal(/learned|Learning/i.test(out), false);
-  assert.deepEqual(readdirSync(newDir(home)), ['learned-date-in-utc']);
 });
 
 // Ten verb lines of 160 characters, a full handoff, 600 characters of memory names, a plan line, five learned
-// lines of 138 characters and three announcements. The record is what gives way.
+// lines of 138 characters and the line about waiting drafts. The record is what gives way.
 // Catches: the learned block pushing the last record out of the 6,000 characters.
 test('output is never over 6,000 characters, with five learned skills, a full handoff and ten skill folders, and the record\'s Last message heading is still printed', () => {
   const home = tmp();
@@ -560,36 +541,22 @@ test('output is never over 6,000 characters, with five learned skills, a full ha
   assert.ok(out.includes(`Done: ${'s'.repeat(994)}`), 'the handoff is whole');
   assert.ok(out.includes('Learning has failed three times'));
   assert.ok(out.includes('## Last message\nLAST-MESSAGE-SENTINEL'), out.slice(out.indexOf('<last-session-record'), out.indexOf('</last-session-record>')));
-  // With three announcements on top, the cap still holds, and every part but the record is whole.
-  for (let i = 0; i < 3; i++) announce(home, `learned-skill-with-a-long-name-${i}`);
-  const announced = load(home, { extra: base });
-  assert.ok(announced.length <= 6000, `${announced.length}`);
-  assert.equal(count(announced, 'New learned skill'), 3);
-  assert.equal(learnedLines(announced).length, 5);
-  assert.ok(announced.includes(`Done: ${'s'.repeat(994)}`));
+  // With drafts waiting too, the cap still holds, and every part but the record is whole.
+  for (let i = 0; i < 10; i++) draft(home, `learned-n${i}`);
+  const told = load(home, { extra: base });
+  assert.ok(told.length <= 6000, `${told.length}`);
+  assert.match(told, WAITING);
+  assert.equal(learnedLines(told).length, 5);
+  assert.ok(told.includes(`Done: ${'s'.repeat(994)}`));
 });
 
 test('an unreadable skills folder still prints the handoff', () => {
   const home = tmp();
   write(skillsDir(home), 'a file where the folder should be');
-  write(newDir(home), 'a file where the folder should be');
+  write(draftsDir(home), 'a file where the folder should be');
   write(learnLog(home), '{broken\n\n{also broken\n');
   const own = repoWithHandoff('SENTINEL-5 Next: nothing.\n');
   const out = load(home, { cwd: own });
   assert.ok(out.includes('SENTINEL-5 Next: nothing.'));
   assert.match(out, /No AI attribution/);
-});
-
-// Catches: an announcement's file removed for a line that the cap then cut off, so nobody was told.
-test('an announcement that does not fit the room is left for the next start', () => {
-  const home = tmp();
-  for (let i = 1; i <= 3; i++) {
-    learned(home, `learned-n${i}`);
-    announce(home, `learned-n${i}`);
-  }
-  const one = 'New learned skill learned-n1: ~/.claude/skills/learned-n1/SKILL.md. Nobody reviewed it. To remove it: /ad:learn forget learned-n1';
-  const text = learnedText({ env: { HOME: home }, projectName: project, attended: true, limit: one.length + 20 });
-  assert.equal(text, one);
-  assert.deepEqual(readdirSync(newDir(home)), ['learned-n2', 'learned-n3']);
-  assert.equal(count(learnedText({ env: { HOME: home }, projectName: project, attended: true }), 'New learned skill'), 2);
 });

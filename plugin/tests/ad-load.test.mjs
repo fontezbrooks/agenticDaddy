@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join, basename } from 'node:path';
-import { utimesSync, existsSync } from 'node:fs';
+import { utimesSync } from 'node:fs';
 import { buildRecord } from '../hooks/lib/record.mjs';
 import { memory } from '../memory/index.mjs';
 import { ad, body, task, git, gitRepo, tmp, write } from './helpers.mjs';
@@ -97,16 +97,15 @@ test('a word after the command is a usage error', () => {
 
 // --- phase 5: learned skills (plan T9) ---
 
-// /ad:load is asked for in the middle of a session. Naming a new skill once is the session start's job.
-test('load prints the learned lines and the failure line, and leaves the announcement for a session start', () => {
+// /ad:load is asked for in the middle of a session. Saying that drafts wait is the session start's job.
+test('load prints the learned lines and the failure line, and says nothing about waiting drafts', () => {
   const [home, repo] = [tmp(), gitRepo()];
   write(join(home, '.claude', 'skills', 'learned-date-in-utc', 'SKILL.md'), '---\nname: learned-date-in-utc\ndescription: "Use when a date test fails near midnight."\nmetadata:\n  origin: agenticdaddy-learn\n  scope: global\n  learned: 2026-12-01\n  session: s\n  revised: 0\n  revised_on: \n---\n# x\n');
-  const waiting = write(join(home, '.claude', 'agenticdaddy', 'learned-new', 'learned-date-in-utc'), 'new');
+  write(join(home, '.claude', 'agenticdaddy', 'learned-drafts', 'learned-other.json'), '{}');
   write(join(home, '.claude', 'agenticdaddy', 'learn.log'), `${JSON.stringify({ result: 'failed' })}\n`.repeat(3));
   const out = load(home, repo).stdout;
   assert.ok(out.includes('\n- learned-date-in-utc: Use when a date test fails near midnight.\n'));
   assert.ok(out.includes('Learning has failed three times in a row.'));
-  assert.equal(out.includes('New learned skill'), false);
-  assert.ok(existsSync(waiting));
+  assert.equal(out.includes('waiting for your review'), false);
   assert.match(out, /\nPlan: none\n$/);
 });
