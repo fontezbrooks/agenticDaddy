@@ -318,7 +318,13 @@ export function saveLearned(fields, { session, project, env = process.env } = {}
   const kept = readLearn(session, env);
   writeLearn(session, { ...kept, written: [...kept.written, { name: result.name, result: result.result }] }, env);
   mkdirSync(announceDir(env), { recursive: true });
-  writeFileSync(join(announceDir(env), result.name), result.result);
+  try {
+    // "Fail if it exists": a name that is still waiting keeps what it says. A skill nobody
+    // was told about is still new to them after an update.
+    writeFileSync(join(announceDir(env), result.name), result.result, { flag: 'wx' });
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+  }
   return result;
 }
 

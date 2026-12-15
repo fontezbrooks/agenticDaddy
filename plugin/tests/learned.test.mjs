@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
-import { existsSync, readFileSync, readdirSync, mkdirSync, utimesSync, writeFileSync, chmodSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, mkdirSync, utimesSync, writeFileSync, chmodSync, rmSync } from 'node:fs';
 import { saveLearned, listLearned, readLearn, skillsDir, uses, archiveUnused, archiveDue, ORIGIN } from '../hooks/lib/learned.mjs';
 import { tmp, write, snapshot, PLUGIN } from './helpers.mjs';
 
@@ -508,4 +508,21 @@ test('updates naming another project\'s skill is refused, and that skill is the 
   assert.match(r.reason, /another project/);
   assert.deepEqual(snapshot(join(env.HOME, '.claude', 'skills')), before);
   assert.ok(existsSync(a.path));
+});
+
+// Catches: a skill nobody has been told about announced as "Updated", as if they knew it.
+test('a skill that is new and then updated before any start named it is still announced as new', () => {
+  const env = home();
+  save(env);
+  save(env, { updates: 'learned-date-in-utc', solution: 'Better.' });
+  const waiting = join(env.HOME, '.claude', 'agenticdaddy', 'learned-new', 'learned-date-in-utc');
+  assert.equal(readFileSync(waiting, 'utf8'), 'new');
+  writeFileSync(waiting, ''); // an empty file, as an older run might have left
+  save(env, { updates: 'learned-date-in-utc', solution: 'Better still.' });
+  assert.equal(readFileSync(waiting, 'utf8'), '');
+  const later = home();
+  save(later);
+  rmSync(join(later.HOME, '.claude', 'agenticdaddy', 'learned-new', 'learned-date-in-utc')); // a session start named it
+  save(later, { updates: 'learned-date-in-utc', solution: 'Better.' });
+  assert.equal(readFileSync(join(later.HOME, '.claude', 'agenticdaddy', 'learned-new', 'learned-date-in-utc'), 'utf8'), 'updated');
 });
