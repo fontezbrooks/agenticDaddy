@@ -17,6 +17,7 @@ const SKILLS_SHOWN = 5;
 const MEMORIES_SHOWN = 3;
 const BODY_LENGTH = 1500;
 const MEMORY_LENGTH = 1500;
+const DESCRIPTION_LENGTH = 400;
 // What an entry must score to be shown: 0 when it holds none of the draft's words, and over 1
 // when it holds nearly all of them.
 const LEAST_SCORE = 0.35;
@@ -82,7 +83,7 @@ function readSkill(folder, kind, options) {
     return [{
       kind: kind ?? (skill?.origin === ORIGIN ? 'learned' : 'yours'),
       name, path,
-      description: (skill?.description ?? '').slice(0, 400),
+      description: skill?.description ?? '',
       body: skill?.body ?? text,
       editable: kind !== 'plugin' && allowedTarget(path, options),
     }];
@@ -124,6 +125,6 @@ export async function overlap(fields, { env = process.env, cwd, projectDir, plug
     ...waitingDrafts(env, project(cwd ?? '.')),
   ];
   const skills = closest(wanted, all.map((skill) => ({ ...skill, head: `${skill.name} ${skill.description}` })), SKILLS_SHOWN)
-    .map(({ score, head, body, ...skill }, i) => ({ label: `S${i + 1}`, ...skill, body: cut(body, BODY_LENGTH) }));
+    .map(({ score, head, body, ...skill }, i) => ({ label: `S${i + 1}`, ...skill, description: cut(skill.description, DESCRIPTION_LENGTH), body: cut(body, BODY_LENGTH) }));
   return { skills, memories: await memories(wanted, { cwd, env }) };
 }

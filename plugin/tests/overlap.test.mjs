@@ -64,6 +64,17 @@ test('a draft that waits is compared with too, and is never a place to add to', 
   assert.ok(found.body.includes(FIELDS.solution));
 });
 
+// Catches: a password in a skill's description sent to the second call (review, round 1).
+test('a secret in a description is masked before the description is cut', async () => {
+  const s = setup();
+  const secret = 'postgres://dbuser:hunter2Winter@db.internal/main';
+  write(join(skillsDir(s.env), 'near', 'SKILL.md'), skill('near', `${FIELDS.description} ${secret}`));
+  write(join(skillsDir(s.env), 'at-the-cut', 'SKILL.md'), skill('at-the-cut', `${FIELDS.description.padEnd(368, ' x')} ${secret}`));
+  const found = (await overlap(FIELDS, s.options)).skills;
+  assert.equal(found.length, 2);
+  for (const entry of found) assert.equal(entry.description.includes('hunter2'), false, entry.name);
+});
+
 // Catches: one project's rule added to another project's learned skill, or dropped because the other project has it.
 test('a learned skill or a draft scoped to another project is not shown', async () => {
   const s = setup();

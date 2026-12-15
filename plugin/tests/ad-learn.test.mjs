@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { ad, dispatch, fixture, gitRepo, tmp, write, writeState, snapshot, SESSION } from './helpers.mjs';
 
 const FIELDS = {
@@ -263,12 +263,40 @@ test('a draft that replaces a skill is saved over it, with the old version kept,
   const repo = gitRepo(join(tmp(), 'myproj'));
   makeDraft(home, { scope: 'global' }, { cwd: repo });
   decide(home, 'save learned-date-in-utc', { cwd: repo });
-  assert.ok(makeDraft(home, { name: 'newer', solution: 'A better way.' }, { cwd: repo }).stdout.includes('This replaces learned-date-in-utc.'));
+  assert.ok(makeDraft(home, { name: 'newer', solution: 'A better way.' }, { cwd: repo }).stdout.includes('This replaces learned-date-in-utc, '));
   assert.equal(decide(home, 'save learned-newer --project', { cwd: repo }).status, 1);
   const r = decide(home, 'save learned-newer', { cwd: repo });
   assert.match(r.stdout, /^Saved \(updated\): learned-date-in-utc\n/);
   assert.deepEqual(readdirSync(join(skills(home), 'learned-date-in-utc')).sort(), ['SKILL.md', 'SKILL.md.prev']);
   assert.deepEqual(readdirSync(skills(home)), ['learned-date-in-utc']);
+});
+
+// Catches: the repo's skill overwritten by a draft that was compared with the personal one of the same name (review, round 1).
+test('when a personal skill and one in the repo share a name, a save replaces the one the review named', () => {
+  const home = tmp();
+  const repo = gitRepo(join(tmp(), 'myproj'));
+  const personal = learned(home, 'learned-shared', { scope: 'global' });
+  writeFileSync(personal, readFileSync(personal, 'utf8').replace('Use when learned-shared applies.', FIELDS.description));
+  const inRepo = write(join(repo, '.claude', 'skills', 'learned-shared', 'SKILL.md'), readFileSync(learned(home, 'learned-x', { scope: 'project:myproj' }), 'utf8'));
+  const before = readFileSync(inRepo, 'utf8');
+  const shown = makeDraft(home, { solution: 'NEWERWORD' }, { cwd: repo }).stdout;
+  assert.ok(shown.includes('This replaces learned-shared, ~/.claude/skills/learned-shared/SKILL.md.'), shown.slice(0, 600));
+  assert.equal(decide(home, 'save learned-date-in-utc', { cwd: repo }).status, 0);
+  assert.ok(readFileSync(personal, 'utf8').includes('NEWERWORD'));
+  assert.equal(readFileSync(inRepo, 'utf8'), before);
+});
+
+test('a draft that replaces a skill in a repo is not saved over a personal one of that name from another project', () => {
+  const home = tmp();
+  const repo = gitRepo(join(tmp(), 'myproj'));
+  makeDraft(home, { scope: 'global' }, { cwd: repo });
+  decide(home, 'save learned-date-in-utc --project', { cwd: repo });
+  makeDraft(home, { name: 'newer' }, { cwd: repo });
+  const personal = learned(home, 'learned-date-in-utc');
+  const before = readFileSync(personal, 'utf8');
+  assert.equal(decide(home, 'save learned-newer', { cwd: gitRepo(join(tmp(), 'other')) }).status, 1);
+  assert.equal(readFileSync(personal, 'utf8'), before);
+  assert.deepEqual(draftIds(home), ['learned-newer']);
 });
 
 test('a typed save of an absorb draft adds the shown text to the person\'s skill, and keeps the old file beside it', () => {

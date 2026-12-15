@@ -70,6 +70,7 @@ export function writeDraft(input, { env = process.env, projectDir, replace } = {
   if (!VERDICTS.includes(input.verdict)) return refused(`the verdict is not one of ${VERDICTS.join(', ')}: a dropped draft is not kept`);
 
   let absorb = null;
+  let replaces = '';
   if (input.verdict === 'absorb') {
     const into = input.absorb?.into;
     if (!allowedTarget(into, { env, projectDir })) return refused('the skill to add to is not a SKILL.md in your skills folder or this project\'s: a plugin\'s file is never changed');
@@ -79,7 +80,9 @@ export function writeDraft(input, { env = process.env, projectDir, replace } = {
   } else {
     // What a save would replace: the skill the run named when this project may replace it, else one that says the same.
     const named = listLearned(env, projectDir).find((skill) => skill.name === fields.updates && skill.origin === ORIGIN && isVisibleFrom(skill, input.project));
-    fields.updates = (named ?? sameAs(fields.description, { project: input.project, env, projectDir }))?.name ?? '';
+    const target = named ?? sameAs(fields.description, { project: input.project, env, projectDir });
+    fields.updates = target?.name ?? '';
+    replaces = target?.path ?? ''; // a personal skill and one in the repo can share a name
   }
 
   const checklist = { skill: line(input.checklist?.skill, NAME_LENGTH), memory: line(input.checklist?.memory, NAME_LENGTH), reusable: input.checklist?.reusable !== false, specific: input.checklist?.specific !== false };
@@ -90,7 +93,7 @@ export function writeDraft(input, { env = process.env, projectDir, replace } = {
     session: old?.session ?? line(input.session, NAME_LENGTH),
     project: old?.project ?? line(input.project, NAME_LENGTH),
     worktree: old?.worktree ?? String(input.worktree ?? ''),
-    fields, verdict: input.verdict, reason: line(input.reason, REASON_LENGTH), checklist, absorb,
+    fields, verdict: input.verdict, reason: line(input.reason, REASON_LENGTH), checklist, absorb, replaces,
   };
   const text = JSON.stringify(draft, null, 1);
   if (old) {
@@ -140,7 +143,7 @@ export function renderDraft(draft, { env = process.env, project, worktree } = {}
     const personal = join(skillsDir(env), name, 'SKILL.md');
     const inRepo = isHere ? join(worktree, '.claude', 'skills', name, 'SKILL.md') : '';
     if (f.updates) {
-      lines.push(`This replaces ${f.updates}. The old version is kept beside it as SKILL.md.prev.`);
+      lines.push(`This replaces ${f.updates}, ${tilde(join(draft.replaces, 'SKILL.md'), env)}. The old version is kept beside it as SKILL.md.prev.`);
       typed.push(['To save it', `/ad:learn save ${id}`]);
     } else {
       const recommendRepo = f.scope === 'project' && isHere;

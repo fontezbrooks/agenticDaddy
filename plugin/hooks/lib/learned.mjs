@@ -317,8 +317,9 @@ function noteWritten(session, done, env) {
 // 'updated', name, path }, or { result: 'refused' | 'busy', reason } with nothing written.
 // `session` is the session that saves, `learnedIn` the one the pattern came from.
 // `projectDir` is the project's skills folder: a skill named in `updates` is looked for
-// there too, and with `toProject` a new skill is written there.
-export function saveLearned(fields, { session, project, env = process.env, projectDir, toProject = false, learnedIn = session } = {}) {
+// there too, and with `toProject` a new skill is written there. `replaces` is the folder of
+// the skill in `updates`: without it, the first of that name is meant.
+export function saveLearned(fields, { session, project, env = process.env, projectDir, toProject = false, learnedIn = session, replaces } = {}) {
   try {
     learnPath(session, env);
   } catch {
@@ -333,8 +334,8 @@ export function saveLearned(fields, { session, project, env = process.env, proje
   let result;
   if (f.updates) {
     if (!f.updates.startsWith(PREFIX) || !SLUG.test(f.updates)) return refused('updates names something that is not a learned skill');
-    const skill = listLearned(env, projectDir).find((entry) => entry.name === f.updates);
-    if (!skill) return refused('updates names a learned skill that does not exist');
+    const skill = listLearned(env, projectDir).find((entry) => entry.name === f.updates && (!replaces || entry.path === replaces));
+    if (!skill) return refused('the learned skill it replaces is not there, or is stored in another project\'s repo');
     // Checked before the skill's lock is made: nothing is written into a folder this plugin does not own.
     if (skill.origin !== ORIGIN) return refused(`agenticDaddy did not write ${f.updates}, so it is left alone`);
     if (!isVisibleFrom(skill, project)) return refused(`${f.updates} belongs to another project, so it is left alone`);

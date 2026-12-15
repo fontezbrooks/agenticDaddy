@@ -136,8 +136,12 @@ function save(ctx) {
   try {
     const done = one.absorb
       ? absorb(one.absorb.into, { title: one.fields.title, addition: one.absorb.addition }, { session: ctx.session, projectDir })
-      : saveLearned(one.fields, { session: ctx.session, project: one.project, projectDir, toProject, learnedIn: one.session || ctx.session });
-    if (!['new', 'updated', 'absorbed'].includes(done.result)) return refuse(`Not saved: ${done.reason}. The draft still waits. Nothing was written.`);
+      : saveLearned(one.fields, { session: ctx.session, project: one.project, projectDir, toProject, learnedIn: one.session || ctx.session, replaces: one.replaces });
+    if (!['new', 'updated', 'absorbed'].includes(done.result)) {
+      // The skill it changes can be in another worktree, or one that is gone.
+      const again = one.absorb || one.replaces ? ` To compare it with the skills that are here: ad.mjs learn draft --replace ${id}` : '';
+      return refuse(`Not saved: ${done.reason}. The draft still waits. Nothing was written.${again}`);
+    }
     removeDraft(id);
     useUp(ctx);
     const after = done.result === 'absorbed' ? `The file as it was: ${done.path}.prev`

@@ -185,7 +185,7 @@ test('a draft that replaces a skill says which, and offers no place', () => {
   const env = home();
   saveLearned(FIELDS, { session: 'session-a', project: 'proj', env });
   const text = shown(env, { fields: { ...FIELDS, updates: 'learned-date-in-utc' } });
-  assert.match(text, /This replaces learned-date-in-utc\. The old version is kept beside it as SKILL\.md\.prev\./);
+  assert.match(text, /This replaces learned-date-in-utc, ~\/\.claude\/skills\/learned-date-in-utc\/SKILL\.md\. The old version is kept beside it as SKILL\.md\.prev\./);
   assert.equal(text.includes('--project'), false);
 });
 
