@@ -1,4 +1,4 @@
-// A folder of Markdown files addressed by key ("ad/handoff" -> <dir>/ad/handoff.md).
+// A folder of Markdown files addressed by key ("ad/notes/x" -> <dir>/ad/notes/x.md).
 // Both backends are built from this. Options:
 //   writable(key)  which keys may be saved or removed (default: all)
 //   hidden(key)    keys this store never shows or reads (default: none)
@@ -12,11 +12,13 @@ import { writeAtomic } from '../hooks/lib/state.mjs';
 export const OURS = 'ad/';
 const KEY = /^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/;
 
+export const isKey = (key) => typeof key === 'string' && KEY.test(key);
+
 export function fileStore(dir, { writable = () => true, hidden = () => false, prefix = '' } = {}) {
   const root = resolve(dir);
 
   function pathFor(key) {
-    if (typeof key !== 'string' || !KEY.test(key)) throw new Error(`invalid memory key: ${JSON.stringify(key)}`);
+    if (!isKey(key)) throw new Error(`invalid memory key: ${JSON.stringify(key)}`);
     if (hidden(key) || !key.startsWith(prefix)) return null;
     const path = resolve(root, `${key.slice(prefix.length)}.md`);
     if (!path.startsWith(root + sep)) throw new Error(`invalid memory key: ${JSON.stringify(key)}`);
@@ -37,7 +39,7 @@ export function fileStore(dir, { writable = () => true, hidden = () => false, pr
       if (entry.isDirectory()) return keys(path);
       if (!entry.name.endsWith('.md')) return [];
       const key = prefix + path.slice(root.length + 1, -3).split(sep).join('/');
-      return KEY.test(key) && !hidden(key) ? [{ key, path }] : [];
+      return isKey(key) && !hidden(key) ? [{ key, path }] : [];
     });
   }
 

@@ -15,7 +15,7 @@ const runs = Number(values.runs);
 
 const repo = gitRepo();
 const home = tmp();
-write(join(repo, '.serena', 'memories', 'ad', 'handoff.md'), 'Next: nothing.\n');
+write(join(repo, '.serena', 'memories', 'ad', 'handoff', 'main.md'), 'Next: nothing.\n');
 const transcript = join(import.meta.dirname, 'fixtures', 'transcript', 'session.jsonl');
 const at = { session_id: SESSION, cwd: repo, transcript_path: transcript };
 const edit = fixture('PostToolUse/edit.json');

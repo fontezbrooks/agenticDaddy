@@ -9,12 +9,14 @@ import { read, update, root, gitInfo, project, kind, sessionKind } from '../lib/
 import { parseHeader } from '../lib/record.mjs';
 import { activePlan, planLine, isOpen } from '../lib/plans.mjs';
 import { memory } from '../../memory/index.mjs';
+import { handoffKey, isHandoff } from '../../memory/handoff.mjs';
 import { STACK_RULES, bunLine } from '../lib/stack.mjs';
 import { listLearned, logPath, readLog, spentThisMonth, monthLimit, isVisibleFrom, RUN_USD, ORIGIN } from '../lib/learned.mjs';
 
 const CAP = 6000;
 const HANDOFF_CAP = 1200;
 const NAMES_CAP = 600;
+const OTHER_HANDOFFS = 5;
 const TRIMMED = '\n[record trimmed]';
 // Learned skills: five lines in at most 700 characters, and one line when learning failed
 // three times in a row or spent the month's limit. When the start text is full, the five
@@ -92,21 +94,28 @@ export function lastRecord(projectName, worktree) {
   return '';
 }
 
-// The handoff (up to 1,200 characters) and the names of this project's memories.
+// The handoff of this branch (up to 1,200 characters), the names of the newest ones of other
+// branches, and the names of this project's other memories.
 export async function fromMemory(cwd, env) {
   try {
     const store = await memory({ cwd, env });
-    const handoff = (await store.load({ scope: 'project', key: 'ad/handoff' }))?.trim().slice(0, HANDOFF_CAP) ?? '';
-    const names = (await store.list({ scope: 'project' })).map((entry) => entry.key).sort().join(', ').slice(0, NAMES_CAP);
-    return { handoff, names };
+    const key = handoffKey(cwd);
+    const handoff = (await store.load({ scope: 'project', key }))?.trim().slice(0, HANDOFF_CAP) ?? '';
+    const entries = await store.list({ scope: 'project' });
+    const names = entries.map((entry) => entry.key).filter((name) => !isHandoff(name)).sort().join(', ').slice(0, NAMES_CAP);
+    const others = entries.filter((entry) => isHandoff(entry.key) && entry.key !== key).sort((a, b) => b.updated.localeCompare(a.updated));
+    const more = others.length - OTHER_HANDOFFS;
+    const shown = others.slice(0, OTHER_HANDOFFS).map((entry) => `${entry.key} (${entry.updated.slice(0, 10)})`).join(', ');
+    return { key, handoff, names, others: `${shown}${more > 0 ? `, and ${more} more` : ''}` };
   } catch {
-    return { handoff: '', names: '' }; // a failing backend never stops the rest from printing
+    return { key: '', handoff: '', names: '', others: '' }; // a failing backend never stops the rest from printing
   }
 }
 
-export function memoryText({ handoff, names }) {
+export function memoryText({ key, handoff, names, others }) {
   return [
-    handoff && `Handoff from the last /ad:save (memory ad/handoff):\n${handoff}`,
+    handoff && `Handoff from the last /ad:save here (memory ${key}):\n${handoff}`,
+    others && `Handoffs of other branches (names only; \`ad.mjs memory load <name>\` prints one): ${others}`,
     names && `This project's memories (names only; read one when it matches the task): ${names}`,
   ].filter(Boolean).join('\n');
 }

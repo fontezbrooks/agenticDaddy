@@ -51,6 +51,15 @@ for (const name of BACKENDS) {
     assert.ok(!Number.isNaN(Date.parse(listed[0].updated)));
   });
 
+  // Phase 7: one handoff per branch. A branch can be named like a folder of another one's key.
+  test(`${name}: handoff keys made from branch names are kept apart`, async () => {
+    const m = await open(name);
+    const keys = ['ad/handoff', 'ad/handoff/main', 'ad/handoff/feat/a.b-c_d', 'ad/handoff/feat/export/v2', 'ad/handoff/HEAD/repo-1a2b3c4d'];
+    for (const key of keys) await m.save({ scope: 'project', key, text: key });
+    for (const key of keys) assert.equal(await m.load({ scope: 'project', key }), key);
+    assert.deepEqual((await m.list({ scope: 'project' })).map((e) => e.key).sort(), [...keys].sort());
+  });
+
   test(`${name}: remove makes load return null`, async () => {
     const m = await open(name);
     await m.save({ scope: 'project', key: 'ad/handoff', text: 'x' });

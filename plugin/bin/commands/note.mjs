@@ -2,11 +2,12 @@
 // (plugin spec 6.5, 6.8). A note lives in the session state, which the load rule reprints
 // after compaction. A ruling also goes into the plan file, so the next session has it.
 // --save is the one form that writes memory: the summary and the person's notes become the
-// session record's summary and the project's handoff (plugin spec 6.11, 8.4).
+// session record's summary and the branch's handoff (plugin spec 6.11, 8.4).
 import { readFileSync } from 'node:fs';
 import { update, writeAtomic } from '../../hooks/lib/state.mjs';
 import { mask } from '../../hooks/lib/mask.mjs';
 import { memory } from '../../memory/index.mjs';
+import { handoffKey } from '../../memory/handoff.mjs';
 import { context, findPlan, refuse, oneLine, stdin, UsageError, EXIT } from './context.mjs';
 
 const TEXT_LENGTH = 300;
@@ -29,13 +30,12 @@ function withRuling(text, line) {
 const TRIED = 'tried: ';
 const USAGE = 'Usage: ad.mjs note [--ruling | --tried] "<text>", or ad.mjs note --list [--tried], or ad.mjs note --save with the text on standard input';
 
-const HANDOFF = 'ad/handoff';
 const SUMMARY_LENGTH = 1000;
 // load prints 1,200 characters of the handoff: this line, one line break and the text.
 const HANDOFF_LINE = 199;
 
-// Where the handoff came from. Every worktree of a repo shares one handoff, so a session in
-// another worktree has to see which one wrote it. A long worktree path is cut from its start.
+// Where the handoff came from: a branch can be checked out in another worktree later, and any
+// session can read it by its name. A long worktree path is cut from its start.
 function handoffLine(ctx) {
   const at = new Date().toISOString();
   const line = (worktree) => `Saved ${at}. Branch ${ctx.git?.branch || 'none'}. Worktree ${worktree}. Session ${ctx.session}.`;
@@ -56,8 +56,9 @@ async function save(ctx) {
   update(ctx.session, (s) => ({ ...s, summary: text }));
   try {
     const store = await memory({ cwd: process.cwd() });
-    await store.save({ scope: 'project', key: HANDOFF, text: `${handoffLine(ctx)}\n${text}\n` });
-    console.log(`Saved. ${HANDOFF} (${store.name})`);
+    const key = handoffKey(process.cwd());
+    await store.save({ scope: 'project', key, text: `${handoffLine(ctx)}\n${text}\n` });
+    console.log(`Saved. ${key} (${store.name})`);
     return EXIT.ok;
   } catch (error) {
     return refuse(`The summary is in the session record. The handoff was not written: ${error.message}`);

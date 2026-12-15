@@ -101,13 +101,25 @@ function findGit(dir) {
   }
 }
 
-function branchOf(gitDir) {
+const ON_BRANCH = 'ref: refs/heads/';
+
+function headOf(gitDir) {
   try {
-    const head = readFileSync(join(gitDir, 'HEAD'), 'utf8').trim();
-    return head.startsWith('ref: refs/heads/') ? head.slice('ref: refs/heads/'.length) : head.slice(0, 12);
+    return readFileSync(join(gitDir, 'HEAD'), 'utf8').trim();
   } catch {
     return '';
   }
+}
+
+function branchOf(gitDir) {
+  const head = headOf(gitDir);
+  return head.startsWith(ON_BRANCH) ? head.slice(ON_BRANCH.length) : head.slice(0, 12);
+}
+
+// The branch `dir` is on, or null on a detached HEAD and outside a repo.
+export function branchName(dir) {
+  const found = findGit(dir);
+  return found && headOf(found.gitDir).startsWith(ON_BRANCH) ? branchOf(found.gitDir) : null;
 }
 
 export function project(cwd) {

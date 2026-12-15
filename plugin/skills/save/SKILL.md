@@ -8,7 +8,7 @@ allowed-tools: Bash(ad.mjs:*)
 
 # /ad:save
 
-Write down where the work stands, so a session that knows nothing can go on from it. The text goes into this session's record and becomes the project's handoff, which the next session start prints.
+Write down where the work stands, so a session that knows nothing can go on from it. The text goes into this session's record and becomes the handoff of this branch, which the next session on it prints.
 
 The person's notes: $ARGUMENTS
 
@@ -55,7 +55,7 @@ What this session changed, read from its state and from git just now:
 
 ## Where the handoff is kept
 
-In a repo that has a `.serena/` folder, the handoff is the file `.serena/memories/ad/handoff.md`, and each note is a file under `.serena/memories/ad/notes/`. They show in `git status` as untracked files. `/ad:git` never stages them. To hide them, the person adds the line `.serena/memories/ad/` to the repo's `.gitignore`, or to `.git/info/exclude` to keep the line out of the repo. Say this only when the person asks about those files.
+In a repo that has a `.serena/` folder, the handoff is the file `.serena/memories/ad/handoff/<branch>.md`, one for each branch, and each note is a file under `.serena/memories/ad/notes/`. They show in `git status` as untracked files. `/ad:git` never stages them. To hide them, the person adds the line `.serena/memories/ad/` to the repo's `.gitignore`, or to `.git/info/exclude` to keep the line out of the repo. Say this only when the person asks about those files.
 
 ## Stop
 
