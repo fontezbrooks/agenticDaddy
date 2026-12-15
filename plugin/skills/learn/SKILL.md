@@ -1,6 +1,6 @@
 ---
 name: learn
-description: Use when a session solved something worth keeping as a learned skill, or to review, save or drop the drafts that wait, list the learned skills, or remove one with forget.
+description: Use when a session solved something worth keeping as a learned skill, or to review the drafts that wait, list the learned skills or forget one by name.
 disallowed-tools: Edit, Write, MultiEdit, NotebookEdit
 allowed-tools: Bash(ad.mjs:*)
 ---
