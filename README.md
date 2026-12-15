@@ -15,6 +15,22 @@ To hide them, add this line to the repo's `.gitignore`, or to `.git/info/exclude
 
 A repo with no `.serena/` folder gets none. Its memories go to `~/.serena/memories/global/ad/projects/<project>/`.
 
+**One handoff for each branch.** Worktrees of one repo share their memories, so each branch has a handoff of its own. A session start prints the one for the branch you are on, and names the newest five of the others. `ad.mjs memory load ad/handoff/<branch>` prints one of those. On a detached HEAD the handoff belongs to the worktree. Handoffs of merged branches stay until you delete the file.
+
+## Who is there
+
+The plugin asks you questions when you are there, and decides by itself when nobody is. You are there in a terminal, an Orca chat, the Code tab of the desktop app and the VS Code extension. Nobody is there in `claude -p`, an SDK script, a scheduled run of the desktop app and an Orca worker.
+
+**Orca automations.** Orca gives an automation the same environment as your chats, so only its prompt tells them apart. Start the prompt of a scheduled automation with this sentence:
+
+```
+You are running as an unattended Orca automation.
+```
+
+Without it the run counts as you: it asks questions nobody answers, and its standard plans wait. Runs that Orca starts on an event or at a set time are recognised without it. When you write into a chat an automation started, you count as there again.
+
+**With nobody there** small and standard plans run. A large plan stops and waits: the next session in that worktree shows it, and you approve it by typing `/ad:implement`. An automation can't run `ad.mjs memory migrate --apply`.
+
 ## Expert panel
 
 `/ad:panel` reviews one document before you build on it: a spec, a design doc, a plan or a product note. It changes nothing.

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { handoffKey } from '../memory/handoff.mjs';
 import { memory, BACKENDS } from '../memory/index.mjs';
-import { ad, dispatch, fixture, git, gitRepo, tmp, write } from './helpers.mjs';
+import { ad, body, task, dispatch, fixture, git, gitRepo, tmp, write } from './helpers.mjs';
 
 const on = (branch) => {
   const repo = gitRepo();
@@ -56,7 +56,7 @@ test('outside a git repo there is one handoff', () => {
 
 const FILES = { AGENTICDADDY_MEMORY: 'files' };
 function save(home, cwd, text, extra = FILES) {
-  const session = `saving-${text.replace(/\W/g, '')}`;
+  const session = `saving-${text.replace(/\W/g, '').slice(0, 40)}`;
   dispatch('UserPromptExpansion', { ...fixture('verb/user-prompt-expansion.json'), session_id: session, cwd, command_name: 'ad:save', command_args: '', prompt: '/ad:save' }, home);
   const r = ad(['note', '--save'], { home, cwd, input: text, extra: { ...extra, CLAUDE_CODE_SESSION_ID: session } });
   assert.equal(r.status, 0, r.stderr);
@@ -78,7 +78,7 @@ test('two worktrees that share a store each keep and read their own handoff, and
     assert.ok(inA.includes('WORK-OF-A') && !inA.includes('WORK-OF-B'), inA);
     assert.ok(inB.includes('WORK-OF-B') && !inB.includes('WORK-OF-A'), inB);
     const today = new Date().toISOString().slice(0, 10);
-    assert.ok(inA.includes(`\nHandoffs of other branches (names only; \`ad.mjs memory load <name>\` prints one): ad/handoff/feat/b (${today})`), inA);
+    assert.ok(inA.includes(`\nHandoffs of other branches (\`ad.mjs memory load <name>\` prints one): ad/handoff/feat/b (${today})`), inA);
     assert.ok(ad(['load'], { home, cwd: b, extra }).stdout.includes(`ad/handoff/main (${today})`));
   }
 });
@@ -108,4 +108,23 @@ test('at most five other handoffs are named, the newest first, and they are not 
   assert.equal(line.match(/ad\/handoff\/feat\/\d\d \(/g).length, 5);
   assert.match(line, /, and 35 more$/);
   assert.match(out, /matches the task\): ad\/notes\/vpn$/m);
+});
+
+// Everything a start can hold, all at once. Catches: the names of other branches' handoffs pushing
+// the last record out of the 6,000 characters.
+test('with a full handoff, seven other branches, thirty notes and an open plan, the start still holds the last record', () => {
+  const home = tmp();
+  const repo = gitRepo();
+  const dir = join(home, '.claude', 'agenticdaddy', 'memory', 'projects', repo.split('/').at(-1), 'ad');
+  for (let i = 0; i < 7; i++) write(join(dir, 'handoff', 'fontezbrooks', `some-longer-branch-name-${i}.md`), 'x');
+  for (let i = 0; i < 30; i++) write(join(dir, 'notes', `a-note-with-a-longer-name-${i}.md`), 'x');
+  assert.equal(ad(['plan', 'new', '--size', 'small'], { home, cwd: repo, input: body([task(1)]) }).status, 0);
+  save(home, repo, `Next: ${'h'.repeat(990)}`);
+  dispatch(['Stop', 'save'], { ...fixture('Stop/stop.json'), session_id: 'last', cwd: repo, last_assistant_message: 'THE-LAST-MESSAGE' }, home, FILES);
+  const out = start(home, repo);
+  assert.ok(out.length <= 6000);
+  assert.ok(out.includes('THE-LAST-MESSAGE'), out.slice(out.indexOf('<last-session')));
+  // Both lists together keep to the room the memory names had before.
+  const lists = out.match(/prints one\): (.*)\n.*matches the task\): (.*)/);
+  assert.ok(lists[1].length + lists[2].length <= 600, `${lists[1].length} + ${lists[2].length}`);
 });

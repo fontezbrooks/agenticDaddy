@@ -61,3 +61,7 @@ export function words(segment) {
   while (out.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(out[0]) || out[0] === 'sudo' || out[0] === 'command')) out.shift();
   return out;
 }
+
+// The command without the text of its heredocs, for a rule that asks what was run. Guard reads the
+// whole command: a heredoc can be what a shell runs.
+export const withoutHeredocs = (command) => command.replace(/<<-?[ \t]*(['"]?)(\w+)\1([^\n]*)\n(?:[\s\S]*?\n)??[ \t]*\2(?=\n|$)/g, '$3');

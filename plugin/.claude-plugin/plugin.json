@@ -1,7 +1,7 @@
 {
   "name": "ad",
-  "version": "0.7.0",
-  "description": "agenticDaddy: one path of quality expectations for every Claude Code session. Phase 5 adds learning: after debugging, research or a correction, one capped run turns what the session found into a skill, checks it a second time and saves it. You get a message with each new skill and the line that disables it, and /ad:learn lists them. A prompt enhancer turns a vague request you type into a full prompt: it asks what is missing, shows you the result and goes on. Phase 6 adds /ad:panel: four or five expert lenses review a spec, a plan or a product note and return one findings table. Beside /ad:brainstorm, /ad:design, /ad:plan, /ad:implement, /ad:verify, /ad:task, /ad:troubleshoot, /ad:git, /ad:save, /ad:load and /ad:rules.",
+  "version": "0.8.0",
+  "description": "agenticDaddy: one path of quality expectations for every Claude Code session. Phase 5 adds learning: after debugging, research or a correction, one capped run turns what the session found into a skill, checks it a second time and saves it. You get a message with each new skill and the line that disables it, and /ad:learn lists them. A prompt enhancer turns a vague request you type into a full prompt: it asks what is missing, shows you the result and goes on. Phase 6 adds /ad:panel: four or five expert lenses review a spec, a plan or a product note and return one findings table. Phase 7 hardens it: a plan's checks pass the same rules as a typed command, a test must really fail first, large plans wait for a person, and each branch has its own handoff. Beside /ad:brainstorm, /ad:design, /ad:plan, /ad:implement, /ad:verify, /ad:task, /ad:troubleshoot, /ad:git, /ad:save, /ad:load and /ad:rules.",
   "author": {
     "name": "Fontez Brooks"
   },
@@ -21,7 +21,7 @@
     "disabled": {
       "type": "string",
       "title": "Rules to turn off",
-      "description": "Comma-separated rule names: load, guard, edits, verify, save, verb, learn, tell, enhance. AGENTICDADDY_DISABLED overrides it.",
+      "description": "Comma-separated rule names: load, guard, edits, verify, save, verb, learn, tell, enhance, who. AGENTICDADDY_DISABLED overrides it.",
       "default": ""
     },
     "memory_backend": {

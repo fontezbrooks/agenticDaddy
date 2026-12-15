@@ -224,6 +224,27 @@ test('a Bash command that runs ad.mjs red from a path that holds the word test d
   assert.equal(readState(home).unverified, false);
 });
 
+// Seen live in phase 7: an apostrophe in the plan's text made the rest of it one segment that holds
+// "node --test". Catches: writing a plan, a note or a file taken for a check that passed.
+test('the text of a heredoc is no check, and a check beside one still is', () => {
+  for (const command of [
+    "ad.mjs plan new --size small <<'PLAN'\n  Change: end the user's sessions.\n  Check: node --test test/a.test.mjs\nPLAN",
+    "ad.mjs note --save <<'AD_SAVE'\nnpm test\nAD_SAVE",
+    'cat > run.sh <<-"END" && chmod +x run.sh\n\tnpm test\n\tEND',
+  ]) {
+    const home = tmp();
+    edit(home, join(repo, 'src', 'a.ts'));
+    bash(home, command);
+    assert.deepEqual([readState(home).unverified, readState(home).checks], [true, []], command);
+  }
+  for (const command of ["cat > a.txt <<'E'\nit's text\nE\nnpm test", 'cat <<E && npm test\nx\nE']) {
+    const home = tmp();
+    edit(home, join(repo, 'src', 'a.ts'));
+    bash(home, command);
+    assert.equal(readState(home).unverified, false, command);
+  }
+});
+
 test('an interrupted check is not recorded as a failure', () => {
   const home = tmp();
   dispatch('PostToolUseFailure', { ...bashFail, session_id: SESSION, cwd: repo, tool_input: { command: 'npm test' }, error: 'interrupted', is_interrupt: true }, home);

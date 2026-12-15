@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname, normalize, isAbsolute } from 'node:path';
 import { update, gitInfo } from '../lib/state.mjs';
 import { recordCheck } from '../lib/checks.mjs';
-import { parts, segments, words } from '../lib/shell.mjs';
+import { parts, segments, words, withoutHeredocs } from '../lib/shell.mjs';
 
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const NO_CHECK_NEEDED = /\.(md|txt)$/i;
@@ -95,8 +95,9 @@ function recordEdit(input) {
 }
 
 function recordBash(input, failed) {
-  const command = input.tool_input?.command;
-  if (typeof command !== 'string' || input.is_interrupt || !isCheck(command, input.cwd)) return;
+  if (typeof input.tool_input?.command !== 'string' || input.is_interrupt) return;
+  const command = withoutHeredocs(input.tool_input.command);
+  if (!isCheck(command, input.cwd)) return;
   // A background launch reports that the command started, not how it ended.
   if (input.tool_input.run_in_background || input.tool_response?.backgroundTaskId) return;
   if (!failed && !successProvesCheck(command, input.cwd)) return;
