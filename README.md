@@ -1,6 +1,117 @@
 # agenticDaddy
 My Personal Agentic Framework and Harness 
 
+A Claude Code plugin. It gives every session the same working rules, remembers where you left off, and adds thirteen `/ad:` commands.
+
+## Start here
+
+**1. Install it.** In a terminal:
+
+```
+claude plugin install ad --marketplace fontezbrooks/agenticDaddy --config profile=observe
+```
+
+`observe` is for the first week: the plugin works, but it stops nothing. Leave `--config profile=observe` out to have everything on at once. You need Node 20.11 or newer.
+
+**2. Start a new session** in a repo of yours and say: "Run `ad.mjs doctor`." It prints one line for each part that works, and says what to do about one that doesn't. "No record yet" is normal on the first day.
+
+**3. Work as you always do.** You don't have to type a command. Session records are saved and loaded by themselves.
+
+**4. Before you stop,** type `/ad:save` and then `/clear`. The next session on that branch starts with what you saved.
+
+## What to type
+
+| You want to | Type |
+|---|---|
+| Think something through, with no change | `/ad:brainstorm should slugs keep accents?` |
+| Have a small job done now | `/ad:implement trim the dashes in slugify` |
+| Have one whole job done, start to finish | `/ad:task add a discount to the cart, with tests` |
+| See a plan first, then approve it | `/ad:plan add a discount to the cart`, then `/ad:implement` |
+| Build something big | `/ad:design accounts`, then `/ad:panel`, `/ad:plan`, `/ad:implement` |
+| Know why something fails | `/ad:troubleshoot the sync test fails` |
+| Have it fixed too | `/ad:troubleshoot --fix the sync test fails` |
+| Have proof that it works | `/ad:verify` |
+| Commit what this session changed | `/ad:git` |
+| Stop for today | `/ad:save`, then `/clear` |
+| Find something from an old session | `/ad:load vpn staging` |
+
+**A normal day:** `/ad:brainstorm` an idea. `/ad:plan` it. Read the plan. `/ad:implement` to approve and run it. `/ad:git` to commit. `/ad:save`, `/clear`.
+
+## All commands
+
+| Command | What it does | Changes code |
+|---|---|---|
+| `/ad:brainstorm <question>` | Thinks with you. Ends with what was decided, what is open and what to type next | No |
+| `/ad:design <topic>` | Writes a design doc for large work, in `docs/design/` | Only the doc |
+| `/ad:panel [path]` | Reviews a doc through four or five expert lenses | No |
+| `/ad:plan <change>` | Writes a plan with tasks, tests and checks | No |
+| `/ad:implement` | Approves the waiting plan and runs it, task by task | Yes |
+| `/ad:implement <job>` | Does this job now. A waiting plan is left alone | Yes |
+| `/ad:task <job>` | One job from start to finish: plan, change, test, proof | Yes |
+| `/ad:troubleshoot <problem>` | Finds the cause. With `--fix` it repairs it | Only with `--fix` |
+| `/ad:verify` | Runs the checks now and shows the result. `--review` adds a reviewer | To fix what fails |
+| `/ad:git` | Commits this session's files, and nothing else. Pushes only when you say so | No |
+| `/ad:save [notes]` | Writes down where you are, for the next session on this branch | No |
+| `/ad:load [words]` | Shows the last session, or searches all of them | No |
+| `/ad:learn` | Keeps a lesson from this session. `list`, `disable` and `enable` manage them | No |
+| `/ad:rules` | Coding rules per language: `list`, `install`, `uninstall` | No |
+
+Only you can start `git`, `save` and `rules`. Claude may start the others when they fit.
+
+## Plans and approval
+
+| Size | What happens |
+|---|---|
+| A few lines | No plan |
+| Small: up to 3 tasks and 5 files | The plan is approved by itself |
+| Standard | Waits for your `/ad:implement`. A typed `/ad:task` approves one |
+| Large | Always waits for your `/ad:implement` |
+
+A task is ticked by a script, after the script ran its check. A new test must fail first. Plans are in `~/.claude/agenticdaddy/plans/`, not in your repo.
+
+## What it does without being asked
+
+- **At the start** it shows the last session, the handoff of this branch and an open plan.
+- **It stops dangerous commands:** a forced push to `main`, `git reset --hard` with unsaved work, `rm -rf` outside the project, skipping commit hooks, AI attribution in a commit.
+- **At the end of a turn** it asks Claude once to run the checks, when code changed and nothing was checked.
+- **It turns a vague request into a full one,** and shows it to you ([more](#prompt-enhancer)).
+- **It learns.** This is the one part that costs extra: at most $20 a month ([more](#learning)).
+
+## Profiles, and how to switch it off
+
+| Profile | What runs |
+|---|---|
+| `standard` | Everything |
+| `observe` | Everything, but nothing is stopped and no request is rewritten. What it would have done is in `~/.claude/agenticdaddy/observe.jsonl` |
+| `minimal` | No check at the end of a turn, and no enhancer. Dangerous commands are still stopped |
+
+| To | Do this |
+|---|---|
+| Change the profile for good | `/plugin configure ad@agenticdaddy`, then start a new session |
+| Change it for one session | `AGENTICDADDY_PROFILE=minimal claude` |
+| Switch one part off for one session | `AGENTICDADDY_DISABLED=enhance,learn claude` |
+| Switch all of it off for one session | `AGENTICDADDY=off claude` |
+| Switch all of it off for good | `/plugin disable ad@agenticdaddy` |
+| Remove it | `/plugin uninstall ad@agenticdaddy` |
+
+The parts are `load`, `guard`, `edits`, `verify`, `save`, `verb`, `learn`, `tell`, `enhance` and `who`.
+
+In every profile a plan's own checks go through the `guard` rules.
+
+After removing it, your files are still there: `~/.claude/agenticdaddy/` (records, plans, logs), the learned skills in `~/.claude/skills/learned-*`, and the memories in `.serena/memories/ad/` or `~/.serena/memories/global/ad/`.
+
+## When something is wrong
+
+Say "Run `ad.mjs doctor`" in a session. Without a session, in a terminal:
+
+```
+node "$(command ls -td ~/.claude/plugins/cache/agenticdaddy/ad/*/ | head -1)bin/ad.mjs" doctor
+```
+
+It changes nothing and calls no model.
+
+The rest of this page is the detail, part by part.
+
 ## Memory files in a repo
 
 `/ad:save` writes a handoff, and `ad.mjs remember` keeps a note. Both are Markdown files in Serena's memory folders, so Serena's own tools read them too.

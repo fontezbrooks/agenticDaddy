@@ -13,7 +13,7 @@ import { context, UsageError, EXIT } from './context.mjs';
 
 const PLUGIN_ROOT = join(import.meta.dirname, '..', '..');
 const KEY = 'ad@agenticdaddy';
-const INSTALL = `In Claude Code, type /plugin marketplace add fontezbrooks/agenticDaddy and then /plugin install ${KEY}. Then start a new session.`;
+const INSTALL = 'In a terminal: claude plugin install ad --marketplace fontezbrooks/agenticDaddy. Then start a new session.';
 const LEAST_NODE = [20, 11]; // import.meta.dirname
 const RUNS = 10;
 const FAILURES = 3;

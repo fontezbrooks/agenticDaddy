@@ -37,7 +37,7 @@ test('not installed and not in a session: it fails, and says how to install', ()
   const r = doctor(tmp(), { extra: NO_SESSION });
   assert.equal(r.status, 1);
   assert.match(line(r, 'Plugin'), /^FAIL .*not installed/);
-  assert.match(advice(r, 'Plugin'), /\/plugin marketplace add fontezbrooks\/agenticDaddy.*\/plugin install ad@agenticdaddy/);
+  assert.match(advice(r, 'Plugin'), /claude plugin install ad --marketplace fontezbrooks\/agenticDaddy/);
   assert.match(r.stdout, /\n1 check failed\.\n$/);
 });
 
