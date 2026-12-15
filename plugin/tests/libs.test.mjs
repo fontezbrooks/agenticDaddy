@@ -311,3 +311,105 @@ test('a digest of 70,000 characters is cut to 60,000 and keeps the newest line',
   assert.ok(d.text.endsWith(`USER: 69 ${'x'.repeat(990)}\n`));
   assert.equal(d.prompts, 70); // the count is of the stretch, not of what was kept
 });
+
+// --- phase 5: four more shapes for the masker (plan T2) ---
+// Every value below is made up. Each test names one direction: a secret that must go, or
+// ordinary text that must stay as it is.
+
+// Catches: a password or key typed as an assignment, written into a learned skill.
+test('masks the value of a NAME=value or NAME: value whose name says it is a secret, and keeps the name', () => {
+  const cases = [
+    ['DB_PASSWORD=hunter2-Winter', 'DB_PASSWORD=[masked]'],
+    ['export AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMIK7MDENGbPxRfiCYEXAMPLEKEY', 'export AWS_SECRET_ACCESS_KEY=[masked]'],
+    ['STRIPE_API_KEY=rk_live_51Habc &&', 'STRIPE_API_KEY=[masked] &&'],
+    ['MYSQL_PASSWD=Tr0ub4dor', 'MYSQL_PASSWD=[masked]'],
+    ['client_secret: 8f14e45fceea167a5a36dedd4bea2543', 'client_secret: [masked]'],
+    ['"password": "correct horse battery"', '"password": "[masked]"'],
+    ["API_KEY = 'abcdefghijkl'", "API_KEY = '[masked]'"],
+    ['curl -H "X-Auth-Token: 9a8b7c6d5e4f"', 'curl -H "X-Auth-Token: [masked]"'],
+    ['PASSWORD="p@ss word"', 'PASSWORD="[masked]"'],
+  ];
+  for (const [text, masked] of cases) assert.equal(mask(text), masked, text);
+});
+
+// Catches: records and digests made unreadable, so nobody trusts the masker's output.
+test('leaves ordinary assignments, code and prose about secrets unchanged', () => {
+  const same = [
+    'TOKEN_COUNT=42',
+    'TOKEN_COUNT=5',
+    'max_tokens: 4096',
+    'MAX_TOKENS=100000 and TOKEN_LIMIT=2.5',
+    'the password field is required',
+    'Set the password: it must be long.',
+    'A note on tokens: remember to rotate them.',
+    'tokenizer=sentencepiece',
+    'password: string;',
+    'const token = getToken();',
+    'token = response.json()["access"]',
+    'PASSWORD=$DB_PASSWORD',
+    'API_KEY=${API_KEY}',
+    'api_key=<your key>',
+    'secret: process.env.SECRET',
+    'token_endpoint=https://auth.example.com/oauth/token',
+    'SECRET_FILE=/run/secrets/db',
+    'USE_TOKEN=true',
+    'password=null',
+    'if (!password) return "missing password";',
+    '<input name="password" type="password">',
+  ];
+  for (const text of same) assert.equal(mask(text), text, text);
+});
+
+// Catches: a database password from a connection string typed into a command.
+test('masks the password in a URL and keeps the user and the host', () => {
+  assert.equal(mask('psql postgres://app:S3cr3t!pw@db.internal:5432/main'), 'psql postgres://app:[masked]@db.internal:5432/main');
+  assert.equal(mask('redis://default:abc123@cache:6379'), 'redis://default:[masked]@cache:6379');
+});
+
+test('a URL with a user and no password, a port, or an @ in its path is not changed', () => {
+  const same = ['ssh://git@github.com/owner/repo.git', 'https://example.com:8080/path', 'http://localhost:3000/@scope/pkg', 'git@github.com:owner/repo.git', 'mailto:someone@example.com'];
+  for (const text of same) assert.equal(mask(text), text, text);
+});
+
+test('masks what follows Bearer in a header and keeps the word', () => {
+  assert.equal(mask('Authorization: Bearer mF_9.B5f-4.1JqM9xYz77'), 'Authorization: Bearer [masked]');
+  assert.equal(mask('-H "authorization: bearer 0a1b2c3d4e5f6a7b8c9d"'), '-H "authorization: bearer [masked]"');
+});
+
+test('the word Bearer in a sentence is not changed', () => {
+  const same = ['The Bearer scheme is the usual one.', 'a bearer token goes in the Authorization header', 'Bearer authentication failed', 'use bearer tokens, not basic auth', 'the bearer of bad news'];
+  for (const text of same) assert.equal(mask(text), text, text);
+});
+
+test('masks a private key block from its BEGIN line to its END line', () => {
+  const key = '-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAE\nbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZWQy\n-----END OPENSSH PRIVATE KEY-----';
+  assert.equal(mask(`key:\n${key}\ndone`), 'key:\n[masked]\ndone');
+  assert.equal(mask('-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----'), '[masked]');
+});
+
+// A prompt is cut at 2,000 characters, so a pasted key can lose its END line.
+test('a private key block with no END line is masked through its last line of key text, and what follows stays', () => {
+  assert.equal(mask('-----BEGIN RSA PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\nBKcwggSjAgEAAoIBAQC7VJTUt9Us8cKj\n\nthen run the deploy'), '[masked]\n\nthen run the deploy');
+});
+
+test('a public key and a certificate are not changed, and neither is a sentence that names the BEGIN line', () => {
+  const same = ['-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\n-----END PUBLIC KEY-----', '-----BEGIN CERTIFICATE-----\nMIIDdzCCAl+gAwIBAgIEAgAAuTANBgkq\n-----END CERTIFICATE-----'];
+  for (const text of same) assert.equal(mask(text), text, text);
+  assert.equal(mask('grep for -----BEGIN RSA PRIVATE KEY----- in the repo first'), 'grep for [masked] in the repo first');
+});
+
+test('masking twice changes nothing more, and a token shape inside an assignment is masked once', () => {
+  const once = mask(`GITHUB_TOKEN=${TOKENS[1]} DB_PASSWORD=hunter2-Winter postgres://u:pw12345@h/db`);
+  assert.equal(once, 'GITHUB_TOKEN=[masked] DB_PASSWORD=[masked] postgres://u:[masked]@h/db');
+  assert.equal(mask(once), once);
+});
+
+// The records use the same masker (plan T2, review focus).
+test('a record built with the new masker still has every heading and every header field', () => {
+  const text = buildRecord({ ...FIELDS, summary: 'Set DB_PASSWORD=hunter2-Winter then go', lastMessage: 'The token: see the vault. password: string' });
+  const record = parseRecord(text);
+  assert.deepEqual(Object.keys(record.sections), ['Summary', 'Notes', 'Rulings', 'Last message', 'Open questions', 'Changed files', 'Checks', 'Verbs typed', 'Learned skills used', 'Learned skills written', 'First prompt', 'Prompts typed']);
+  for (const key of Object.keys(FIELDS).filter((k) => ['session', 'kind', 'project', 'worktree', 'branch'].includes(k))) assert.equal(record.header[key], String(FIELDS[key]), key);
+  assert.equal(record.sections.Summary, 'Set DB_PASSWORD=[masked] then go');
+  assert.equal(record.sections['Last message'], 'The token: see the vault. password: string');
+});
