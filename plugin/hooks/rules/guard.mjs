@@ -35,7 +35,7 @@ const isGitCommit = (segment) => {
 };
 
 // The one child process guard ever starts, and only for reset --hard, clean -f and checkout -- .
-function isDirty(cwd) {
+function hasChanges(cwd) {
   const r = spawnSync('git', ['status', '--porcelain'], { cwd, encoding: 'utf8' });
   return r.status === 0 && r.stdout.trim() !== '';
 }
@@ -90,7 +90,7 @@ function checkCommit(args) {
   return null;
 }
 
-function checkGit(tokens, cwd) {
+function checkGit(tokens, cwd, isDirty) {
   const { config, dir, sub, args } = gitCommand(tokens, cwd);
   if (config.some((c) => /^core\.hookspath=/i.test(c))) return 'Setting core.hooksPath turns the git hooks off. Run the command without it and fix what the hook reports.';
   if (sub === 'config' && args.some((a) => /^core\.hookspath$/i.test(a))) return 'Changing core.hooksPath turns the git hooks off. Leave it alone and fix what the hook reports.';
@@ -140,7 +140,8 @@ function afterCd(tokens, dir, env) {
   return statSync(next, { throwIfNoEntry: false })?.isDirectory() ? next : dir;
 }
 
-export function reasonToDeny(command, cwd, env) {
+// `isDirty` says whether a folder's work tree holds uncommitted changes.
+export function reasonToDeny(command, cwd, env, isDirty = hasChanges) {
   const all = parts(command);
   let reason = null;
   if (ATTRIBUTION.some((p) => p.test(command)) && all.some((part) => isGitCommit(part.text))) {
@@ -161,10 +162,20 @@ export function reasonToDeny(command, cwd, env) {
       return;
     }
     for (const dir of dirs) {
-      reason ??= tokens[0] === 'git' ? checkGit(tokens, dir) : tokens[0] === 'rm' ? checkRm(tokens, dir, env, project) : null;
+      reason ??= tokens[0] === 'git' ? checkGit(tokens, dir, isDirty) : tokens[0] === 'rm' ? checkRm(tokens, dir, env, project) : null;
     }
   });
   return reason;
+}
+
+// The same rules for a command a plan makes ad.mjs run. The guard hook sees only "ad.mjs done T1",
+// so without this a plan's check gets past it. A check runs after its task's change and before
+// any commit, so the work tree counts as changed whatever it is right now. The switches for the
+// hook don't count here: they would come from the environment of a command the model writes.
+// Like guard, it reads the command line and not a script that line starts.
+export function reasonToRefuseCheck(command, cwd, env) {
+  const reason = reasonToDeny(command, cwd, env, () => true);
+  return reason && `agenticDaddy guard: ${reason} A check only looks at the work. Write one that changes nothing it did not make.`;
 }
 
 export default function guard(input, { env }) {

@@ -34,7 +34,7 @@ The plan for this worktree, read from disk just now:
    - A plan that comes back approved (small, or written with nobody here) runs now. A draft is shown, and the turn stops for approval as in rule 3.
 
 6. **Per task, in order.**
-   - A `Test: new` task: read `${CLAUDE_PLUGIN_ROOT}/skills/verify/writing-good-tests.md`. Write the test. Run `ad.mjs red T1` before the change. It must record a failing run. If it says the check passes, the test catches nothing yet: fix the test, not the record.
+   - A `Test: new` task: read `${CLAUDE_PLUGIN_ROOT}/skills/verify/writing-good-tests.md`. Write the test. Run `ad.mjs red T1` before the change. It must record a failing run. If it says the check passes, the test catches nothing yet: fix the test, not the record. If it says the test did not run, make it run: a file or function that does not exist yet is added empty first. Compare the failing lines it prints with `Catches:`. Another reason for failing is not proof.
    - Make the change the task's `Change:` describes.
    - Run `ad.mjs done T1`. It runs the task's `Check` and ticks the box only on exit 0. If it fails, read the output, fix the cause and run it again.
    - Never tick a box, add a `Red:` or `Done:` line, or change the status by editing the plan file. Never change a test or a check so that it passes.

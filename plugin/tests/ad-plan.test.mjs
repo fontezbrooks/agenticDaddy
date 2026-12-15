@@ -99,6 +99,23 @@ test('--size small with 4 tasks exits 1 and writes nothing', () => {
   assert.deepEqual(files(home), []);
 });
 
+// Phase 7. Catches: a person approving a plan whose check is refused only when the work is under way.
+test('a plan whose check guard would deny is not written, and every such task is named', () => {
+  const home = tmp();
+  const r = newPlan(home, [task(1, { check: 'git reset --hard' }), task(2), task(3, { check: 'npm test && rm -rf /' })]);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /^T1: agenticDaddy guard: git reset would delete uncommitted changes/m);
+  assert.match(r.stderr, /^T3: agenticDaddy guard: rm -rf on \/ would delete/m);
+  assert.equal(/^T2\b/m.test(r.stderr), false);
+  assert.deepEqual(files(home), []);
+});
+
+// Catches: a rule that refuses the checks plans are made of.
+test('checks that only look are written: a test run, a reset without --hard, a scratch folder removed', () => {
+  const checks = ['node --test test/a.test.js', 'test -s reports/run.png', 'git diff --exit-code', 'rm -rf /tmp/ad-out && mkdir /tmp/ad-out'];
+  for (const check of checks) assert.equal(newPlan(tmp(), [task(1, { check })]).status, 0, check);
+});
+
 // Catches: front matter sent by the model (status: approved) being kept.
 test('a body that brings its own front matter is refused', () => {
   const home = tmp();

@@ -5,6 +5,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { parsePlan, validatePlan, plansDir, plansFor, planLine, setFront, isStale, SIZES } from '../../hooks/lib/plans.mjs';
+import { reasonToRefuseCheck } from '../../hooks/rules/guard.mjs';
 import { writeAtomic, update, kind } from '../../hooks/lib/state.mjs';
 import { context, findPlan, setActivePlan, refuse, oneLine, UsageError, EXIT } from './context.mjs';
 
@@ -38,7 +39,12 @@ function create(args) {
     ...(t.red ? [`${t.id} has a "Red:" line. Only ad.mjs red writes one. Remove it.`] : []),
     ...(t.doneLine ? [`${t.id} has a "Done:" line. Only ad.mjs done writes one. Remove it.`] : []),
   ]);
-  const problems = [...validatePlan(plan, size), ...evidence];
+  // red and done refuse such a check too. Here the person hears it before they approve the plan.
+  const unsafe = plan.tasks.flatMap((t) => {
+    const reason = reasonToRefuseCheck(t.check, ctx.worktree, process.env);
+    return reason ? [`${t.id}: ${reason}`] : [];
+  });
+  const problems = [...validatePlan(plan, size), ...evidence, ...unsafe];
   if (problems.length) return refuse(...problems, 'Nothing was written. Fix the body and run plan new again.');
 
   // The kind the load rule recorded for this session, so a variable put in front of this

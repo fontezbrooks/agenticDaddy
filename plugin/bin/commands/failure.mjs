@@ -1,0 +1,58 @@
+// Did a check that exited non-zero run its test, and what failed? (plugin spec 6.7)
+// `red` takes a failing run as proof that a new test can fail. A run that never got to the test
+// proves nothing, and it exits non-zero too.
+// Where the line is: the test has to run. A command that is not found or can't be run, a run that
+// was stopped, a runner that found no test, and a test file that doesn't load are no failing test.
+// A test that ran and crashed is one, also when a module is what the code under test could not
+// find. So a new file or function is added empty first, and the test then fails on its result.
+// ponytail: it goes by what the runners print, and an output it doesn't know counts as a failure.
+// Left out on purpose: tsc and other type checks, where "cannot find module" can be the point.
+
+const STOPPED = new Map([[130, 'INT'], [137, 'KILL'], [143, 'TERM']]);
+
+// Each is a line a runner prints at the margin. The error of a test that ran is indented by
+// node --test, marked with E by pytest, and followed by a count of tests by vitest and unittest.
+// The texts are from real runs (tests/ad-run.test.mjs), but for pnpm, go and cargo.
+const NEVER_RAN = [
+  /^(?:\/bin\/)?(?:ba|z)?sh: .*(?:not found|Permission denied|syntax error).*$/m,
+  /^error(?: \[\w+\])?: Cannot find (?:module|package) .*$(?![\s\S]*^\s+Tests\s+\d)/im, // node, bun, vitest, playwright
+  /^SyntaxError: .*$(?!\n\s+at JSON\.parse)/m, // node: the file doesn't parse, or an import names no export
+  /^Could not find '.*$/m, // node --test
+  /^No test(?: file)?s found, exiting with code .*$/m, // jest, vitest
+  /^\s*● Test suite failed to run$/m, // jest
+  /^Error: No tests found.*$/m, // playwright
+  /^(?:ERROR: file or directory not found: .*|=* ?(?:no tests ran|\d+ deselected) in .*|!+ Interrupted: .*)$/m, // pytest
+  /^(?:ImportError: Failed to import test module: .*|Ran 0 tests in .*)$/m, // unittest
+  /^ModuleNotFoundError: .*$(?![\s\S]*^Ran [1-9])/m, // a python script
+  /^\S*python[\d.]*: (?:can't open file|No module named) .*$/im,
+  /^npm (?:error|ERR!) (?:Missing script: .*|code (?:ENOENT|E404|ENOTFOUND))$/m,
+  /^.*ERR_PNPM_NO_SCRIPT.*$/m,
+  /^The following filters did not match any test files.*$/m, // bun
+  /^error: Script not found .*$/m, // bun
+  /^make(?:\[\d+\])?: \*\*\* No rule to make target .*$/m,
+  /^FAIL\s.*\[(?:build|setup) failed\]$/m, // go
+  /^error: could not compile .*$/m, // cargo
+];
+
+// Why a failing run is no failing test, or null when it is one.
+export function reasonNotRed(exit, output) {
+  const lines = output.split('\n').map((line) => line.trim()).filter(Boolean);
+  if (exit === 127) return `The check's command was not found (exit 127): ${lines.at(-1) ?? ''}`;
+  if (exit === 126) return `The check's command can't be run (exit 126): ${lines.at(-1) ?? ''}`;
+  if (STOPPED.has(exit)) return `The check was stopped before it finished (exit ${exit}): signal ${STOPPED.get(exit)}`;
+  const line = NEVER_RAN.map((pattern) => output.match(pattern)?.[0]).find(Boolean);
+  return line ? `The check exited ${exit} without running the test: ${line.trim()}` : null;
+}
+
+const FAILING = /\bnot ok\b|\bfail(?:ed|ure|s)?\b|[✖✕✗×●]|error\b|\bassert|\bexpected\b|\bactual\b|\breceived\b|^E\s|^[+-]\s/i;
+// A count, a stack line, and the two headings node --test puts around what it already said.
+const NOISE = /^(?:ℹ|at\s)|^✖ failing tests:$|^'test failed'$/;
+const MOST_LINES = 12;
+const LAST_LINES = 5;
+
+// The lines that say what failed, or the last lines when none looks like it.
+export function failingLines(output) {
+  const lines = output.split('\n').map((line) => line.trim()).filter((line) => line && !NOISE.test(line));
+  const failing = [...new Set(lines.filter((line) => FAILING.test(line)))];
+  return failing.length ? failing.slice(0, MOST_LINES) : lines.slice(-LAST_LINES);
+}
