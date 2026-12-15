@@ -306,6 +306,25 @@ test('the count of typed prompts leaves out a slash command\'s expansion', () =>
   assert.equal(digest(fixture).prompts, 3); // as readTranscript counts them: the two skill expansions are not prompts
 });
 
+// Orca stores a typed prompt as a list of text blocks, and so does Claude Code for one with a pasted
+// image. Catches: a session in Orca whose prompts are never read, so that nothing the person
+// corrected is learned, no session end counts five prompts, and the record has no prompt.
+test('a typed prompt stored as a list is read by the digest and by the record, and a tool result, a skill expansion and an interruption are not prompts', () => {
+  const list = (content, extra = {}) => ({ type: 'user', ...extra, message: { role: 'user', content } });
+  const records = [
+    list([{ type: 'text', text: 'Never change normalize().' }]),
+    list([{ type: 'image', source: {} }, { type: 'text', text: 'See the picture' }]),
+    list([{ type: 'text', text: 'Base directory for this skill: /x' }], { isMeta: true }),
+    list([{ type: 'text', text: '[Request interrupted by user]' }]),
+    list([{ type: 'tool_result', tool_use_id: 'a', content: 'returned' }, { type: 'text', text: 'beside a result' }]),
+    list([{ type: 'image', source: {} }]),
+  ];
+  const d = digest(records);
+  assert.deepEqual([d.prompts, d.text], [2, 'USER: Never change normalize().\nUSER: See the picture\n']);
+  const file = write(join(tmp(), 't.jsonl'), records.map((r) => JSON.stringify(r)).join('\n'));
+  assert.deepEqual(readTranscript(file).prompts, ['Never change normalize().', 'See the picture']);
+});
+
 // Catches: one large file read starting a paid call for a stretch in which nothing was said.
 test('talk counts prompts, the model\'s text and tool-call lines, and not what a tool returned', () => {
   const d = digest([JSON.parse(userLine('fix it')), said('ok'), call('a', 'Read', { file_path: 'big.txt' }), result('a', 'z'.repeat(50000))]);

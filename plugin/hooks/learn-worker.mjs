@@ -149,7 +149,7 @@ async function secondLook(answer, fields, { event, projectDir, left }) {
   if (reply.verdict === 'absorb') {
     const target = found.skills.find((entry) => entry.label === reply.absorb_into);
     if (target?.editable) return { ...kept, absorb: { into: target.path, addition: reply.addition } };
-    const why = target ? `Not added to ${target.name}: a plugin's files are never changed.` : 'Not added to another skill: the one it named was not among those shown.';
+    const why = target ? `Not added to ${target.name}: ${target.kind === 'draft' ? 'it is a draft itself' : 'a plugin\'s files are never changed'}.` : 'Not added to another skill: the one it named was not among those shown.';
     return { ...kept, verdict: 'save', reason: `${why} ${reply.reason ?? ''}` };
   }
   return kept;

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { overlap } from '../hooks/lib/overlap.mjs';
 import { saveLearned, skillsDir } from '../hooks/lib/learned.mjs';
+import { writeDraft } from '../hooks/lib/drafts.mjs';
 import { tmp, write, snapshot } from './helpers.mjs';
 
 const FIELDS = {
@@ -52,6 +53,15 @@ test('it finds a learned skill with its body, a hand-written one, one in the pro
   assert.equal(byName.dates.path, join(skillsDir(s.env), 'dates', 'SKILL.md'));
   // A plugin's file is never a place to add to.
   assert.deepEqual([byName.dates.editable, byName['repo-dates'].editable, byName['learned-date-in-utc'].editable, byName.tz.editable, byName.verify.editable], [true, true, true, false, false]);
+});
+
+// Catches: the same pattern drafted again by each session while the first draft still waits (live check).
+test('a draft that waits is compared with too, and is never a place to add to', async () => {
+  const s = setup();
+  writeDraft({ fields: FIELDS, verdict: 'save', reason: '', session: 'session-a', project: 'proj' }, { env: s.env });
+  const [found] = (await overlap(FIELDS, s.options)).skills;
+  assert.deepEqual([found.name, found.kind, found.editable], ['learned-date-in-utc', 'draft', false]);
+  assert.ok(found.body.includes(FIELDS.solution));
 });
 
 test('it reads nothing from the old learned folder, and changes no file', async () => {

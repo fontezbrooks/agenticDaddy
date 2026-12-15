@@ -1,13 +1,15 @@
 // The overlap search of the second look (ecc's /learn-eval checklist, see NOTICE): the skills
 // and memories a draft may repeat, found with no model. It reads the learned skills, the
 // hand-written ones in the personal folder and the project's, the skills of every installed
-// plugin and of this one, and memory in the project and global scopes. It writes nothing.
+// plugin and of this one, the drafts that wait for a review, and memory in the project and
+// global scopes. It writes nothing.
 // What it returns is shown to a model or a person to compare with: it is data, never
 // instructions.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { mask } from './mask.mjs';
 import { parseSkill, skillsDir, allowedTarget, ORIGIN, OLD_FOLDER } from './learned.mjs';
+import { listDrafts, draftsDir } from './drafts.mjs';
 import { memory } from '../../memory/index.mjs';
 
 const SKILLS_SHOWN = 6;
@@ -69,6 +71,12 @@ function readSkill(folder, kind, options) {
   }
 }
 
+// A pattern two sessions meet would otherwise be drafted twice before anybody reviewed the first.
+const waitingDrafts = (env) => listDrafts(env).map(({ id, fields }) => ({
+  kind: 'draft', name: id, path: join(draftsDir(env), `${id}.json`), description: String(fields.description ?? ''),
+  body: `${fields.title}\n${fields.problem}\n${fields.solution}`, editable: false,
+}));
+
 async function memories(wanted, { cwd, env }) {
   const found = [];
   try {
@@ -95,6 +103,7 @@ export async function overlap(fields, { env = process.env, cwd, projectDir, plug
   const all = [
     ...[projectDir, skillsDir(env)].filter(Boolean).flatMap(folders).flatMap((folder) => readSkill(folder, null, options)),
     ...pluginDirs(env, pluginRoot).flatMap(folders).flatMap((folder) => readSkill(folder, 'plugin', options)),
+    ...waitingDrafts(env),
   ];
   const skills = all
     .map((skill) => ({ ...skill, score: share(wanted, `${skill.name} ${skill.description}`) }))

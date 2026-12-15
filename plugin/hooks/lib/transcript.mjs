@@ -8,12 +8,16 @@ import { mask } from './mask.mjs';
 const MAX_PROMPTS = 30;
 const PROMPT_LENGTH = 200;
 // Text the harness puts in a user record that nobody typed.
-const NOT_TYPED = /^<(local-command-|system-reminder|task-notification|bash-|user-prompt-submit-hook)/;
+const NOT_TYPED = /^(?:<(local-command-|system-reminder|task-notification|bash-|user-prompt-submit-hook)|\[Request interrupted)/;
 
 // A typed slash command is stored as <command-name>/ad:task</command-name><command-args>x</command-args>.
+// A prompt typed in Orca, or one with a pasted image, is a list of blocks. A list with a tool
+// result in it is not a prompt. A skill expansion is a list too: its record is marked isMeta,
+// which the callers leave out.
 function typedText(content) {
-  const text = typeof content === 'string' ? content : null;
-  if (text === null) return null; // an array is a tool result or a skill expansion
+  const isList = Array.isArray(content) && !content.some((block) => block?.type === 'tool_result');
+  const text = isList ? content.filter((block) => block?.type === 'text').map((block) => block.text).join('\n') : content;
+  if (typeof text !== 'string' || text === '') return null;
   const command = text.match(/<command-name>([^<]+)<\/command-name>/);
   if (command) {
     const args = text.match(/<command-args>([\s\S]*?)<\/command-args>/)?.[1] ?? '';
