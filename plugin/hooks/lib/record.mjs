@@ -33,9 +33,10 @@ function kept(message) {
 
 export function buildRecord(fields) {
   const f = { ...fields, date: String(fields.start ?? fields.end ?? '').slice(0, 10) };
-  const lastMessage = kept(String(f.lastMessage ?? ''));
+  // Each field that is cut is masked whole first: a cut can take away the part the masker knows a secret by.
+  const lastMessage = kept(mask(String(f.lastMessage ?? '')));
   const questions = lastMessage.split('\n').map((line) => line.trim()).filter((line) => line.endsWith('?'));
-  const prompts = (f.prompts ?? []).map((p) => String(p).slice(0, LIMITS.prompt));
+  const prompts = (f.prompts ?? []).map((p) => mask(String(p)).slice(0, LIMITS.prompt));
   const text = [
     '---',
     ...HEADER.map((key) => `${key}: ${oneLine(f[key])}`),
@@ -49,7 +50,7 @@ export function buildRecord(fields) {
     '## Open questions', list(questions),
     '## Changed files', list(f.changed),
     '## Checks', list(f.checks, (c) => `\`${c.command}\` exit ${c.exit}`),
-    '## Verbs typed', list(f.verbs, (v) => `/ad:${v.verb} ${String(v.args ?? '').slice(0, LIMITS.verbArgs)}`),
+    '## Verbs typed', list(f.verbs, (v) => `/ad:${v.verb} ${mask(String(v.args ?? '')).slice(0, LIMITS.verbArgs)}`),
     '## Learned skills used', list(learnedUses(f.skills)),
     '## Learned skills written', list(learnedWritten(f.learned)),
     '## First prompt', oneLine(prompts[0]) || 'none',

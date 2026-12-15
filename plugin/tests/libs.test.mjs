@@ -447,3 +447,45 @@ test('readFrom keeps only user, assistant and system records', () => {
   const file = write(join(tmp(), 't.jsonl'), [{ type: 'api-request-blob', blob: 'x'.repeat(5000) }, { type: 'attachment' }, { type: 'user', message: { content: 'kept' } }, { type: 'assistant', message: { content: [] } }, { type: 'system', subtype: 'compact_boundary' }, 'not json', 7].map((r) => (typeof r === 'string' ? r : JSON.stringify(r))).join('\n') + '\n');
   assert.deepEqual(readFrom(file, 0).records.map((r) => r.type), ['user', 'assistant', 'system']);
 });
+
+// --- masked whole, then cut (review, round 2) ---
+// A cut can take away the part the masker needs to see and leave the secret: a URL's
+// password is known by the @ after it, an assigned value by its whole length.
+
+const dbUrl = (pad) => `${'x'.repeat(pad)} postgres://dbuser:hunter2Winter@db.internal/main`;
+
+// Catches: a password sent to the learning model because its field was cut just before the @.
+test('each field of the digest is masked before it is cut: a URL password at the cut is not in the digest', () => {
+  const cutAt = (limit) => limit - ' postgres://dbuser:hunter2Winter'.length; // the cut falls between the password and the @
+  const records = [
+    JSON.parse(userLine(dbUrl(cutAt(2000)))),
+    { type: 'assistant', message: { content: [{ type: 'text', text: dbUrl(cutAt(500)) }, { type: 'tool_use', id: 'a', name: 'Bash', input: { command: dbUrl(cutAt(200)) } }] } },
+    { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'a', is_error: true, content: `Exit code 1\n${dbUrl(cutAt(300))}` }] } },
+  ];
+  const d = digest(records);
+  assert.equal(d.text.includes('hunter2Winter'), false, d.text.replace(/x{20,}/g, 'x…'));
+  assert.equal(d.text.split('[masked]').length - 1, 4); // the prompt, the model's text, the command and the error
+  for (const line of d.text.trim().split('\n')) assert.ok(line.length <= 2000 + 'USER: '.length, `${line.length}`);
+});
+
+test('a token that straddles the cut of a prompt is masked, not half kept', () => {
+  const d = digest([JSON.parse(userLine(`${'x'.repeat(1985)} ${TOKENS[1]} and more`))]);
+  assert.equal(d.text.includes('ghp_'), false);
+  assert.ok(d.text.trimEnd().endsWith(' [masked] and m'), d.text.slice(-40)); // 1,985 + 1 + 8 + 6 characters make 2,000
+});
+
+// The session record has had the same order since phase 1: cut, then masked.
+test('the record masks a prompt, a verb\'s arguments and the last message before it cuts them', () => {
+  const at = (limit) => limit - ' postgres://dbuser:hunter2Winter'.length;
+  const text = buildRecord({ ...FIELDS, prompts: [dbUrl(at(200))], verbs: [{ verb: 'task', args: dbUrl(at(200)) }], lastMessage: dbUrl(at(1000)) });
+  assert.equal(text.includes('hunter2Winter'), false);
+  assert.equal(text.split('[masked]').length - 1, 4); // the first prompt, the prompt list, the verb and the last message
+});
+
+test('readTranscript masks a typed prompt before it cuts it to 200 characters', () => {
+  const file = write(join(tmp(), 't.jsonl'), `${userLine(dbUrl(200 - ' postgres://dbuser:hunter2Winter'.length))}\n`);
+  const [prompt] = readTranscript(file).prompts;
+  assert.equal(prompt.includes('hunter2Winter'), false);
+  assert.ok(prompt.endsWith('postgres://dbuser:[masked]@db.internal/main'.slice(0, 200 - prompt.indexOf('postgres'))));
+  assert.equal(prompt.length, 200);
+});

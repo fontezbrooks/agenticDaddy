@@ -43,7 +43,8 @@ export function readTranscript(path) {
     const content = record.message?.content;
     if (record.type === 'user' && !record.isMeta && !record.isCompactSummary) {
       const text = typedText(content);
-      if (text && result.prompts.length < MAX_PROMPTS) result.prompts.push(text.slice(0, PROMPT_LENGTH));
+      // Masked whole, then cut: a cut can take away the part the masker knows a secret by.
+      if (text && result.prompts.length < MAX_PROMPTS) result.prompts.push(mask(text).slice(0, PROMPT_LENGTH));
     } else if (record.type === 'assistant' && Array.isArray(content)) {
       for (const block of content) {
         if (block.type === 'tool_use' && block.name === 'Skill' && block.input?.skill) result.skills.push(block.input.skill);
@@ -115,7 +116,7 @@ const resultText = (content) => (typeof content === 'string' ? content : Array.i
 // What a tool call was aimed at: the command, the file, the pattern. Never what it returned.
 function target(input = {}) {
   const value = input.command ?? input.file_path ?? input.notebook_path ?? input.path ?? input.pattern ?? input.skill ?? input.url ?? input.query ?? '';
-  return flat(value).slice(0, DIGEST.target);
+  return mask(flat(value)).slice(0, DIGEST.target);
 }
 
 // " -> ok", or " -> exit 1: <the first 300 characters of the error>". Empty when the result is not written yet.
@@ -124,13 +125,15 @@ function outcome(result) {
   if (!result.is_error) return ' -> ok';
   const text = resultText(result.content);
   const code = text.match(/^Exit code (\d+)/);
-  const error = flat(code ? text.slice(code[0].length) : text).slice(0, DIGEST.error);
+  const error = mask(flat(code ? text.slice(code[0].length) : text)).slice(0, DIGEST.error);
   return ` -> ${code ? `exit ${code[1]}` : 'error'}${error ? `: ${error}` : ''}`;
 }
 
 // The stretch as text for the learning run, made with no model (plugin spec 10.3, step 3):
 // typed prompts, the model's own text, and one line per tool call. Tool output is dropped
-// whole. Masked, then cut to the newest 60,000 characters at a line break. `prompts` counts
+// whole. Each field is masked whole and then cut to its length: a cut can take away the part
+// the masker knows a secret by, such as the @ after a URL's password. Then the text is cut to
+// the newest 60,000 characters at a line break. `prompts` counts
 // the typed prompts of the whole stretch.
 export function digest(records) {
   const main = records.filter((record) => record && !record.isSidechain);
@@ -147,15 +150,15 @@ export function digest(records) {
       const text = typedText(content);
       if (!text) continue;
       prompts += 1;
-      lines.push(`USER: ${text.slice(0, DIGEST.prompt)}`);
+      lines.push(`USER: ${mask(text).slice(0, DIGEST.prompt)}`);
     } else if (record.type === 'assistant' && Array.isArray(content)) {
       for (const block of content) {
-        if (block?.type === 'text' && block.text) lines.push(`CLAUDE: ${block.text.slice(0, DIGEST.said)}`);
+        if (block?.type === 'text' && block.text) lines.push(`CLAUDE: ${mask(block.text).slice(0, DIGEST.said)}`);
         if (block?.type === 'tool_use') lines.push(`TOOL: ${block.name} ${target(block.input)}`.trimEnd() + outcome(results.get(block.id)));
       }
     }
   }
-  const text = mask(lines.map((line) => `${line}\n`).join(''));
+  const text = lines.map((line) => `${line}\n`).join('');
   if (text.length <= DIGEST.total) return { text, prompts };
   const cut = text.length - DIGEST.total;
   return { text: text.slice(text[cut - 1] === '\n' ? cut : text.indexOf('\n', cut) + 1), prompts };

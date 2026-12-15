@@ -364,3 +364,14 @@ test('a session that learned nothing prints - none, and so does one whose learn 
   write(learnFile(home), '{broken');
   assert.equal(written(home), '- none');
 });
+
+// Catches: a typed command's arguments cut just before the @ of a URL's password, so the
+// record's masker can no longer know it (review, round 2: masked whole, then cut).
+test('a typed verb\'s arguments are masked before they are cut to 200 characters', () => {
+  const home = tmp();
+  typed(home, 'task', `${'x'.repeat(200 - ' postgres://dbuser:hunter2Winter'.length)} postgres://dbuser:hunter2Winter@db.internal/main`);
+  const [verb] = readState(home).verbs;
+  assert.equal(verb.args.includes('hunter2Winter'), false);
+  assert.ok(verb.args.includes('postgres://dbuser:[masked]@'));
+  assert.equal(verb.args.length, 200);
+});

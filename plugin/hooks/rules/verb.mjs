@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { update, gitInfo, project, writeAtomic } from '../lib/state.mjs';
 import { plansFor, isStale, setFront } from '../lib/plans.mjs';
+import { mask } from '../lib/mask.mjs';
 
 const PREFIX = 'ad:';
 const ARGS_LENGTH = 200;
@@ -23,7 +24,8 @@ export default function verb(input) {
   if (typeof name !== 'string' || !name.startsWith(PREFIX)) return null;
   const at = new Date().toISOString();
   const args = String(input.command_args ?? '');
-  const entry = { verb: name.slice(PREFIX.length), args: args.slice(0, ARGS_LENGTH), at };
+  // Masked whole, then cut: the record's masker can't know a secret whose telling part was cut off.
+  const entry = { verb: name.slice(PREFIX.length), args: mask(args).slice(0, ARGS_LENGTH), at };
 
   let approved = null;
   const draft = entry.verb === 'implement' && args.trim() === '' ? waitingDraft(input.cwd) : null;
