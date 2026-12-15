@@ -56,7 +56,7 @@ A disabled skill keeps its file, renamed to `SKILL.md.disabled`, and a pattern l
 
 **When you are told.** In the session that learned it, at your next prompt or the end of the next turn. When that session has ended, at the first prompt you type in any session. Each skill once.
 
-**What it costs.** Each run is paid on your login and capped at $0.50. Measured on 2026-12-15 with the `sonnet` alias: 2 to 8 cents for a short stretch, 10 cents for a full one that finds nothing, 15 cents for a full one that saves a skill. On a month of real sessions 32 runs would have started, about $4. At the pace of the busiest week it is about $15. **Learning stops for the rest of a calendar month before it passes $20.** The option `learn_month`, or `AGENTICDADDY_LEARN_MONTH`, changes that limit.
+**What it costs.** Each run is paid on your login and capped at $0.50. Measured on 2026-12-15 with the `sonnet` alias: 2 to 12 cents for a short stretch, 10 cents for a full one that finds nothing, 15 cents for a full one that saves a skill. On a month of real sessions 32 runs would have started, about $4. At the pace of the busiest week it is about $15. **Learning stops for the rest of a calendar month before it passes $20.** The option `learn_month`, or `AGENTICDADDY_LEARN_MONTH`, changes that limit.
 
 **What is left out.** At most 50,000 characters go to the first call. Of a longer stretch, long tool output is cut first. When that is not enough, only the parts around the signals are sent. `learn.log` says how much was left out each time. Never included: the model's thinking, images, hook output, attachments and what a sub-agent did. The option `learn_digest` (20,000 to 180,000) changes the size, and `learn_model` the model.
 

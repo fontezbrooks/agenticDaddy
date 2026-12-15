@@ -58,6 +58,8 @@ Recorded on 2026-12-15, on Claude Code 2.1.347 and Node 24.16.
 - **A fault reported without a word for one** ("reproduce it, find the cause") is a signal too. A live compaction missed it.
 - **A prompt typed while Claude works is read.** Claude Code stores it as an attachment, and neither learning nor the session record saw it.
 - **A learned folder that is a link is never written.** It could lead into a repo.
+- **A failed addition never replaces the skill it was for, and disabling waits for a run that writes the skill** (Codex, round 1). The second look is told which skill a save would replace.
+- **A skill in a repo is told only in a session in that repo,** because `--project` in its line means the repo it is typed in.
 - **An Orca automation tells nothing.** It looks attended. `tell` knows it by the first words of its prompt.
 
 **How often each trigger would fire.** Counted with the shipped code on this Mac's transcripts from 15 November to 15 December: 922 sessions, 814 ends of turns outside headless ones, 234 compactions. This project's own scratch sessions are left out. Whether a fire looked right is one reader's judgement, made on the stretches.
@@ -77,7 +79,7 @@ The correction trigger is the least tested. The chats in which Fontez corrects a
 |---|---|
 | A full stretch, nothing found | 9.7 to 10.4 cents |
 | A full stretch, a skill saved | 14.9 cents |
-| A short stretch | 2.1 to 8.0 cents |
+| A short stretch | 2.0 to 12.4 cents |
 | The 32 runs | about $4 |
 | The pace of the last seven days (27 runs) for a month | about $15 |
 | The most in a month | $20, by the new limit |
@@ -86,7 +88,7 @@ The correction trigger is the least tested. The chats in which Fontez corrects a
 
 **The live check.** Scratch repos, a copy of the plugin with a temporary `HOME`, outer sessions on `haiku`, runs on `sonnet`. Every paid call had `--setting-sources ""` and a cap.
 
-1. Debugging, research and a correction stretch each saved a skill with nothing typed. The correction stretch has the shape of the owner's example, and its skill says: state your reading of the request in one line before the first edit. The research skill and the first correction skill came from a second run over the same live transcripts, after the two fixes above. A later correction session saved its skill at its own end.
+1. Debugging, research and a correction stretch each saved a skill with nothing typed. The correction stretch has the shape of the owner's example, and its skill says: state your reading of the request in one line before the first edit. The last pass ran on cc0ba2b. Research on a textbook subject (ETag caching) was judged "nothing worth keeping" in two of three tries. Research on something less known (which hook output a person sees) saved a correct skill.
 2. The message reached the person's side of the stream at the next prompt, and at the end of the turn for a typed `/ad:learn --project`. In a real terminal it is printed under the prompt (checked with the API address pointing nowhere, so nothing was paid).
 3. `disable` switched a skill off. The same debugging stretch in a new session did not bring it back. `enable` brought it back.
 4. A session with a question, a rename and a thank-you made no call.
