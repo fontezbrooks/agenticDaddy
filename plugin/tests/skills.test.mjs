@@ -128,5 +128,16 @@ test('learn can\'t edit, may run only ad.mjs, injects no command, and the model 
   assert.equal(f['disable-model-invocation'], undefined);
   const text = readFileSync(join(SKILLS, 'learn', 'SKILL.md'), 'utf8');
   assert.equal(/!`|```!/.test(text), false);
-  for (const part of ['ad.mjs learn save', 'ad.mjs learn list', 'ad.mjs learn forget', 'nothing worth keeping', '$ARGUMENTS']) assert.ok(text.includes(part), part);
+  for (const part of ['ad.mjs learn overlap', 'ad.mjs learn save', 'ad.mjs learn list', 'ad.mjs learn disable', 'ad.mjs learn enable', 'nothing worth keeping', '$ARGUMENTS']) assert.ok(text.includes(part), part);
+});
+
+// Catches: a skill text that still saves first and tells afterwards, or that leaves the choice of place or the warning out.
+// Catches: a typed /ad:learn that still waits for a yes, and a file in the repo nobody asked for.
+test('learn saves without asking, and leaves the repo\'s folder and enabling to the person', () => {
+  const text = readFileSync(join(SKILLS, 'learn', 'SKILL.md'), 'utf8');
+  assert.match(text, /Save it\. Do not ask first/);
+  assert.match(text, /Never enable a skill by yourself/);
+  assert.match(text, /can be committed and pushed, and then others see it/);
+  assert.equal(/draft|review/i.test(text), false);
+  for (const trigger of ['Debugging', 'Research', 'A correction']) assert.ok(text.includes(`**${trigger}:**`), trigger);
 });

@@ -1,8 +1,10 @@
 {
   "name": "ad",
-  "version": "0.5.0",
-  "description": "agenticDaddy: one path of quality expectations for every Claude Code session. Phase 5 adds learning: at each compaction and at the end of a session, one capped model run turns what the session solved into a learned skill, and /ad:learn lists them, removes one or learns now. Beside /ad:brainstorm, /ad:design, /ad:plan, /ad:implement, /ad:verify, /ad:task, /ad:troubleshoot, /ad:git, /ad:save, /ad:load and /ad:rules.",
-  "author": { "name": "Fontez Brooks" },
+  "version": "0.5.1",
+  "description": "agenticDaddy: one path of quality expectations for every Claude Code session. Phase 5 adds learning: after debugging, research or a correction, one capped run turns what the session found into a skill, checks it a second time and saves it. You get a message with each new skill and the line that disables it, and /ad:learn lists them. Beside /ad:brainstorm, /ad:design, /ad:plan, /ad:implement, /ad:verify, /ad:task, /ad:troubleshoot, /ad:git, /ad:save, /ad:load and /ad:rules.",
+  "author": {
+    "name": "Fontez Brooks"
+  },
   "userConfig": {
     "enabled": {
       "type": "boolean",
@@ -19,7 +21,7 @@
     "disabled": {
       "type": "string",
       "title": "Rules to turn off",
-      "description": "Comma-separated rule names: load, guard, edits, verify, save, verb, learn. AGENTICDADDY_DISABLED overrides it.",
+      "description": "Comma-separated rule names: load, guard, edits, verify, save, verb, learn, tell. AGENTICDADDY_DISABLED overrides it.",
       "default": ""
     },
     "memory_backend": {
@@ -31,8 +33,20 @@
     "learn_model": {
       "type": "string",
       "title": "Model for learning runs",
-      "description": "The model each learning run uses, as a name claude --model takes. Each run is a paid call, capped at $0.50. AGENTICDADDY_LEARN_MODEL overrides it.",
+      "description": "The model each learning run uses, as a name claude --model takes. Each run is a paid call or two, capped at $0.50 in total. AGENTICDADDY_LEARN_MODEL overrides it.",
       "default": "sonnet"
+    },
+    "learn_digest": {
+      "type": "string",
+      "title": "How much of a session a learning run reads",
+      "description": "Characters, from 20000 to 180000. A longer stretch is cut to fit, and the log says what was left out. A larger number reads more and costs more. Any other value means 50000. AGENTICDADDY_LEARN_DIGEST overrides it.",
+      "default": "50000"
+    },
+    "learn_month": {
+      "type": "string",
+      "title": "The most learning may spend in a month",
+      "description": "Dollars, for all learning runs of a calendar month together. When the next run could pass it, no run starts until the next month. Any value that is not a number means 20. AGENTICDADDY_LEARN_MONTH overrides it.",
+      "default": "20"
     }
   }
 }
