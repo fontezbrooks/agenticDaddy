@@ -113,10 +113,27 @@ export function project(cwd) {
   return gitInfo(cwd)?.project ?? basename(resolve(cwd));
 }
 
+// The apps that are no terminal, by the entrypoint each gives its sessions: the VS Code extension,
+// and the Code tab of the desktop app, with a Claude account and on a third-party provider (-3p).
+// From the extension's and the app's own code, and Claude Code's list of `app.entrypoint` values
+// (code.claude.com/docs/en/monitoring-usage). The JetBrains plugin types `claude` in the IDE's
+// terminal, so its sessions are `cli`.
+const APPS = new Set(['claude-vscode', 'claude-desktop', 'claude-desktop-3p']);
+
+// Is a person typing in this session of an app? Not when the desktop app started it on a schedule.
+// And not in a `claude -p` or SDK run started from inside an app's session: it inherits the app's
+// entrypoint, and only CLAUDE_CODE_SESSION_ATTENDED tells it apart.
+// That variable is not in the docs. Measured in hooks on Claude Code 2.1.337 and 2.1.347: 1 in the
+// app's own session, 0 in a run started from it. It is 1 in a scheduled run too, and 0 with Orca's
+// entrypoint, so here it is only a veto: 0 means nobody, anything else changes nothing. If it goes
+// away, the app's own sessions stay attended, and a run started from inside one counts as attended.
+const isTypedInApp = (env) => env.CLAUDE_CODE_HOST_SCHEDULED_RUN !== '1' && env.CLAUDE_CODE_SESSION_ATTENDED !== '0';
+
 // Who is on the other end of this session.
-//   attended  a person is typing: the terminal CLI, or an Orca chat or terminal.
+//   attended  a person is typing: the terminal CLI, an Orca chat or terminal, the desktop app, or
+//             the VS Code extension.
 //   bot       an Orca worker, started by another agent. Nobody answers questions.
-//   headless  a one-shot run with no person and no Orca: claude -p, the SDK, a cron job.
+//   headless  a run with no person: claude -p, the SDK, a cron job, the desktop app's schedule.
 // Measured on this Mac (plan, Rulings): a worker has ORCA_TERMINAL_HANDLE=structworker_...,
 // claude -p has CLAUDE_CODE_ENTRYPOINT=sdk-cli, the terminal CLI has entrypoint cli.
 // AGENTICDADDY_KIND overrides the guess.
@@ -125,6 +142,8 @@ export function kind(env = process.env) {
   const handle = env.ORCA_TERMINAL_HANDLE ?? '';
   if (handle.startsWith('structworker_')) return 'bot';
   if (env.CLAUDE_CODE_ENTRYPOINT === 'sdk-cli') return 'headless'; // claude -p, in an Orca terminal too
+  // Before Orca: an app opened from an Orca terminal keeps that terminal's handle.
+  if (APPS.has(env.CLAUDE_CODE_ENTRYPOINT)) return isTypedInApp(env) ? 'attended' : 'headless';
   if (handle !== '' || env.ORCA_AGENT_SESSION_ID) return 'attended';
   return env.CLAUDE_CODE_ENTRYPOINT === 'cli' ? 'attended' : 'headless';
 }

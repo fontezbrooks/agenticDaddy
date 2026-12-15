@@ -103,7 +103,7 @@ Assumed: A missing discount counts as 0.
 Starting on it now.
 ```
 
-**When it runs.** On what a person types in a session they are in: a terminal, or a chat in the Orca app. Not on slash commands, `claude -p`, Orca workers and automations, messages from other agents, or the plugin's own learning runs. Claude Code's desktop app and its editor extensions count as unattended for every rule of this plugin, so it does not run there.
+**When it runs.** On what a person types in a session they are in: a terminal, a chat in the Orca app, the Code tab of Claude's desktop app, or the VS Code extension. The JetBrains plugin runs Claude Code in the IDE's terminal, so it counts as a terminal. Not on slash commands, `claude -p`, SDK scripts, the desktop app's scheduled tasks, cloud sessions, Orca workers and automations, messages from other agents, or the plugin's own learning runs. Every rule of this plugin sees the same sessions as attended. An editor that runs Claude Code in another way counts as unattended: set `AGENTICDADDY_KIND=attended` there.
 
 **What it leaves alone.** An answer, "yes", "go on", a small follow-up, or a request that is already clear. Then you see nothing of it. `/ad:brainstorm`, `/ad:design` and `/ad:plan` ask their own questions, and you are not asked twice.
 

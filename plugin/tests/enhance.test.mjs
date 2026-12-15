@@ -155,6 +155,12 @@ test('a prompt typed in the Orca app is typed, whatever its source says', () => 
   assert.equal(added(send(tmp(), REQUEST)), 'full', 'no source');
 });
 
+test('a prompt typed in the desktop app or VS Code is typed', () => {
+  for (const app of ['claude-desktop', 'claude-desktop-3p', 'claude-vscode']) {
+    assert.equal(added(send(tmp(), REQUEST, { extra: { CLAUDE_CODE_ENTRYPOINT: app, CLAUDE_CODE_SESSION_ATTENDED: '1' } })), 'full', app);
+  }
+});
+
 test('a slash command gets nothing, and a prompt that opens with a path is a prompt', () => {
   const noted = '[Orca: your other chats.]\n<<<\nx\n>>>\n/ad:task add a helper';
   for (const prompt of ['/ad:brainstorm a shop', '/compact', '  /sc:task x', noted]) assert.equal(added(send(tmp(), prompt)), null, prompt);
@@ -167,6 +173,8 @@ test('an unattended session gets nothing', () => {
     { ORCA_TERMINAL_HANDLE: 'structworker_1' },
     { CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' },
     { CLAUDE_CODE_ENTRYPOINT: 'sdk-cli', ORCA_TERMINAL_HANDLE: 'term_1' }, // claude -p typed in an Orca terminal
+    { CLAUDE_CODE_ENTRYPOINT: 'claude-desktop', CLAUDE_CODE_HOST_SCHEDULED_RUN: '1' },
+    { CLAUDE_CODE_ENTRYPOINT: 'claude-vscode', CLAUDE_CODE_SESSION_ATTENDED: '0' }, // claude -p started from inside VS Code
   ]) assert.equal(added(send(tmp(), REQUEST, { extra })), null, JSON.stringify(extra));
   const home = tmp();
   writeState(home, { kind: 'headless' });
