@@ -62,6 +62,12 @@ test('kind is attended for an Orca session that is not a worker', () => {
   assert.equal(kind({ CLAUDE_CODE_ENTRYPOINT: 'cli', ORCA_TERMINAL_HANDLE: 'term_1' }), 'attended');
 });
 
+// Catches: a one-shot run taken for a person because the terminal it was typed in belongs to Orca.
+test('claude -p in an Orca terminal is headless', () => {
+  assert.equal(kind({ CLAUDE_CODE_ENTRYPOINT: 'sdk-cli', ORCA_TERMINAL_HANDLE: 'term_1' }), 'headless');
+  assert.equal(kind({ CLAUDE_CODE_ENTRYPOINT: 'sdk-cli', ORCA_TERMINAL_HANDLE: 'structworker_1' }), 'bot');
+});
+
 // Catches: a wrong guess with no way to correct it.
 test('AGENTICDADDY_KIND overrides detection, and a bad value is ignored', () => {
   assert.equal(kind({ CLAUDE_CODE_ENTRYPOINT: 'cli', AGENTICDADDY_KIND: 'bot' }), 'bot');

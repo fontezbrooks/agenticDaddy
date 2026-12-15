@@ -78,6 +78,6 @@ test('PreCompact is registered for manual and auto and runs dispatch.mjs', () =>
 });
 
 // Catches: a notice nobody sees, because its hook is async, or a prompt that waits for learning.
-test('UserPromptSubmit runs tell and nothing else, in a hook that is not async', () => {
+test('UserPromptSubmit has one registration, for tell and enhance, in a hook that is not async', () => {
   assert.deepEqual(config.UserPromptSubmit, [{ hooks: [{ type: 'command', command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs" UserPromptSubmit', timeout: 5 }] }]);
 });

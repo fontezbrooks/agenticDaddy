@@ -5,7 +5,7 @@
 //   AGENTICDADDY_DISABLED=<id,id>             single rules off
 
 const EVENT_RULES = {
-  SessionStart: ['load'],
+  SessionStart: ['enhance', 'load'], // enhance prints nothing here
   PreToolUse: ['guard'],
   PostToolUse: ['edits'],
   PostToolUseFailure: ['edits'],
@@ -13,7 +13,7 @@ const EVENT_RULES = {
   SessionEnd: ['save', 'learn'],
   PreCompact: ['learn'],
   UserPromptExpansion: ['verb'],
-  UserPromptSubmit: ['tell'],
+  UserPromptSubmit: ['tell', 'enhance'],
 };
 
 const MINIMAL = new Set(['load', 'guard', 'save', 'verb', 'learn', 'tell']);
@@ -27,7 +27,7 @@ export function profile(env = process.env) {
   return PROFILES.has(raw) ? raw : 'standard';
 }
 
-// observe: the standard rules run, but guard and verify only log what they would have done.
+// observe: the standard rules run, but guard, verify and enhance only log what they would have done.
 export function isObserve(env = process.env) {
   return profile(env) === 'observe';
 }

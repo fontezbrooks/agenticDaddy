@@ -24,6 +24,7 @@ const DEFAULTS = Object.freeze({
   taskGrant: null, // when a person typed /ad:task this turn. It approves one standard plan (plugin spec 6.9).
   ended: false, // the session ended, and was not resumed
   isAutomation: false, // an automation wrote the last prompt, so nobody reads this session (rules/tell.mjs)
+  isEnhancerSent: false, // the conversation holds the prompt enhancer's instructions (rules/enhance.mjs)
 });
 
 export function root(env = process.env) {
@@ -121,6 +122,7 @@ export function kind(env = process.env) {
   if (KINDS.has(env.AGENTICDADDY_KIND)) return env.AGENTICDADDY_KIND;
   const handle = env.ORCA_TERMINAL_HANDLE ?? '';
   if (handle.startsWith('structworker_')) return 'bot';
+  if (env.CLAUDE_CODE_ENTRYPOINT === 'sdk-cli') return 'headless'; // claude -p, in an Orca terminal too
   if (handle !== '' || env.ORCA_AGENT_SESSION_ID) return 'attended';
   return env.CLAUDE_CODE_ENTRYPOINT === 'cli' ? 'attended' : 'headless';
 }

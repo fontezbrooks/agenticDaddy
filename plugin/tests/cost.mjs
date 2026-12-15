@@ -29,7 +29,8 @@ const CASES = [
   ['PostToolUseFailure Bash', ['PostToolUseFailure'], { ...fixture('PostToolUseFailure/bash-exit1.json'), ...at, tool_input: { command: 'npm test' } }, true],
   ['SessionStart startup', ['SessionStart'], { ...fixture('SessionStart/startup.json'), ...at }, false],
   ['UserPromptExpansion', ['UserPromptExpansion'], { ...fixture('verb/user-prompt-expansion.json'), ...at }, false],
-  ['UserPromptSubmit (tell)', ['UserPromptSubmit'], { session_id: SESSION, cwd: repo, transcript_path: transcript, hook_event_name: 'UserPromptSubmit', prompt: 'go on' }, false],
+  ['UserPromptSubmit (an answer)', ['UserPromptSubmit'], { session_id: SESSION, cwd: repo, transcript_path: transcript, hook_event_name: 'UserPromptSubmit', prompt: 'go on' }, false],
+  ['UserPromptSubmit (tell, enhance)', ['UserPromptSubmit'], { session_id: SESSION, cwd: repo, transcript_path: transcript, hook_event_name: 'UserPromptSubmit', prompt: 'Build me something that tracks my invoices.' }, false],
   ['Stop verify, tell', ['Stop', 'verify', 'tell'], { ...fixture('Stop/stop.json'), ...at }, false],
   ['Stop save, learn', ['Stop', 'save', 'learn'], { ...fixture('Stop/stop.json'), ...at }, false],
   // The learn rule is on in both. It starts the worker, detached, unless one is still going for
