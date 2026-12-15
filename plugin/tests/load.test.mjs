@@ -92,6 +92,9 @@ test('an attended session says ask, and records its kind in state', () => {
   const home = tmp();
   assert.match(load(home), /\bask\b/i);
   assert.equal(readState(home).kind, 'attended');
+  const app = tmp();
+  assert.match(load(app, { extra: { CLAUDE_CODE_ENTRYPOINT: 'claude-desktop' } }), /\bask\b/i);
+  assert.equal(readState(app).kind, 'attended');
 });
 
 test('an unattended session says record the question and move on, and does not say ask', () => {

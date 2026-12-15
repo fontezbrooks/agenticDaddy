@@ -68,6 +68,54 @@ test('claude -p in an Orca terminal is headless', () => {
   assert.equal(kind({ CLAUDE_CODE_ENTRYPOINT: 'sdk-cli', ORCA_TERMINAL_HANDLE: 'structworker_1' }), 'bot');
 });
 
+// The apps a person types in that are no terminal: the VS Code extension, and the Code tab of the
+// desktop app, with a Claude account and on a third-party provider.
+const APPS = ['claude-vscode', 'claude-desktop', 'claude-desktop-3p'];
+
+// Catches: a person in the desktop app or VS Code being told nobody is there.
+test('kind is attended in the desktop app and the VS Code extension', () => {
+  for (const app of APPS) {
+    assert.equal(kind({ CLAUDE_CODE_ENTRYPOINT: app, CLAUDE_CODE_SESSION_ATTENDED: '1' }), 'attended', app);
+    assert.equal(kind({ CLAUDE_CODE_ENTRYPOINT: app }), 'attended', `${app}, without the undocumented variable`);
+    assert.equal(kind({ CLAUDE_CODE_ENTRYPOINT: app, ORCA_TERMINAL_HANDLE: 'structworker_1' }), 'bot', app);
+  }
+});
+
+// Catches: a one-shot run taken for a person because it was started from inside an app's session,
+// whose entrypoint it inherits. Its plans would wait, and its end would pay for learning.
+test('a claude -p or SDK run started from inside an app is headless', () => {
+  for (const app of APPS) {
+    const nested = { CLAUDE_CODE_ENTRYPOINT: app, CLAUDE_CODE_SESSION_ATTENDED: '0' };
+    assert.equal(kind(nested), 'headless', app);
+    assert.equal(kind({ ...nested, ORCA_TERMINAL_HANDLE: 'term_1' }), 'headless', 'the app was opened from an Orca terminal');
+  }
+});
+
+// Catches: the variable deciding for Orca or the terminal. With Orca's entrypoint it is 0 whoever is there.
+test('CLAUDE_CODE_SESSION_ATTENDED changes nothing outside the apps', () => {
+  for (const CLAUDE_CODE_SESSION_ATTENDED of ['0', '1']) {
+    assert.equal(kind({ CLAUDE_CODE_ENTRYPOINT: 'orca', ORCA_TERMINAL_HANDLE: 'term_1', CLAUDE_CODE_SESSION_ATTENDED }), 'attended');
+    assert.equal(kind({ CLAUDE_CODE_ENTRYPOINT: 'cli', CLAUDE_CODE_SESSION_ATTENDED }), 'attended');
+    assert.equal(kind({ CLAUDE_CODE_ENTRYPOINT: 'sdk-ts', CLAUDE_CODE_SESSION_ATTENDED }), 'headless');
+  }
+});
+
+// Catches: a task that runs at night waiting for an answer. The app's own entrypoint is on it too.
+test('a run the desktop app starts on a schedule is headless', () => {
+  for (const app of ['claude-desktop', 'claude-desktop-3p']) {
+    const scheduled = { CLAUDE_CODE_ENTRYPOINT: app, CLAUDE_CODE_HOST_SCHEDULED_RUN: '1', CLAUDE_CODE_SESSION_ATTENDED: '1' };
+    assert.equal(kind(scheduled), 'headless', app);
+    assert.equal(kind({ ...scheduled, ORCA_TERMINAL_HANDLE: 'term_1' }), 'headless', 'the app was opened from an Orca terminal');
+  }
+});
+
+// Catches: any new entrypoint counting as a person. These are in Claude Code's own list.
+test('every other entrypoint outside Orca is headless', () => {
+  for (const other of ['sdk-ts', 'sdk-py', 'mcp', 'claude-code-github-action', 'local-agent', 'remote', 'remote_desktop', 'remote_mobile', 'remote_trigger', 'claude-in-slack', 'claude-desktop-4p']) {
+    assert.equal(kind({ CLAUDE_CODE_ENTRYPOINT: other }), 'headless', other);
+  }
+});
+
 // Catches: a wrong guess with no way to correct it.
 test('AGENTICDADDY_KIND overrides detection, and a bad value is ignored', () => {
   assert.equal(kind({ CLAUDE_CODE_ENTRYPOINT: 'cli', AGENTICDADDY_KIND: 'bot' }), 'bot');
