@@ -12,7 +12,7 @@ const STOPPED = new Map([[130, 'INT'], [137, 'KILL'], [143, 'TERM']]);
 
 // Each is a line a runner prints at the margin. The error of a test that ran is indented by
 // node --test, marked with E by pytest, and followed by a count of tests by vitest and unittest.
-// The texts are from real runs (tests/ad-run.test.mjs), but for pnpm, go and cargo.
+// The texts are from real runs (tests/ad-run.test.mjs), but for pnpm and go.
 const NEVER_RAN = [
   /^(?:\/bin\/)?(?:ba|z)?sh: .*(?:not found|Permission denied|syntax error).*$/m,
   /^error(?: \[\w+\])?: Cannot find (?:module|package) .*$(?![\s\S]*^\s+Tests\s+\d)/im, // node, bun, vitest, playwright

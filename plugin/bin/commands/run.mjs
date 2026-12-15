@@ -40,7 +40,7 @@ function withLine(text, id, label, value, tick = false) {
 function red(plan, id, result, catches) {
   const recorded = `nothing is recorded for ${id}`;
   if (result.exit === null) return refuse(`The check did not finish (${result.why}), so ${recorded}.`);
-  if (result.exit === 0) return refuse(`The check passes before the change, so this test catches nothing yet. So ${recorded}.`);
+  if (result.exit === 0) return refuse(`The check passes before the change, so this test catches nothing yet, and ${recorded}.`);
   const why = reasonNotRed(result.exit, result.output);
   if (why) {
     return refuse(

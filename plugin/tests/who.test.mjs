@@ -79,6 +79,18 @@ test('a person who writes into a chat an automation started counts as there, and
   }
 });
 
+// The command's own hook can run before the prompt's. Catches: the plan a night run left waiting,
+// which the person can't approve in the very chat that tells them about it.
+test('a person who types /ad:implement in an automation\'s chat approves its large plan', () => {
+  const home = tmp();
+  start(home);
+  prompt(home, RUN);
+  assert.equal(ad(['plan', 'new', '--size', 'large'], { home, cwd: repo, input: body([task(1)], 'Big'), extra: ORCA }).status, 0);
+  dispatch('UserPromptExpansion', { ...fixture('verb/user-prompt-expansion.json'), session_id: SESSION, cwd: repo, command_name: 'ad:implement', command_args: '', prompt: '/ad:implement' }, home, ORCA);
+  const dir = plansDir(home, basename(repo));
+  assert.match(readFileSync(join(dir, readdirSync(dir)[0]), 'utf8'), /^status: approved\napproved: \S+, by: typed$/m);
+});
+
 // Catches: a worker's mail, a finished background task or a compaction taken for a person.
 test('what arrives by itself in an automation\'s chat does not make it attended', () => {
   for (const [text, more] of [

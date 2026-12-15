@@ -10,7 +10,7 @@
 // It is a line and not a block: whether a message asks for the change is for the model to read,
 // and a person who has moved on is never stopped.
 import { readFileSync } from 'node:fs';
-import { read, update, gitInfo, project, sessionKind, writeAtomic } from '../lib/state.mjs';
+import { read, update, gitInfo, project, kind, writeAtomic } from '../lib/state.mjs';
 import { plansFor, isStale, setFront } from '../lib/plans.mjs';
 import { mask } from '../lib/mask.mjs';
 import { typedByPerson, writerOf } from '../lib/prompt.mjs';
@@ -47,7 +47,10 @@ export default function verb(input, { event, env }) {
   const entry = { verb: name.slice(PREFIX.length), args: mask(args).slice(0, ARGS_LENGTH), at };
 
   let approved = null;
-  const draft = entry.verb === 'implement' && args.trim() === '' ? waitingDraft(input.cwd, sessionKind(read(input.session_id), env) === 'attended') : null;
+  // What the environment says, not sessionKind(): this can run before the who rule sees the prompt,
+  // and a command typed in an automation's chat is the first sign of a person there.
+  const isAttended = (read(input.session_id).kind ?? kind(env)) === 'attended';
+  const draft = entry.verb === 'implement' && args.trim() === '' ? waitingDraft(input.cwd, isAttended) : null;
   if (draft) {
     // Changes the status and approved lines of the front matter, and nothing else.
     writeAtomic(draft.file, setFront(readFileSync(draft.file, 'utf8'), { status: 'approved', approved: `${at}, by: typed` }));
