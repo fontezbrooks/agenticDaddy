@@ -24,7 +24,7 @@ const added = (r) => {
   if (text === undefined) return null;
   return text.includes('\n') ? 'full' : 'reminder';
 };
-const start = (home, source) => dispatch('SessionStart', { ...fixture('SessionStart/startup.json'), session_id: SESSION, cwd: home, source }, home);
+const start = (home, source, extra) => dispatch('SessionStart', { ...fixture('SessionStart/startup.json'), session_id: SESSION, cwd: home, source }, home, extra);
 
 // --- what is added ---
 
@@ -69,7 +69,7 @@ test('the text is far under the 10,000 characters a hook may add', () => {
 // Claude Code shows a person the last message of a turn whole. Text before a tool call comes back as
 // a hidden thinking block. So Claude ends its message with the enhanced prompt, and the rule goes on.
 const ENHANCED = '**Enhanced prompt**\n\n> **Goal:** a ledger.\n\nStarting on it now.';
-const stop = (home, last, more = {}) => output(dispatch(['Stop', 'enhance', 'verify', 'tell'], { ...fixture('Stop/stop.json'), session_id: SESSION, cwd: '/', last_assistant_message: last, ...more }, home));
+const stop = (home, last, more = {}, extra = {}) => output(dispatch(['Stop', 'enhance', 'verify', 'tell'], { ...fixture('Stop/stop.json'), session_id: SESSION, cwd: '/', last_assistant_message: last, ...more }, home, extra));
 
 // Catches: a person who has to type "go" after every enhanced prompt, and a turn that never ends.
 test('a turn that ends with the enhanced prompt goes on to the work, once', () => {
@@ -84,7 +84,7 @@ test('a turn that ends with the enhanced prompt goes on to the work, once', () =
   assert.ok(stop(home, ENHANCED), 'after the next prompt');
 });
 
-const answered = (home) => output(dispatch(['PostToolUse', 'enhance'], { session_id: SESSION, cwd: '/', hook_event_name: 'PostToolUse', tool_name: 'AskUserQuestion', tool_input: {}, tool_response: {} }, home));
+const answered = (home, extra = {}) => output(dispatch(['PostToolUse', 'enhance'], { session_id: SESSION, cwd: '/', hook_event_name: 'PostToolUse', tool_name: 'AskUserQuestion', tool_input: {}, tool_response: {} }, home, extra));
 
 // Found live: once its questions were answered Claude went straight to the work, seven times out of seven.
 test('an answered question says that the enhanced prompt comes next, until it was shown', () => {
@@ -251,6 +251,40 @@ test('observe adds nothing and logs one line without the prompt', () => {
   assert.ok(at);
   assert.deepEqual(entry, { session: SESSION, rule: 'enhance', would: 'add the enhancer' });
   assert.equal(added(send(home)), 'full');
+});
+
+// A session that was enhancing is resumed with other settings. Catches: a rule that only logs, or is
+// off, still adding text or carrying a turn on, because of what the session did before.
+test('observe, minimal or off adds nothing at any event, also to a session that was enhancing', () => {
+  for (const extra of [{ AGENTICDADDY_PROFILE: 'observe' }, { AGENTICDADDY_PROFILE: 'minimal' }, { AGENTICDADDY_DISABLED: 'enhance' }, { AGENTICDADDY: 'off' }]) {
+    const what = JSON.stringify(extra);
+    const home = tmp();
+    send(home);
+    assert.equal(readState(home).isEnhancing, true);
+    const events = {
+      answered: () => answered(home, extra),
+      stop: () => stop(home, ENHANCED, {}, extra),
+      prompt: () => output(send(home, REQUEST, { extra })),
+      'answered after a prompt': () => answered(home, extra),
+      'stop after a prompt': () => stop(home, ENHANCED, {}, extra),
+      start: () => (/enhance/i.test(start(home, 'resume', extra).stdout) ? 'text' : null),
+    };
+    for (const [event, run] of Object.entries(events)) assert.equal(run(), null, `${what} ${event}`);
+  }
+});
+
+// Settings change when a session starts again. Catches: text added before the person typed anything,
+// for a request from before the rule was switched off.
+test('a resumed session is not enhancing until the next prompt, and a compaction does not stop it', () => {
+  const home = tmp();
+  send(home);
+  start(home, 'compact');
+  assert.ok(answered(home), 'a compaction in the middle of the turn');
+  start(home, 'resume');
+  assert.equal(answered(home), null);
+  assert.equal(stop(home, ENHANCED), null);
+  send(home);
+  assert.ok(answered(home));
 });
 
 // Catches: a prompt held up or an error shown because a file is gone or the input is odd.
