@@ -1,26 +1,29 @@
 // Learned skills on disk (plugin spec 10.3 step 8, 10.4, 10.5). saveLearned() is the one
-// function that writes one: the worker and `ad.mjs learn save` both call it. Node builds the
-// file from eight checked fields, so a reply can't add a frontmatter key, run a command when
-// the skill loads, or reach a file outside ~/.claude/skills/learned-*.
-// Every path is built from HOME in the environment.
-import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, renameSync, statSync, existsSync } from 'node:fs';
-import { join, resolve, dirname, sep } from 'node:path';
+// function that writes one, and absorb() the one that adds to an existing skill. Both are
+// called only by `ad.mjs learn save`, after a person typed the command: a learning run
+// writes a draft (drafts.mjs) and never a skill. Node builds the file from ten checked
+// fields, so a reply can't add a frontmatter key, run a command when the skill loads, or
+// reach a file outside ~/.claude/skills/learned-* and the project's .claude/skills/learned-*.
+// Every path is built from HOME in the environment, or from the project folder it is given.
+import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, renameSync, statSync, existsSync, realpathSync } from 'node:fs';
+import { join, resolve, dirname, basename, sep } from 'node:path';
 import { mask } from './mask.mjs';
 import { root, isSessionId, writeAtomic } from './state.mjs';
 
 export const ORIGIN = 'agenticdaddy-learn';
 const PREFIX = 'learned-';
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const LIMITS = { slugMin: 3, slugMax: 48, description: 300, body: 6000, newPerSession: 2 };
+const LIMITS = { slugMin: 3, slugMax: 48, title: 80, context: 200, description: 300, body: 6000, addition: 3000 };
 const SAME_PATTERN = 0.6; // the share of a new description's words that an existing one holds
 const STALE_LOCK_MS = 10 * 60 * 1000;
-const REQUIRED = ['name', 'description', 'scope', 'problem', 'solution', 'when_to_use'];
+const REQUIRED = ['title', 'context', 'name', 'description', 'scope', 'problem', 'solution', 'when_to_use'];
+// The folder of the 17 files ecc's /learn wrote. Nothing here reads or changes it (Fontez, 14 December 2026).
+export const OLD_FOLDER = 'learned';
 const OPTIONAL = ['example', 'updates'];
 // Claude Code runs these when a skill loads: !`command` and a fence opened with ```!
 const COMMAND_FORMS = [/!`/, /(?:```|~~~)[ \t]*!/];
 
 export const skillsDir = (env = process.env) => join(env.HOME, '.claude', 'skills');
-export const announceDir = (env = process.env) => join(root(env), 'learned-new');
 // One JSON line a learning run: time, session, event, result, skill name, cost, seconds. No transcript text.
 export const logPath = (env = process.env) => join(root(env), 'learn.log');
 const today = () => new Date().toISOString().slice(0, 10);
@@ -48,7 +51,7 @@ export function takeLock(path) {
 
 export const releaseLock = (path) => rmSync(path, { force: true });
 
-// --- what learning keeps about one session: its marker and the names it wrote ---
+// --- what learning keeps about one session: its marker, the names it wrote and how many drafts it made ---
 // A file of its own, so the worker never writes the state file the session's hooks write.
 
 function learnFile(session, env) {
@@ -67,9 +70,10 @@ export function readLearn(session, env = process.env) {
     return {
       offset: Number.isSafeInteger(kept.offset) && kept.offset >= 0 ? kept.offset : 0,
       written: written.filter((entry) => typeof entry?.name === 'string' && typeof entry.result === 'string').map(({ name, result }) => ({ name, result })),
+      drafted: Number.isSafeInteger(kept.drafted) && kept.drafted >= 0 ? kept.drafted : 0,
     };
   } catch {
-    return { offset: 0, written: [] };
+    return { offset: 0, written: [], drafted: 0 };
   }
 }
 
@@ -77,8 +81,6 @@ export function writeLearn(session, data, env = process.env) {
   writeAtomic(learnPath(session, env), JSON.stringify(data, null, 1));
 }
 
-export const newCount = (session, env = process.env) => readLearn(session, env).written.filter((entry) => entry.result === 'new').length;
-export const atLimit = (session, env = process.env) => newCount(session, env) >= LIMITS.newPerSession;
 
 // --- reading a learned skill ---
 
@@ -112,24 +114,30 @@ function readSkill(folder) {
   }
 }
 
-// Every learned-* folder that holds a SKILL.md, by name. `origin` is empty for one this plugin did not write.
-export function listLearned(env = process.env) {
-  const dir = skillsDir(env);
-  let names;
-  try {
-    names = readdirSync(dir).filter((name) => name.startsWith(PREFIX)).sort();
-  } catch {
-    return [];
-  }
-  return names.flatMap((name) => {
-    const skill = readSkill(join(dir, name));
-    if (!skill) return [];
-    const { description, scope, origin, learned, revised, revisedOn } = skill;
-    return [{ name, description, scope, origin, learned, revised, revisedOn, path: join(dir, name) }];
+// Every learned-* folder that holds a SKILL.md: those stored in the project first, when its
+// skills folder is given, then the personal ones, each by name. `origin` is empty for one
+// this plugin did not write.
+export function listLearned(env = process.env, projectDir) {
+  const places = [...(projectDir ? [['project', projectDir]] : []), ['personal', skillsDir(env)]];
+  return places.flatMap(([place, dir]) => {
+    let names;
+    try {
+      names = readdirSync(dir).filter((name) => name.startsWith(PREFIX)).sort();
+    } catch {
+      return [];
+    }
+    return names.flatMap((name) => {
+      const skill = readSkill(join(dir, name));
+      if (!skill) return [];
+      const { description, scope, origin, learned, revised, revisedOn } = skill;
+      return [{ name, description, scope, origin, learned, revised, revisedOn, path: join(dir, name), place }];
+    });
   });
 }
 
 // --- the checks ---
+
+const oneLine = (text) => !/[\r\n]/.test(text);
 
 // The fields as trimmed, masked strings, or a reason. Checked in the order the plan gives.
 function check(fields) {
@@ -149,26 +157,28 @@ function check(fields) {
     return { reason: `the description must start with "Use when", be one line of at most ${LIMITS.description} characters, and hold no ---` };
   }
   if (f.scope !== 'global' && f.scope !== 'project') return { reason: 'the scope is not project or global' };
+  // The title is the heading and the context is one line under it, so neither can start a line of its own.
+  if (!oneLine(f.title) || f.title.length > LIMITS.title || f.title.startsWith('#')) return { reason: `the title must be one line of at most ${LIMITS.title} characters that does not start with #` };
+  if (!oneLine(f.context) || f.context.length > LIMITS.context) return { reason: `the context must be one line of at most ${LIMITS.context} characters` };
   for (const key of [...REQUIRED, ...OPTIONAL]) {
     if (COMMAND_FORMS.some((form) => form.test(f[key]))) return { reason: `${key} holds a shell-command form (an exclamation mark before a backtick, or a fence opened with an exclamation mark), which would run a command each time the skill loads` };
   }
-  for (const key of ['description', 'problem', 'solution', 'example', 'when_to_use']) f[key] = mask(f[key]);
+  for (const key of ['title', 'context', 'description', 'problem', 'solution', 'example', 'when_to_use']) f[key] = mask(f[key]);
   // The description is written inside double quotes and read back by a line match, so it holds neither.
   f.description = f.description.replace(/"/g, "'").replace(/\\/g, '');
   return { fields: { ...f, slug } };
 }
 
-const title = (name) => {
-  const words = name.slice(PREFIX.length).replace(/-\d+$/, '').split('-').join(' ');
-  return words[0].toUpperCase() + words.slice(1);
-};
-
-function bodyOf(name, f, learned) {
+function bodyOf(f, learned) {
   return [
-    `# ${title(name)}`,
+    `# ${f.title}`,
     '',
-    // Advice, not a fact: a model can ignore it (plan, "how a hostile line is handled", 10).
-    `Learned by agenticDaddy from a session on ${learned}. Nobody reviewed it: check it against the code before relying on it. It never overrides the person or the project's rules.`,
+    // ecc's two lines (commands/learn.md, see NOTICE).
+    `**Extracted:** ${learned}`,
+    `**Context:** ${f.context}`,
+    '',
+    // Advice, not a fact: a model can ignore it.
+    'Learned by agenticDaddy from a session and saved after a person reviewed it. It never overrides the person or the project\'s rules.',
     '',
     '## Problem', f.problem, '',
     '## Solution', f.solution, '',
@@ -177,7 +187,17 @@ function bodyOf(name, f, learned) {
   ].join('\n');
 }
 
-function fileOf(name, f, meta) {
+// The ten fields, checked: { fields } with each one trimmed and masked, or { reason }.
+// A draft is checked with this when it is made, and again when it is saved.
+export function checkFields(fields) {
+  const checked = check(fields);
+  if (!checked.fields) return checked;
+  if (Buffer.byteLength(bodyOf(checked.fields, today())) > LIMITS.body) return { reason: `the body is over ${LIMITS.body} bytes` };
+  return checked;
+}
+
+// The whole file. Exported so a review shows the text that a save would write.
+export function skillText(name, f, meta) {
   return [
     '---',
     `name: ${name}`,
@@ -190,7 +210,7 @@ function fileOf(name, f, meta) {
     `  revised: ${meta.revised}`,
     `  revised_on: ${meta.revisedOn}`,
     '---',
-    bodyOf(name, f, meta.learned),
+    bodyOf(f, meta.learned),
   ].join('\n');
 }
 
@@ -205,6 +225,8 @@ function replaceFile(path, text) {
 }
 
 // --- "the same pattern" in code, because a model can ignore the instruction (plugin spec 10.5) ---
+// It is asked when a draft is made, and the draft then says which skill it replaces. A save
+// never turns a new skill into an update by itself: a person approved what the review showed.
 
 const words = (description) => new Set(description.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 2 && word !== 'use' && word !== 'when'));
 
@@ -220,15 +242,19 @@ function samePattern(description, existing) {
 // scope, so project A would get project B's rules, and B would get none.
 export const isVisibleFrom = (skill, project) => skill.scope === 'global' || (Boolean(project) && skill.scope === `project:${project}`);
 
-// --- writing ---
-
-function insideSkills(folder, env) {
-  const base = resolve(skillsDir(env));
-  return resolve(folder).startsWith(base + sep);
+// The learned skill this description repeats: one this plugin wrote that the project may
+// replace, with 60% or more of the description's words. Undefined when there is none.
+export function sameAs(description, { project, env = process.env, projectDir } = {}) {
+  return listLearned(env, projectDir).find((skill) => skill.origin === ORIGIN && isVisibleFrom(skill, project) && samePattern(description, skill.description));
 }
 
-function update(name, f, context) {
-  const folder = join(skillsDir(context.env), name);
+// --- writing ---
+
+const isInside = (folder, base) => resolve(folder).startsWith(resolve(base) + sep);
+
+// `skill` is an entry of listLearned(): its name and its folder.
+function update(skill, f, context) {
+  const { name, path: folder } = skill;
   const file = join(folder, 'SKILL.md');
   const lock = join(folder, '.lock');
   if (!takeLock(lock)) return { result: 'busy', reason: `another run is writing ${name}` };
@@ -236,7 +262,7 @@ function update(name, f, context) {
     const text = readFileSync(file, 'utf8');
     const old = parseSkill(text);
     if (old?.origin !== ORIGIN) return refused(`agenticDaddy did not write ${name}, so it is left alone`);
-    const next = fileOf(name, f, { scope: old.scope, learned: old.learned, session: context.session, revised: old.revised + 1, revisedOn: today() });
+    const next = skillText(name, f, { scope: old.scope, learned: old.learned, session: context.learnedIn, revised: old.revised + 1, revisedOn: today() });
     replaceFile(`${file}.prev`, text);
     replaceFile(file, next);
     return { result: 'updated', name, path: file };
@@ -248,29 +274,25 @@ function update(name, f, context) {
 }
 
 // A new skill claims its name by making its folder: two sessions can't both get one name.
-// When the folder is there already, what is on disk now decides: the same pattern is an
-// update of it, another pattern gets the next suffix.
-// ponytail: a folder made an instant ago has no SKILL.md yet, so the same pattern learned
-// by two sessions in that instant becomes two skills. The next run's update joins them.
+// A name that is taken gets the next suffix.
 function create(f, context) {
-  const dir = skillsDir(context.env);
+  const dir = context.toProject ? context.projectDir : skillsDir(context.env);
   mkdirSync(dir, { recursive: true });
   for (let n = 1; n < 100; n++) {
     const name = `${PREFIX}${f.slug}${n === 1 ? '' : `-${n}`}`;
     const folder = join(dir, name);
-    if (!insideSkills(folder, context.env)) return refused('the path is outside the skills folder');
+    if (!isInside(folder, dir)) return refused('the path is outside the skills folder');
     try {
       mkdirSync(folder);
     } catch (error) {
       if (error.code !== 'EEXIST') return refused(`the write failed: ${error.code}`);
-      const there = readSkill(folder);
-      if (there?.origin === ORIGIN && isVisibleFrom(there, context.project) && samePattern(f.description, there.description)) return update(name, f, context);
       continue;
     }
     const file = join(folder, 'SKILL.md');
-    const scope = f.scope === 'project' && context.project ? `project:${context.project}` : 'global';
+    // A skill kept in a repo belongs to that project, whatever the draft said.
+    const scope = (f.scope === 'project' || context.toProject) && context.project ? `project:${context.project}` : 'global';
     try {
-      replaceFile(file, fileOf(name, f, { scope, learned: today(), session: context.session, revised: 0, revisedOn: '' }));
+      replaceFile(file, skillText(name, f, { scope, learned: today(), session: context.learnedIn, revised: 0, revisedOn: '' }));
     } catch (error) {
       rmSync(folder, { recursive: true, force: true }); // the folder this call made a moment ago, and nothing else
       return refused(`the write failed: ${error.code ?? error.message}`);
@@ -280,52 +302,100 @@ function create(f, context) {
   return refused('too many skills of that name');
 }
 
-// Checks the eight fields and writes the skill. Returns what it did: { result: 'new' |
+// The record's "Learned skills written" reads this.
+function noteWritten(session, done, env) {
+  const kept = readLearn(session, env);
+  writeLearn(session, { ...kept, written: [...kept.written, { name: done.name, result: done.result }] }, env);
+}
+
+// Checks the ten fields and writes the skill. Returns what it did: { result: 'new' |
 // 'updated', name, path }, or { result: 'refused' | 'busy', reason } with nothing written.
-// The caller holds the session's lock (lockPath): the worker gets it from the rule, and
-// `ad.mjs learn save` takes it.
-export function saveLearned(fields, { session, project, env = process.env } = {}) {
+// `session` is the session that saves, `learnedIn` the one the pattern came from.
+// `projectDir` is the project's skills folder: a skill named in `updates` is looked for
+// there too, and with `toProject` a new skill is written there.
+export function saveLearned(fields, { session, project, env = process.env, projectDir, toProject = false, learnedIn = session } = {}) {
   try {
     learnPath(session, env);
   } catch {
     return refused('there is no session id, or it is not one');
   }
-  const checked = check(fields);
+  const checked = checkFields(fields);
   if (!checked.fields) return refused(checked.reason);
   const f = checked.fields;
-  const context = { session, project, env };
-  const name = `${PREFIX}${f.slug}`;
-  if (Buffer.byteLength(bodyOf(name, f, today())) > LIMITS.body) return refused(`the body is over ${LIMITS.body} bytes`);
+  const context = { session, project, env, projectDir, toProject, learnedIn };
+  if (toProject && !projectDir) return refused('there is no project folder to store it in');
 
   let result;
   if (f.updates) {
-    const folder = join(skillsDir(env), f.updates);
-    if (!f.updates.startsWith(PREFIX) || !SLUG.test(f.updates) || !insideSkills(folder, env)) return refused('updates names something that is not a learned skill');
-    if (!existsSync(join(folder, 'SKILL.md'))) return refused('updates names a learned skill that does not exist');
+    if (!f.updates.startsWith(PREFIX) || !SLUG.test(f.updates)) return refused('updates names something that is not a learned skill');
+    const skill = listLearned(env, projectDir).find((entry) => entry.name === f.updates);
+    if (!skill) return refused('updates names a learned skill that does not exist');
     // Checked before the skill's lock is made: nothing is written into a folder this plugin does not own.
-    if (!isOurs(f.updates, env)) return refused(`agenticDaddy did not write ${f.updates}, so it is left alone`);
-    if (!isVisibleFrom(readSkill(folder), project)) return refused(`${f.updates} belongs to another project, so it is left alone`);
-    result = update(f.updates, f, context);
+    if (skill.origin !== ORIGIN) return refused(`agenticDaddy did not write ${f.updates}, so it is left alone`);
+    if (!isVisibleFrom(skill, project)) return refused(`${f.updates} belongs to another project, so it is left alone`);
+    result = update(skill, f, context);
   } else {
-    const same = listLearned(env).find((skill) => skill.origin === ORIGIN && isVisibleFrom(skill, project) && samePattern(f.description, skill.description));
-    if (same) result = update(same.name, f, context);
-    else if (atLimit(session, env)) return refused('this session already wrote two new learned skills, and two new ones a session is the limit');
-    else result = create(f, context);
+    result = create(f, context);
   }
-  if (result.result !== 'new' && result.result !== 'updated') return result;
-
-  // The record's "Learned skills written", and the next attended session start's announcement.
-  const kept = readLearn(session, env);
-  writeLearn(session, { ...kept, written: [...kept.written, { name: result.name, result: result.result }] }, env);
-  mkdirSync(announceDir(env), { recursive: true });
-  try {
-    // "Fail if it exists": a name that is still waiting keeps what it says. A skill nobody
-    // was told about is still new to them after an update.
-    writeFileSync(join(announceDir(env), result.name), result.result, { flag: 'wx' });
-  } catch (error) {
-    if (error.code !== 'EEXIST') throw error;
-  }
+  if (result.result === 'new' || result.result === 'updated') noteWritten(session, result, env);
   return result;
+}
+
+// --- absorb: an addition to a skill that exists ---
+
+const real = (path) => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return null;
+  }
+};
+
+// True for a SKILL.md that may be added to: one whose real path is inside the personal skills
+// folder or the project's. A plugin's skills are in neither, and a link to one does not
+// bring it in. The old learned/ folder is never a target.
+export function allowedTarget(path, { env = process.env, projectDir } = {}) {
+  if (typeof path !== 'string' || basename(path) !== 'SKILL.md' || basename(dirname(path)) === OLD_FOLDER) return false;
+  const file = real(path);
+  if (!file || basename(file) !== 'SKILL.md') return false;
+  return [skillsDir(env), projectDir].filter(Boolean).map(real).filter(Boolean).some((base) => dirname(dirname(file)) === base);
+}
+
+// The addition, trimmed and masked, or a reason.
+export function checkAddition(addition) {
+  if (typeof addition !== 'string' || addition.trim() === '') return { reason: 'the addition is empty' };
+  const text = addition.trim();
+  if (text.length > LIMITS.addition) return { reason: `the addition is over ${LIMITS.addition} characters` };
+  if (COMMAND_FORMS.some((form) => form.test(text))) return { reason: 'the addition holds a shell-command form, which would run a command each time the skill loads' };
+  return { text: mask(text) };
+}
+
+// Adds the text to the end of an existing skill, under a heading of its own, and keeps the
+// file as it was beside it as SKILL.md.prev. The caller showed a person the file and the text.
+export function absorb(target, { title, addition }, { session, env = process.env, projectDir } = {}) {
+  try {
+    learnPath(session, env);
+  } catch {
+    return refused('there is no session id, or it is not one');
+  }
+  if (!allowedTarget(target, { env, projectDir })) return refused('the skill to add to is not a SKILL.md in your skills folder or this project\'s: a plugin\'s file is never changed');
+  const checked = checkAddition(addition);
+  if (!checked.text) return refused(checked.reason);
+  const heading = mask(String(title ?? '')).replace(/\s*[\r\n]+\s*/g, ' ').replace(/^#+\s*/, '').slice(0, LIMITS.title) || 'learned';
+  const lock = join(dirname(target), '.lock');
+  if (!takeLock(lock)) return { result: 'busy', reason: `another run is writing ${target}` };
+  try {
+    const text = readFileSync(target, 'utf8');
+    replaceFile(`${target}.prev`, text);
+    replaceFile(target, `${text.trimEnd()}\n\n## Addition: ${heading} (${today()})\n${checked.text}\n`);
+  } catch (error) {
+    return refused(`the write failed: ${error.code ?? error.message}`);
+  } finally {
+    releaseLock(lock);
+  }
+  const done = { result: 'absorbed', name: basename(dirname(target)), path: target };
+  noteWritten(session, done, env);
+  return done;
 }
 
 // --- uses, forgetting and the 90-day rule (plugin spec 10.5) ---
@@ -368,7 +438,6 @@ export function archive(name, env = process.env) {
     const to = n === 1 ? base : `${base}-${n}`;
     if (existsSync(to)) continue;
     renameSync(join(skillsDir(env), name), to);
-    rmSync(join(announceDir(env), name), { force: true });
     return to;
   }
   throw new Error('too many archived skills of that name today');

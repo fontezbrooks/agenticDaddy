@@ -4,13 +4,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { join } from 'node:path';
-import { existsSync, readFileSync, readdirSync, mkdirSync, utimesSync, writeFileSync, chmodSync, rmSync } from 'node:fs';
-import { saveLearned, listLearned, readLearn, skillsDir, uses, archiveUnused, archiveDue, ORIGIN } from '../hooks/lib/learned.mjs';
+import { join, dirname } from 'node:path';
+import { existsSync, readFileSync, readdirSync, mkdirSync, utimesSync, writeFileSync, chmodSync, symlinkSync } from 'node:fs';
+import { saveLearned, listLearned, readLearn, skillsDir, uses, archiveUnused, archiveDue, sameAs, absorb, allowedTarget, ORIGIN } from '../hooks/lib/learned.mjs';
 import { tmp, write, snapshot, PLUGIN } from './helpers.mjs';
 
 const SESSION = 'learn-session-1';
 const FIELDS = {
+  title: 'Dates built in local time shift by a day',
+  context: 'Tests that compare calendar dates on machines in different time zones.',
   name: 'date-in-utc',
   description: 'Use when a date test fails only near midnight. Build the date in UTC.',
   scope: 'global',
@@ -47,8 +49,10 @@ test('a valid set of fields writes learned-<slug>/SKILL.md, and its frontmatter 
     `  origin: ${ORIGIN}`, '  scope: global', `  learned: ${today()}`, `  session: ${SESSION}`, '  revised: 0', '  revised_on: ',
   ]);
   const body = text.slice(text.indexOf('\n---\n', 4) + 5);
-  assert.deepEqual(body.split('\n').filter((line) => line.startsWith('#')), ['# Date in utc', '## Problem', '## Solution', '## Example', '## When to use']);
-  assert.ok(body.includes(`Learned by agenticDaddy from a session on ${today()}.`));
+  assert.deepEqual(body.split('\n').filter((line) => line.startsWith('#')), ['# Dates built in local time shift by a day', '## Problem', '## Solution', '## Example', '## When to use']);
+  // ecc's two lines under the title, then the line that says what the file is.
+  assert.ok(body.startsWith(`# ${FIELDS.title}\n\n**Extracted:** ${today()}\n**Context:** ${FIELDS.context}\n\nLearned by agenticDaddy from a session and saved after a person reviewed it.`), body.slice(0, 300));
+  assert.equal(body.includes('Nobody reviewed'), false);
   assert.ok(body.includes(FIELDS.solution));
 });
 
@@ -56,7 +60,7 @@ test('scope project is written with the project\'s name, and listLearned reads b
   const env = home();
   save(env, { scope: 'project' });
   assert.deepEqual(listLearned(env), [{
-    name: 'learned-date-in-utc', description: FIELDS.description, scope: 'project:proj', origin: ORIGIN, learned: today(), revised: 0, revisedOn: '', path: join(skillsDir(env), 'learned-date-in-utc'),
+    name: 'learned-date-in-utc', description: FIELDS.description, scope: 'project:proj', origin: ORIGIN, learned: today(), revised: 0, revisedOn: '', path: join(skillsDir(env), 'learned-date-in-utc'), place: 'personal',
   }]);
 });
 
@@ -204,32 +208,36 @@ test('updates naming a folder outside learned-, or one that does not exist, is r
   assert.deepEqual(snapshot(env.HOME), before);
 });
 
+// --- "the same pattern": found when a draft is made, so the review can say what it replaces ---
+
 // The words of a description, without "use", "when" and words of one or two letters.
 // Old: jest timers hang async hooks. New: jest timers hang async tests. Four of the new five are in the old: 80%.
-test('a description that shares four of its five words with an existing one updates that skill and makes no second folder', () => {
+test('sameAs finds a skill whose description holds four of the new one\'s five words, and not one that holds two', () => {
   const env = home();
   save(env, { name: 'jest-timers', description: 'Use when jest timers hang async hooks' });
-  const r = save(env, { name: 'other-name', description: 'Use when jest timers hang async tests', solution: 'Newer.' });
-  assert.deepEqual([r.result, r.name], ['updated', 'learned-jest-timers']);
-  assert.deepEqual(readdirSync(skillsDir(env)), ['learned-jest-timers']);
-  assert.ok(readFileSync(r.path, 'utf8').includes('Use when jest timers hang async tests'));
+  assert.equal(sameAs('Use when jest timers hang async tests', { project: 'proj', env })?.name, 'learned-jest-timers');
+  assert.equal(sameAs('Use when jest timers break slow builds', { project: 'proj', env }), undefined);
 });
 
-// New: jest timers break slow builds. Two of five are in the old: 40%.
-test('a description that shares two of five makes a new skill', () => {
-  const env = home();
-  save(env, { name: 'jest-timers', description: 'Use when jest timers hang async hooks' });
-  const r = save(env, { name: 'slow-builds', description: 'Use when jest timers break slow builds' });
-  assert.deepEqual([r.result, r.name], ['new', 'learned-slow-builds']);
-});
-
-test('a description is never compared with a skill a person wrote', () => {
+test('sameAs never names a skill a person wrote, nor another project\'s, and does name a global one and this project\'s own', () => {
   const env = home();
   handWritten(env, 'learned-mine'); // "Use when jest timers hang async hooks"
-  const before = readFileSync(skillFile(env, 'learned-mine'), 'utf8');
-  const r = save(env, { name: 'jest-timers', description: 'Use when jest timers hang async hooks' });
-  assert.deepEqual([r.result, r.name], ['new', 'learned-jest-timers']);
-  assert.equal(readFileSync(skillFile(env, 'learned-mine'), 'utf8'), before);
+  assert.equal(sameAs('Use when jest timers hang async hooks', { project: 'proj', env }), undefined);
+  saveLearned({ ...FIELDS, scope: 'project' }, { session: 'session-a', project: 'alpha', env });
+  assert.equal(sameAs(FIELDS.description, { project: 'beta', env }), undefined);
+  assert.equal(sameAs(FIELDS.description, { project: 'alpha', env })?.name, 'learned-date-in-utc');
+  const other = home();
+  save(other, { scope: 'global' });
+  assert.equal(sameAs(FIELDS.description, { project: 'beta', env: other })?.name, 'learned-date-in-utc');
+});
+
+// A person approved a new skill. It is never turned into an update of another one at the last moment.
+test('a save with no updates makes a new skill even when a learned skill has the same description', () => {
+  const env = home();
+  save(env);
+  const r = save(env, { name: 'other-name' });
+  assert.deepEqual([r.result, r.name], ['new', 'learned-other-name']);
+  assert.equal(existsSync(skillFile(env, 'learned-date-in-utc') + '.prev'), false);
 });
 
 test('the same name with a different description gets -2, then -3, and a person\'s folder of that name is left alone', () => {
@@ -251,29 +259,24 @@ test('listLearned skips a learned- folder with no SKILL.md, and a folder outside
   assert.deepEqual(listLearned(home()), []);
 });
 
-// Catches: a growing pile of skills from one long session.
-test('two new skills in a session are written, a third is refused, and an update still goes through', () => {
-  const env = home();
-  assert.equal(save(env, { name: 'one-thing', description: 'Use when alpha bravo charlie delta echo.' }).result, 'new');
-  assert.equal(save(env, { name: 'two-thing', description: 'Use when foxtrot golf hotel india juliet.' }).result, 'new');
-  const third = save(env, { name: 'three-thing', description: 'Use when kilo lima mike november oscar.' });
-  assert.equal(third.result, 'refused');
-  assert.match(third.reason, /two new/);
-  assert.equal(existsSync(join(skillsDir(env), 'learned-three-thing')), false);
-  assert.equal(save(env, { updates: 'learned-one-thing', solution: 'Better.' }).result, 'updated');
-  assert.equal(save(env, { name: 'three-thing', description: 'Use when kilo lima mike november oscar.' }, { session: 'learn-session-2' }).result, 'new');
-});
-
-// Catches: a new skill that no session is told about, and a record that says nothing was learned.
-test('a save adds the name to the session\'s learn file and leaves one file to announce it', () => {
+// Catches: a record that says nothing was learned. And nothing is left to announce: a person saw the skill before it was saved.
+test('a save adds the name to the session\'s learn file, and leaves nothing to announce', () => {
   const env = home();
   save(env);
   save(env, { updates: 'learned-date-in-utc', solution: 'Better.' });
   assert.deepEqual(readLearn(SESSION, env).written, [{ name: 'learned-date-in-utc', result: 'new' }, { name: 'learned-date-in-utc', result: 'updated' }]);
-  assert.deepEqual(readdirSync(join(env.HOME, '.claude', 'agenticdaddy', 'learned-new')), ['learned-date-in-utc']);
+  assert.equal(existsSync(join(env.HOME, '.claude', 'agenticdaddy', 'learned-new')), false);
   const refused = home();
   save(refused, { name: '../x' });
-  assert.deepEqual(readLearn(SESSION, refused), { offset: 0, written: [] });
+  assert.deepEqual(readLearn(SESSION, refused), { offset: 0, written: [], drafted: 0 });
+});
+
+// The session that approves is not the session that learned: the file names the second, the record the first.
+test('the skill\'s metadata names the session that learned it, and the approving session\'s learn file names the skill', () => {
+  const env = home();
+  const r = save(env, {}, { learnedIn: 'the-session-that-learned' });
+  assert.ok(readFileSync(r.path, 'utf8').includes('\n  session: the-session-that-learned\n'));
+  assert.deepEqual(readLearn(SESSION, env).written, [{ name: 'learned-date-in-utc', result: 'new' }]);
 });
 
 test('a bad session id is refused before anything is written', () => {
@@ -394,11 +397,9 @@ test('a skill learned 91 days ago and never used is archived, and one learned 90
   const env = home();
   const old = readFileSync(learnedOn(env, 'learned-old', { learned: daysAgo(91) }), 'utf8');
   learnedOn(env, 'learned-edge', { learned: daysAgo(90) });
-  write(join(agentRoot(env), 'learned-new', 'learned-old'), 'new');
   assert.deepEqual(archiveUnused([], env), ['learned-old']);
   assert.deepEqual(readdirSync(skillsDir(env)), ['learned-edge']);
   assert.equal(readFileSync(join(agentRoot(env), 'learned-archive', `learned-old-${today()}`, 'SKILL.md'), 'utf8'), old); // moved, not deleted
-  assert.deepEqual(readdirSync(join(agentRoot(env), 'learned-new')), []);
 });
 
 // Catches: a skill used last week archived because only its learned date was read.
@@ -441,29 +442,21 @@ test('the check does not run twice in one day', () => {
   assert.deepEqual(archiveUnused([], env), ['learned-b']);
 });
 
-// Each name to announce is its own file, so no writer rewrites another's entry (plan T9).
-test('two workers that finish together leave both names', async () => {
-  const env = home();
-  await Promise.all([
-    saveInProcess(env, { name: 'first-thing', description: 'Use when alpha bravo charlie delta echo.' }, 'session-a'),
-    saveInProcess(env, { name: 'second-thing', description: 'Use when foxtrot golf hotel india juliet.' }, 'session-b'),
-  ]);
-  assert.deepEqual(readdirSync(join(env.HOME, '.claude', 'agenticdaddy', 'learned-new')), ['learned-first-thing', 'learned-second-thing']);
-});
-
 // The learn file is read by the save rule at every Stop and by the worker before every run.
 // Catches: one bad value in it stopping the session record, or leaving a stretch unread for ever.
 test('readLearn reads a damaged learn file as far as it can', () => {
   const env = home();
   const file = join(env.HOME, '.claude', 'agenticdaddy', 'state', `${SESSION}.learn.json`);
   write(file, JSON.stringify({ offset: 'far', written: [null, 7, { name: 'learned-x' }, { name: 'learned-y', result: 'new' }, { name: 3, result: 'new' }] }));
-  assert.deepEqual(readLearn(SESSION, env), { offset: 0, written: [{ name: 'learned-y', result: 'new' }] });
-  write(file, JSON.stringify({ offset: -5, written: 'none' }));
-  assert.deepEqual(readLearn(SESSION, env), { offset: 0, written: [] });
+  assert.deepEqual(readLearn(SESSION, env), { offset: 0, written: [{ name: 'learned-y', result: 'new' }], drafted: 0 });
+  write(file, JSON.stringify({ offset: -5, written: 'none', drafted: 'many' }));
+  assert.deepEqual(readLearn(SESSION, env), { offset: 0, written: [], drafted: 0 });
   write(file, JSON.stringify({ offset: 1200, written: [] }));
   assert.equal(readLearn(SESSION, env).offset, 1200);
+  write(file, JSON.stringify({ offset: 0, written: [], drafted: 2 }));
+  assert.equal(readLearn(SESSION, env).drafted, 2);
   write(file, 'null');
-  assert.deepEqual(readLearn(SESSION, env), { offset: 0, written: [] });
+  assert.deepEqual(readLearn(SESSION, env), { offset: 0, written: [], drafted: 0 });
 });
 
 // --- one project's skill is never replaced from another project (review, round 1) ---
@@ -489,16 +482,6 @@ test('a pattern like another project\'s, under another name, is a new skill, and
   assert.equal(readFileSync(a.path, 'utf8'), before);
 });
 
-test('a pattern like a global skill, or like this project\'s own, is still an update of it', () => {
-  const env = home();
-  save(env, { scope: 'global' });
-  assert.deepEqual(saveLearned({ ...FIELDS, name: 'from-beta', scope: 'project' }, { session: 'session-b', project: 'beta', env }).name, 'learned-date-in-utc');
-  const own = home();
-  save(own, { scope: 'project' }); // project proj
-  const again = save(own, { name: 'second-name', scope: 'global' }, { session: 'learn-session-2' }); // the same project
-  assert.deepEqual([again.result, again.name], ['updated', 'learned-date-in-utc']);
-});
-
 test('updates naming another project\'s skill is refused, and that skill is the same bytes', () => {
   const env = home();
   const a = saveLearned({ ...FIELDS, scope: 'project' }, { session: 'session-a', project: 'alpha', env });
@@ -510,19 +493,114 @@ test('updates naming another project\'s skill is refused, and that skill is the 
   assert.ok(existsSync(a.path));
 });
 
-// Catches: a skill nobody has been told about announced as "Updated", as if they knew it.
-test('a skill that is new and then updated before any start named it is still announced as new', () => {
+// --- a written title and a Context line (learning review, points 1 and 2) ---
+
+test('a missing title or context, one with a line break, a title that starts a heading and ones that are too long are refused', () => {
   const env = home();
-  save(env);
-  save(env, { updates: 'learned-date-in-utc', solution: 'Better.' });
-  const waiting = join(env.HOME, '.claude', 'agenticdaddy', 'learned-new', 'learned-date-in-utc');
-  assert.equal(readFileSync(waiting, 'utf8'), 'new');
-  writeFileSync(waiting, ''); // an empty file, as an older run might have left
-  save(env, { updates: 'learned-date-in-utc', solution: 'Better still.' });
-  assert.equal(readFileSync(waiting, 'utf8'), '');
-  const later = home();
-  save(later);
-  rmSync(join(later.HOME, '.claude', 'agenticdaddy', 'learned-new', 'learned-date-in-utc')); // a session start named it
-  save(later, { updates: 'learned-date-in-utc', solution: 'Better.' });
-  assert.equal(readFileSync(join(later.HOME, '.claude', 'agenticdaddy', 'learned-new', 'learned-date-in-utc'), 'utf8'), 'updated');
+  for (const fields of [{ title: '' }, { context: '' }, { title: 'One\nTwo' }, { context: 'One\n## Problem' }, { title: '# Heading' }, { title: 't'.repeat(81) }, { context: 'c'.repeat(201) }, { title: undefined }]) {
+    assert.equal(save(env, fields).result, 'refused', JSON.stringify(fields));
+  }
+  assert.equal(existsSync(skillsDir(env)), false);
+});
+
+test('a token in the title or the context is masked, and a command form in either is refused', () => {
+  const env = home();
+  const r = save(env, { title: 'Deploys need DEPLOY_TOKEN=abc12345def', context: 'When DB_PASSWORD=hunter2-Winter is set.' });
+  const text = readFileSync(r.path, 'utf8');
+  assert.ok(text.includes('# Deploys need DEPLOY_TOKEN=[masked]\n'));
+  assert.ok(text.includes('**Context:** When DB_PASSWORD=[masked] is set.'));
+  assert.equal(save(env, { name: 'other', context: 'Run !`id` first.' }).result, 'refused');
+});
+
+// --- a skill stored in the project (point 5) ---
+
+const projectDir = () => join(tmp('ad-repo-'), '.claude', 'skills');
+
+test('toProject writes the skill into the project\'s skills folder with the project\'s scope, and nothing into the personal one', () => {
+  const env = home();
+  const dir = projectDir();
+  const r = save(env, { scope: 'global' }, { projectDir: dir, toProject: true });
+  assert.deepEqual(r, { result: 'new', name: 'learned-date-in-utc', path: join(dir, 'learned-date-in-utc', 'SKILL.md') });
+  assert.ok(readFileSync(r.path, 'utf8').includes('\n  scope: project:proj\n'));
+  assert.equal(existsSync(skillsDir(env)), false);
+  assert.deepEqual(listLearned(env, dir).map((skill) => [skill.name, skill.place, skill.path]), [['learned-date-in-utc', 'project', join(dir, 'learned-date-in-utc')]]);
+  assert.deepEqual(listLearned(env), []);
+});
+
+test('toProject with no project folder is refused', () => {
+  const env = home();
+  assert.equal(save(env, {}, { toProject: true }).result, 'refused');
+  assert.deepEqual(snapshot(env.HOME), {});
+});
+
+test('updates finds a skill stored in the project, and rewrites it where it is', () => {
+  const env = home();
+  const dir = projectDir();
+  const first = save(env, {}, { projectDir: dir, toProject: true });
+  const r = save(env, { updates: 'learned-date-in-utc', solution: 'A better way.' }, { projectDir: dir });
+  assert.deepEqual(r, { result: 'updated', name: 'learned-date-in-utc', path: first.path });
+  assert.ok(existsSync(first.path + '.prev'));
+  assert.equal(existsSync(skillsDir(env)), false);
+});
+
+// A skill in a repo is the repo's file: the 90-day rule moves only what is in the personal folder.
+test('the 90-day rule leaves a skill stored in a project alone', () => {
+  const env = home();
+  const dir = projectDir();
+  const r = save(env, {}, { projectDir: dir, toProject: true });
+  writeFileSync(r.path, readFileSync(r.path, 'utf8').replace(`learned: ${today()}`, 'learned: 2025-01-05'));
+  assert.deepEqual(archiveUnused([], env), []);
+  assert.ok(existsSync(r.path));
+});
+
+// --- absorb: an addition to a skill that exists (point 4) ---
+
+const ADDITION = { title: 'Dates in UTC', addition: 'Also build the date with Date.UTC in fixtures.' };
+
+test('absorb adds the text under its own heading, keeps the old file as SKILL.md.prev, and names it in the learn file', () => {
+  const env = home();
+  const target = handWritten(env, 'dates');
+  const before = readFileSync(target, 'utf8');
+  const r = absorb(target, ADDITION, { session: SESSION, env });
+  assert.deepEqual(r, { result: 'absorbed', name: 'dates', path: target });
+  assert.equal(readFileSync(target + '.prev', 'utf8'), before);
+  assert.equal(readFileSync(target, 'utf8'), `${before.trimEnd()}\n\n## Addition: Dates in UTC (${today()})\n${ADDITION.addition}\n`);
+  assert.deepEqual(readLearn(SESSION, env).written, [{ name: 'dates', result: 'absorbed' }]);
+});
+
+test('absorb works on a skill in the project\'s folder', () => {
+  const env = home();
+  const dir = projectDir();
+  const target = write(join(dir, 'conventions', 'SKILL.md'), '---\nname: conventions\ndescription: Use when in doubt\n---\n# Ours\n');
+  assert.equal(absorb(target, ADDITION, { session: SESSION, env, projectDir: dir }).result, 'absorbed');
+  assert.ok(readFileSync(target, 'utf8').endsWith(`${ADDITION.addition}\n`));
+});
+
+// Catches: a plugin's file edited. A plugin's skills are outside both skills folders, and a link to one does not bring it inside.
+test('absorb refuses a plugin\'s skill, a link to one, a file outside the skills folders, the old learned folder and a file that is not SKILL.md', () => {
+  const env = home();
+  const dir = projectDir();
+  const plugin = write(join(env.HOME, '.claude', 'plugins', 'cache', 'm', 'p', '1.0.0', 'skills', 'tdd', 'SKILL.md'), '---\nname: tdd\ndescription: Use when testing\n---\n# Theirs\n');
+  mkdirSync(skillsDir(env), { recursive: true });
+  symlinkSync(join(env.HOME, '.claude', 'plugins', 'cache', 'm', 'p', '1.0.0', 'skills', 'tdd'), join(skillsDir(env), 'linked'));
+  const old = write(join(skillsDir(env), 'learned', 'SKILL.md'), '# one of the old files\n');
+  const notes = write(join(skillsDir(env), 'dates', 'notes.md'), 'notes\n');
+  const elsewhere = write(join(env.HOME, 'elsewhere', 'SKILL.md'), '# x\n');
+  const files = () => [plugin, old, notes, elsewhere].map((path) => readFileSync(path, 'utf8')).concat(readdirSync(dirname(plugin)), readdirSync(join(skillsDir(env), 'dates')));
+  const before = files();
+  for (const target of [plugin, join(skillsDir(env), 'linked', 'SKILL.md'), old, notes, elsewhere, join(skillsDir(env), 'missing', 'SKILL.md'), join(skillsDir(env), '..', 'plugins', 'cache', 'm', 'p', '1.0.0', 'skills', 'tdd', 'SKILL.md')]) {
+    assert.equal(allowedTarget(target, { env, projectDir: dir }), false, target);
+    assert.equal(absorb(target, ADDITION, { session: SESSION, env, projectDir: dir }).result, 'refused', target);
+  }
+  assert.deepEqual(files(), before);
+});
+
+test('an addition that is empty, too long or holds a command form is refused, and a token in it is masked', () => {
+  const env = home();
+  const target = handWritten(env, 'dates');
+  const before = readFileSync(target, 'utf8');
+  for (const addition of ['', '   ', 'a'.repeat(3001), 'Run !`id` first.', '```!\nid\n```', 7]) assert.equal(absorb(target, { ...ADDITION, addition }, { session: SESSION, env }).result, 'refused', String(addition).slice(0, 20));
+  assert.equal(readFileSync(target, 'utf8'), before);
+  absorb(target, { ...ADDITION, addition: 'Set GITHUB_TOKEN=ghp_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789 first.' }, { session: SESSION, env });
+  assert.ok(readFileSync(target, 'utf8').includes('Set GITHUB_TOKEN=[masked] first.'));
 });
