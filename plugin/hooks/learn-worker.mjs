@@ -9,21 +9,22 @@
 // passes is saved as a skill (learned.mjs), and a person is told (rules/tell.mjs).
 // The second look is the only gate, so without one nothing is saved.
 // It can't block anything: it prints nothing, always exits 0, and every path ends with one
-// line in learn.log and the session's lock removed. The log holds no transcript text and no
-// reply text.
+// line in learn.log that says what it came to, and with the session's lock removed. The log
+// holds no transcript text and no reply text.
 import { spawn } from 'node:child_process';
 import { appendFileSync, mkdirSync } from 'node:fs';
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { root, project, gitInfo } from './lib/state.mjs';
 import { rulesFor } from './lib/flags.mjs';
 import { signals, around } from './lib/signals.mjs';
 import { readFrom, digest, DIGEST_TOTAL } from './lib/transcript.mjs';
 import { brief, SCHEMA, secondBrief, secondInput, improvedFields, SECOND_SCHEMA } from './lib/learn-brief.mjs';
-import { saveLearned, addToLearned, replacedBy, checkFields, switchedOff, listLearned, readLearn, writeLearn, lockPath, logPath, takeLock, releaseLock, retireDue, retireUnused, isVisibleFrom, reasonNotToRun, RUN_USD, ORIGIN } from './lib/learned.mjs';
+import { saveLearned, addToLearned, replacedBy, checkFields, switchedOff, listLearned, readLearn, writeLearn, lockPath, logPath, takeLock, releaseLock, retireDue, retireUnused, isVisibleFrom, reasonNotToRun, startRun, RUN_USD, ORIGIN } from './lib/learned.mjs';
 import { overlap } from './lib/overlap.mjs';
 
 const started = Date.now();
+const RUN = randomUUID(); // names this run in the log
 const env = process.env;
 // RUN_USD caps a whole run, both calls together. The second look gets what the first left, and
 // is not made with less than MIN_SECOND_USD left.
@@ -182,7 +183,7 @@ async function learn(event) {
   const { seen, isOpen, spans } = signals(stretch.records, { ending: event.hook_event_name !== 'Stop' });
   // Nothing to pay for yet. The marker stays: a fix or an answer that comes later belongs to this stretch.
   if (seen.length === 0 || isOpen) return { result: 'quiet' };
-  const why = reasonNotToRun(session);
+  const why = reasonNotToRun(session) || startRun(RUN, session);
   if (why) return { result: 'limit', detail: why };
 
   const git = gitInfo(event.cwd);
@@ -237,6 +238,7 @@ function log(event, outcome) {
   const line = {
     at: new Date().toISOString(),
     session: event.session_id,
+    run: RUN,
     event: event.hook_event_name,
     trigger: event.trigger ?? event.reason ?? '',
     result: outcome.result,

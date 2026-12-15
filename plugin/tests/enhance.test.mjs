@@ -92,7 +92,7 @@ test('an answered question says that the enhanced prompt comes next, until it wa
   assert.equal(answered(home), null, 'no prompt was enhanced');
   send(home);
   const told = answered(home);
-  assert.equal(told.decision, 'block', 'as added context Sonnet passed over it, three times out of three');
+  assert.equal(told.decision, 'block', 'as added context Sonnet passed over it, five times out of five');
   assert.match(told.reason, /enhanced prompt/);
   assert.equal(told.reason.includes('\n'), false);
   stop(home, ENHANCED);

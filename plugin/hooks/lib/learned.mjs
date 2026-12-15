@@ -7,7 +7,7 @@
 // and, when a person typed --project, the project's .claude/skills/learned-*.
 // A person is told about each one (rules/tell.mjs) and can switch it off: switchSkill().
 // Every path is built from HOME in the environment, or from the project folder it is given.
-import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, renameSync, statSync, existsSync, realpathSync } from 'node:fs';
+import { readFileSync, writeFileSync, appendFileSync, readdirSync, mkdirSync, rmSync, renameSync, statSync, existsSync, realpathSync } from 'node:fs';
 import { join, resolve, dirname, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 import { mask } from './mask.mjs';
@@ -39,9 +39,12 @@ const INVISIBLE = /(?![\n\r\t])[\p{Cc}\p{Cf}]/gu;
 // disabled: a person did it, and the pattern is not learned again. unused: the 90-day rule did.
 const FILES = { on: 'SKILL.md', disabled: 'SKILL.md.disabled', unused: 'SKILL.md.unused' };
 export const SWITCHED_OFF = FILES.disabled;
+// Beside a personal skill a person enabled. Its time says when, for the 90-day rule. The skill's own text stays as it was.
+const ENABLED = '.enabled';
 
 export const skillsDir = (env = process.env) => join(env.HOME, '.claude', 'skills');
 // One JSON line a learning run: time, session, event, result, skill name, cost, seconds. No transcript text.
+// A run that makes a paid call has a line before it too: startRun().
 export const logPath = (env = process.env) => join(root(env), 'learn.log');
 const today = () => new Date().toISOString().slice(0, 10);
 const refused = (reason) => ({ result: 'refused', reason });
@@ -465,6 +468,8 @@ export function switchSkill(name, { on, toProject = false, env = process.env, pr
   if (!isInPlace(skill)) return refused(`${skill.path} is a link to another folder, and a file there is not changed`);
   if (existsSync(path)) return refused(`${path} is in the way`);
   try {
+    // Before the rename, so the 90-day rule never sees the skill on without it. That rule leaves a repo's skills alone.
+    if (on && !toProject) writeFileSync(join(skill.path, ENABLED), '');
     if (!rename(skill.path, skill.state, state)) return { result: 'busy', reason: `a learning run is writing ${name} right now` };
   } catch (error) {
     return refused(`the file could not be renamed: ${error.code ?? error.message}`);
@@ -499,8 +504,11 @@ const checkedMarker = (env) => join(root(env), 'learned-unused.checked');
 // The check reads every record, so it runs at most once a day.
 export const retireDue = (env = process.env) => Date.now() - (statSync(checkedMarker(env), { throwIfNoEntry: false })?.mtimeMs ?? 0) >= DAY_MS;
 
-// Switches off each personal learned skill whose newest of three dates is more than 90 days
-// ago: the day it was learned, the day it was last revised, and its last use in any record.
+const enabledOn = (skill) => statSync(join(skill.path, ENABLED), { throwIfNoEntry: false })?.mtime.toISOString().slice(0, 10) ?? '';
+
+// Switches off each personal learned skill whose newest of four dates is more than 90 days
+// ago: the day it was learned, the day it was last revised, the day a person last enabled it,
+// and its last use in any record.
 // Returns the names. A person can enable one again, and a pattern like it may be learned again.
 export function retireUnused(records, env = process.env) {
   if (!retireDue(env)) return [];
@@ -509,7 +517,7 @@ export function retireUnused(records, env = process.env) {
   const used = uses(records);
   const cutoff = new Date(Date.now() - UNUSED_DAYS * DAY_MS).toISOString().slice(0, 10);
   return listLearned(env).filter((skill) => skill.origin === ORIGIN && DATE.test(skill.learned) && isInPlace(skill)).flatMap((skill) => {
-    const newest = [skill.learned, skill.revisedOn, used.get(skill.name)?.last ?? ''].filter((date) => DATE.test(date)).sort().at(-1);
+    const newest = [skill.learned, skill.revisedOn, enabledOn(skill), used.get(skill.name)?.last ?? ''].filter((date) => DATE.test(date)).sort().at(-1);
     if (newest >= cutoff) return [];
     try {
       return rename(skill.path, 'on', 'unused') ? [skill.name] : [];
@@ -526,9 +534,11 @@ export const RUN_USD = 0.5;
 const MONTH_USD = 20;
 const SKILLS_A_DAY = 2; // in one session: one in Orca stays open for days
 
+const STARTED = 'started';
+
 // Every line of the log that can be read.
-export function readLog(env = process.env) {
-  // ponytail: reads the whole log, one line a run and never trimmed. Read the tail when it passes a megabyte.
+function logLines(env) {
+  // ponytail: reads the whole log, two lines a run and never trimmed. Read the tail when it passes a megabyte.
   let text;
   try {
     text = readFileSync(logPath(env), 'utf8');
@@ -545,9 +555,19 @@ export function readLog(env = process.env) {
   });
 }
 
-export function spentThisMonth(env = process.env) {
+// What each run came to. A run that only started has no result and no cost yet.
+export const readLog = (env = process.env) => logLines(env).filter((entry) => entry.result !== STARTED);
+
+// What the runs among `lines` that are still going may spend. One that died says nothing more,
+// so a line counts for as long as a lock does: longer than a worker can live.
+function held(lines, all) {
+  const ended = new Set(all.filter((entry) => entry.result !== STARTED).map((entry) => entry.run));
+  return RUN_USD * lines.filter((entry) => entry.result === STARTED && !ended.has(entry.run) && Date.now() - Date.parse(entry.at) < STALE_LOCK_MS).length;
+}
+
+export function spentThisMonth(env = process.env, lines = readLog(env)) {
   const month = new Date().toISOString().slice(0, 7);
-  return readLog(env).filter((entry) => String(entry.at).startsWith(month) && Number.isFinite(entry.cost)).reduce((sum, entry) => sum + entry.cost, 0);
+  return lines.filter((entry) => String(entry.at).startsWith(month) && Number.isFinite(entry.cost)).reduce((sum, entry) => sum + entry.cost, 0);
 }
 
 export function monthLimit(env = process.env) {
@@ -555,10 +575,27 @@ export function monthLimit(env = process.env) {
   return /^\d+(?:\.\d+)?$/.test(value) ? Number(value) : MONTH_USD;
 }
 
+// Why one more run may not start, or ''. `ahead` are the lines whose runs go before it.
+function pastMonth(env, lines, ahead = lines) {
+  const limit = monthLimit(env);
+  return spentThisMonth(env, lines) + held(ahead, lines) + RUN_USD > limit ? `the next run could pass the limit of $${limit.toFixed(2)} a month` : '';
+}
+
 // Why no learning run may start for this session now, or ''.
 export function reasonNotToRun(session, env = process.env) {
   const lately = readLearn(session, env).written.filter((entry) => Date.now() - Date.parse(entry.at) < DAY_MS);
   if (lately.length >= SKILLS_A_DAY) return `this session wrote ${SKILLS_A_DAY} skills in the last 24 hours`;
-  const limit = monthLimit(env);
-  return spentThisMonth(env) + RUN_USD > limit ? `the next run could pass the limit of $${limit.toFixed(2)} a month` : '';
+  return pastMonth(env, logLines(env));
+}
+
+// Holds RUN_USD for this run before its first paid call. The run's last line in the log, with
+// the same `run`, gives back what it did not spend. Returns why the run may not go on, or ''.
+// Lines are only ever added, so the log is one queue for every session, and no lock is needed:
+// a run counts what is held above its own line, and the runs below it count this one.
+export function startRun(run, session, env = process.env) {
+  mkdirSync(root(env), { recursive: true });
+  appendFileSync(logPath(env), `${JSON.stringify({ at: new Date().toISOString(), session, run, result: STARTED })}\n`);
+  const lines = logLines(env);
+  const own = lines.findIndex((entry) => entry.run === run);
+  return own < 0 ? 'the log could not be read back' : pastMonth(env, lines, lines.slice(0, own));
 }

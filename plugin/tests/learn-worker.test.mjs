@@ -5,7 +5,7 @@
 // AGENTICDADDY_CLAUDE at a stub that exits 97 unless the test names its own.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { existsSync, readFileSync, readdirSync, statSync, appendFileSync } from 'node:fs';
 import { tmp, write, env, snapshot, gitRepo, PLUGIN } from './helpers.mjs';
@@ -67,7 +67,8 @@ function run(home, ev, extra = {}) {
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
-const log = (home) => (existsSync(join(root(home), 'learn.log')) ? readFileSync(join(root(home), 'learn.log'), 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : []);
+// What each run came to. The line a run writes before its first paid call has no result yet.
+const log = (home) => (existsSync(join(root(home), 'learn.log')) ? readFileSync(join(root(home), 'learn.log'), 'utf8').trim().split('\n').map((line) => JSON.parse(line)).filter((line) => line.result !== 'started') : []);
 const calls = (file) => (existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : []);
 const marker = (home) => readLearn(SESSION, { HOME: home }).offset;
 const lock = (home) => join(root(home), 'state', `${SESSION}.learn.lock`);
@@ -289,6 +290,28 @@ test('no call is made when the next run could pass the month\'s limit, and the s
 });
 
 // Catches: the digest, or the brief, arriving where the other belongs.
+// Catches: two sessions that both pass the check, because a cost was logged only after it was paid (review).
+test('two sessions that learn at the same moment do not both spend the last 50 cents of a month', async () => {
+  const home = tmp();
+  write(join(root(home), 'learn.log'), `${JSON.stringify({ at: new Date().toISOString(), result: 'new', cost: 19.5 })}\n`);
+  const s = stub({ sleep: 700 });
+  await Promise.all(['worker-session-1', 'worker-session-2'].map((session) => new Promise((done) => {
+    const ev = { ...event('PreCompact', transcript()), session_id: session };
+    spawn(process.execPath, [WORKER, JSON.stringify(ev)], { env: env(home, { AGENTICDADDY_LEARN_WAIT_MS: '0', ...s.extra }), cwd: home, stdio: 'ignore' }).on('close', done);
+  })));
+  assert.equal(calls(s.calls).length, 2); // the two calls of one run
+  assert.deepEqual(log(home).slice(1).map((line) => line.result).sort(), ['limit', 'new']);
+});
+
+// The line is there before the money is spent, so a worker that is killed in a call has left it.
+test('a run says it started before its first call, and its last line names the same run', () => {
+  const home = tmp();
+  run(home, event('PreCompact', transcript()), stub().extra);
+  const [begun, ended, ...rest] = readFileSync(join(root(home), 'learn.log'), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  assert.deepEqual([begun.result, begun.session, ended.result, rest.length], ['started', SESSION, 'new', 0]);
+  assert.ok(begun.run && begun.run === ended.run);
+});
+
 test('the stub\'s standard input holds the digest inside the tag, with what the tools returned', () => {
   const home = tmp();
   const s = stub();
@@ -392,7 +415,7 @@ test('the log line holds no word of the reply, and no word of the transcript', (
   run(home, event('PreCompact', more(path)), stub({ stdout: reply({ ...PATTERN, updates: 'UPDATESWORD' }) }).extra);
   run(home, event('PreCompact', more(path)), stub({ second: second({ verdict: 'drop', reason: 'DROPWORD too abstract', specific: false }) }).extra);
   const text = readFileSync(join(root(home), 'learn.log'), 'utf8');
-  assert.equal(text.trim().split('\n').length, 4);
+  assert.equal(log(home).length, 4);
   for (const word of ['ZANZIBARWORD', 'REASONWORD', 'UPDATESWORD', 'VERDICTWORD', 'DROPWORD', 'Prompt 0', 'midnight', 'OUTPUTWORD']) assert.ok(!text.includes(word), word);
 });
 

@@ -60,6 +60,8 @@ Recorded on 2026-12-15, on Claude Code 2.1.347 and Node 24.16.
 - **A learned folder that is a link is never written.** It could lead into a repo.
 - **A failed addition never replaces the skill it was for, and disabling waits for a run that writes the skill** (Codex, round 1). The second look is told which skill a save would replace.
 - **A skill in a repo is told only in a session in that repo,** because `--project` in its line means the repo it is typed in.
+- **A skill a person enables has 90 days before the unused rule can switch it off again** (Codex, round 3). The time is kept in an empty `.enabled` file beside a personal skill.
+- **A run holds its $0.50 in the log before its first paid call,** and its last line says what it cost. Two sessions at the same moment could both pass the month's check before. A run that died holds it for ten minutes.
 - **An Orca automation tells nothing.** It looks attended. `tell` knows it by the first words of its prompt.
 
 **How often each trigger would fire.** Counted with the shipped code on this Mac's transcripts from 15 November to 15 December: 922 sessions, 814 ends of turns outside headless ones, 234 compactions. This project's own scratch sessions are left out. Whether a fire looked right is one reader's judgement, made on the stretches.
