@@ -17,7 +17,7 @@ Request: $ARGUMENTS
 
 2. **Read first.** Open the code the question touches. The last session record, the handoff and the plan line are in the session-start text. Run `ad.mjs plan status` only when that plan line names an open plan.
 
-3. **Ask one question at a time,** and only when the answer changes what gets built and neither the request nor the code answers it. Otherwise decide, and say what you decided and why.
+3. **Ask one question at a time,** and only when the answer changes what gets built and neither the conversation nor the code answers it. Otherwise decide, and say what you decided and why.
 
 4. **A real choice gets two or three approaches,** each with what it costs, and one recommendation. When there is one sensible way, say so in a line.
 

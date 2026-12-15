@@ -143,6 +143,7 @@ test('a bot session, a headless one and an Orca automation tell nothing and leav
     '[Orca: your other chats.]\n\nYou are running as an unattended Orca automation for somebody. Nobody is watching this run.',
     'Below is a conversation log between a person and an assistant. Summarize it.',
     '──── From: WORKER-1 (worker_done) ────\nDone.',
+    '[Orca: Item 22 is In progress but nothing is running for it.]\n──── From: WORKER-1 (worker_done) ────\nDone.',
   ]) assert.equal(message(prompt(home, { prompt: text })), null, text.slice(0, 40));
   assert.equal(waiting(home).length, 1);
   assert.match(message(prompt(home)).systemMessage, /New skill/);

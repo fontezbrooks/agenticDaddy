@@ -10,14 +10,11 @@ import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { read, update, gitInfo, kind } from '../lib/state.mjs';
 import { noticesDir, listLearned, switchLine } from '../lib/learned.mjs';
+import { isAutomation, isFromAgent } from '../lib/prompt.mjs';
 
 const AT_ONCE = 5;
 // After this long the session that learned it is not coming back: it was killed, or left open.
 const STALE_MS = 24 * 60 * 60 * 1000;
-// ponytail: the first words Orca gives a session it starts by itself. Its environment does not
-// say so, and such a session looks like one a person types in. Use the environment when it does.
-const AUTOMATION = /\bunattended Orca automation\b|^Below is a conversation log\b/;
-const FROM_AN_AGENT = /^─{2,} ?From:/;
 
 function notices(dir) {
   let files;
@@ -57,9 +54,9 @@ export default function tell(input, { event, env }) {
   if ((state.kind ?? kind(env)) !== 'attended') return null;
   const isPrompt = event === 'UserPromptSubmit';
   const prompt = isPrompt ? String(input.prompt ?? '') : '';
-  const isAutomation = isPrompt ? AUTOMATION.test(prompt) : state.isAutomation;
-  if (isAutomation !== state.isAutomation) update(session, (s) => ({ ...s, isAutomation }));
-  if (isAutomation || FROM_AN_AGENT.test(prompt)) return null;
+  const isUnread = isPrompt ? isAutomation(prompt) : state.isAutomation;
+  if (isUnread !== state.isAutomation) update(session, (s) => ({ ...s, isAutomation: isUnread }));
+  if (isUnread || isFromAgent(prompt)) return null;
 
   const told = [];
   let isOwn = true;

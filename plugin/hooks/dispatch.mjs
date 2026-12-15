@@ -2,6 +2,8 @@
 // One process per hook event: node dispatch.mjs <event> [rule ...]
 // Reads the event JSON on standard input, runs the rules that are switched on for the
 // event, and prints at most one result. Only the rules for this event are imported.
+// The first rule with an output ends the run: at a Stop, a notice waits when verify blocks.
+// On a prompt each rule writes a field of its own, so there the outputs are joined.
 //
 // Fail open: a rule that throws allows the call with no output. The one exception is
 // guard, the safety rule: if its input can't be parsed, the call is denied.
@@ -10,6 +12,7 @@ import { rulesFor } from './lib/flags.mjs';
 
 const [event, ...only] = process.argv.slice(2);
 const rules = rulesFor(event, process.env, only);
+const isJoined = event === 'UserPromptSubmit';
 
 const denyUnparsed = () => ({
   hookSpecificOutput: {
@@ -34,15 +37,19 @@ async function main() {
     if (rules.includes('guard')) print(denyUnparsed());
     return;
   }
+  let joined;
   for (const rule of rules) {
     try {
       const { default: run } = await import(`./rules/${rule}.mjs`);
       const output = await run(input, { event, env: process.env });
-      if (output !== undefined && output !== null && output !== '') return print(output);
+      if (output === undefined || output === null || output === '') continue;
+      if (!isJoined) return print(output);
+      joined = { ...joined, ...output };
     } catch {
       if (rule === 'guard') return print(denyUnparsed());
     }
   }
+  print(joined);
 }
 
 await main();
