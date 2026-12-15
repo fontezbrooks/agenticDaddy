@@ -8,7 +8,7 @@ import { typedText } from './transcript.mjs';
 // The start of the prompt, after Orca's notes: a person can name an automation in a message.
 const AUTOMATION = /^(?:(?:You are running as|This is) an unattended Orca automation|Below is a conversation log|Look around: find what is waiting on your owner|Tidy-up: tidy your memory)\b/;
 // The notes Orca puts in front of a turn it starts on an event or at a set time.
-const ORCA_STARTED = /^\[Orca event: |^\[Orca: (?:it is \S+, the time you were asked to act at|the deadline \S+ came before the event you were waiting for|nothing you were waiting for came within)\b/m;
+const ORCA_STARTED = /^\[Orca event: |^\[Orca: (?:it is \S+, the time you were asked to act at|the deadline \S+ came before the event you were waiting for|nothing you were waiting for came within)\b/;
 // Turns Claude Code starts by itself. Any other value, or none, says nothing about who typed.
 export const NOT_TYPED = new Set(['system', 'loop_wakeup', 'schedule_wakeup', 'poll_event']);
 const COMPACT = /^\/compact\b/; // Orca sends it by itself
@@ -46,7 +46,13 @@ export function withoutNotes(prompt) {
   return text;
 }
 
-const isAutomation = (prompt) => ORCA_STARTED.test(prompt) || AUTOMATION.test(withoutNotes(prompt));
+// Looks at Orca's notes one by one and then at the prompt itself, and never past its start: a
+// person can paste an event into a message.
+function isAutomation(prompt) {
+  let text = prompt.trim();
+  for (let end = noteEnd(text); end > 0 && !ORCA_STARTED.test(text); end = noteEnd(text)) text = text.slice(end).trimStart();
+  return ORCA_STARTED.test(text) || AUTOMATION.test(text);
+}
 const isFromAgent = (prompt) => FROM_AN_AGENT.test(prompt);
 
 // The words a person typed, with no note in front. Empty when a program wrote the prompt.

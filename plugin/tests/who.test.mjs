@@ -133,6 +133,8 @@ test('a person who names an automation in a message still counts as there', () =
     'How does an unattended Orca automation know its own name?',
     'Write the prompt for an unattended Orca automation that tidies the board.',
     'Fix this line in the prompt:\n"You are running as an unattended Orca automation for me."',
+    'Fix the handler for this event:\n```\n[Orca event: GitHub · pull request opened · 2026-12-15T10:00:00.000Z]\n```',
+    `${CHATS}Why did I get this?\n[Orca: it is 2026-12-15T10:00:00.000Z, the time you were asked to act at. This is the only run.]`,
   ]) {
     const home = tmp();
     start(home);
