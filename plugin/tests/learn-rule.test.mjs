@@ -18,7 +18,7 @@ const log = (home) => (existsSync(logFile(home)) ? readFileSync(logFile(home), '
 const calls = (file) => (existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').length : 0);
 
 const PATTERN = {
-  skip: false, name: 'date-in-utc', description: 'Use when a date test fails only near midnight. Build the date in UTC.', scope: 'global',
+  skip: false, title: 'Dates built in local time', context: 'Tests that compare dates.', name: 'date-in-utc', description: 'Use when a date test fails only near midnight. Build the date in UTC.', scope: 'global',
   problem: 'A date built in local time.', solution: 'Build it in UTC.', example: '', when_to_use: 'A date is off by one day.', updates: '',
 };
 const reply = (structured) => JSON.stringify({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: 0.11, structured_output: structured });
@@ -78,7 +78,7 @@ async function finished(home, pid, lines = 1) {
 // --- through the dispatcher, with a worker ---
 
 // Catches: a character on standard output, which Claude Code would use as instructions for the compaction summary.
-test('a PreCompact event exits 0 with empty standard output and writes a skill, with a stub that returns a pattern', async () => {
+test('a PreCompact event exits 0 with empty standard output and leaves a draft and no skill, with a stub that returns a pattern', async () => {
   const home = tmp();
   const s = stub({ sleep: 300 });
   const r = dispatch('PreCompact', compact(transcript()), home, s.extra);
@@ -86,8 +86,9 @@ test('a PreCompact event exits 0 with empty standard output and writes a skill, 
   assert.deepEqual([r.status, r.stdout, r.stderr], [0, '', '']);
   assert.equal(typeof pid, 'number'); // the lock names the worker, not the hook that is gone
   await finished(home, pid);
-  assert.deepEqual(readdirSync(skills(home)), ['learned-date-in-utc']);
-  assert.deepEqual(log(home).map((line) => [line.event, line.trigger, line.result, line.name]), [['PreCompact', 'manual', 'new', 'learned-date-in-utc']]);
+  assert.deepEqual(readdirSync(join(root(home), 'learned-drafts')), ['learned-date-in-utc.json']);
+  assert.equal(existsSync(skills(home)), false);
+  assert.deepEqual(log(home).map((line) => [line.event, line.trigger, line.result, line.name]), [['PreCompact', 'manual', 'draft', 'learned-date-in-utc']]);
 });
 
 // The helper waits for the dispatcher's output to close. A worker started with an inherited
@@ -132,7 +133,7 @@ test('a second PreCompact event while the first worker runs starts no second wor
   assert.equal(workerPid(home), pid); // the first worker's lock, untouched
   await finished(home, pid);
   await sleep(300); // time for a second worker to show itself, if one had been started
-  assert.equal(calls(s.file), 1);
+  assert.equal(calls(s.file), 2); // one worker's two calls: the run and its second look
   assert.equal(log(home).length, 1);
 });
 
@@ -172,7 +173,7 @@ test('a lock ten minutes old is taken over, and one a minute old is not', async 
   const pid = workerPid(home);
   assert.notEqual(pid, 999999);
   await finished(home, pid);
-  assert.deepEqual(log(home).map((line) => line.result), ['new']);
+  assert.deepEqual(log(home).map((line) => line.result), ['draft']);
 });
 
 // --- without a worker: the rule returns before it starts one ---
@@ -202,7 +203,7 @@ test('a compaction in a headless session does start one', async () => {
   writeState(home, { kind: 'headless' });
   dispatch('PreCompact', compact(transcript()), home, stub({ sleep: 200 }).extra);
   await finished(home, workerPid(home));
-  assert.deepEqual(log(home).map((line) => line.result), ['new']);
+  assert.deepEqual(log(home).map((line) => line.result), ['draft']);
 });
 
 test('an event with no transcript_path, no cwd or a bad session id starts no process and exits 0', async () => {
@@ -236,7 +237,7 @@ test('the minimal profile runs learn', async () => {
   const home = tmp();
   dispatch('PreCompact', compact(transcript()), home, { ...stub({ sleep: 200 }).extra, AGENTICDADDY_PROFILE: 'minimal' });
   await finished(home, workerPid(home));
-  assert.deepEqual(log(home).map((line) => line.result), ['new']);
+  assert.deepEqual(log(home).map((line) => line.result), ['draft']);
 });
 
 // Catches: learning taking the session record down with it. The state folder is a file, so the learn rule throws.

@@ -32,7 +32,7 @@ const refused = (reason) => ({ result: 'refused', reason });
 // --- the lock: a file made with "fail if it exists" ---
 
 // True when this process now holds the lock. A lock older than ten minutes is taken over:
-// the worker's own timer is two minutes.
+// the worker ends itself after about four.
 export function takeLock(path) {
   mkdirSync(dirname(path), { recursive: true });
   for (let attempt = 0; attempt < 2; attempt++) {

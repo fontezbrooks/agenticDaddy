@@ -1,5 +1,5 @@
 // learn (PreCompact, SessionEnd): start the detached worker that turns this stretch of the
-// session into a learned skill, and return (plugin spec 10.3, hooks spec 5.6).
+// session into a draft of a learned skill, and return (plugin spec 10.3, hooks spec 5.6).
 // It can't block and it prints nothing: Claude Code uses a PreCompact hook's standard output
 // as instructions for the compaction summary, so one character would change the summary.
 // Whatever goes wrong, it returns nothing and the dispatcher exits 0.

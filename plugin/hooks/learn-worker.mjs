@@ -236,7 +236,7 @@ async function main() {
   setTimeout(() => {
     releaseLock(lock);
     process.exit(0);
-  }, WAIT_MS + TIMEOUT_MS + HARD_STOP_MS).unref();
+  }, WAIT_MS + 2 * TIMEOUT_MS + HARD_STOP_MS).unref(); // two calls, each with its own timer
   try {
     await new Promise((resolve) => setTimeout(resolve, WAIT_MS));
     let outcome;
