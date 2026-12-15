@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync } from 'nod
 import { join } from 'node:path';
 import { mask } from './mask.mjs';
 import { root, writeAtomic } from './state.mjs';
-import { checkFields, checkAddition, allowedTarget, listLearned, isVisibleFrom, sameAs, skillText, skillsDir, ORIGIN } from './learned.mjs';
+import { checkFields, checkAddition, allowedTarget, listLearned, isVisibleFrom, sameAs, skillText, nextVersion, takeLock, releaseLock, skillsDir, ORIGIN } from './learned.mjs';
 
 // At most this many drafts wait. At the limit no new one is made, and a learning run makes
 // no model call, so nothing is spent while nobody reviews. Nothing is deleted to make room.
@@ -55,6 +55,17 @@ export function removeDraft(id, env = process.env) {
   if (!readDraft(id, env)) return false;
   rmSync(fileOf(id, env), { force: true });
   return true;
+}
+
+// Runs `work` while no other session saves, drops or rewrites this draft. Null when another one is at it.
+export function withDraft(id, work, env = process.env) {
+  const lock = join(draftsDir(env), `${ID.test(id) ? id : 'invalid'}.lock`);
+  if (!takeLock(lock)) return null;
+  try {
+    return work();
+  } finally {
+    releaseLock(lock);
+  }
 }
 
 // Checks a draft and stores it. `input` is { fields, verdict, reason, checklist, absorb,
@@ -119,6 +130,16 @@ export function writeDraft(input, { env = process.env, projectDir, replace } = {
 const tilde = (path, env) => (path.startsWith(`${env.HOME}/`) ? `~${path.slice(env.HOME.length)}` : path);
 const yes = (value) => (value ? 'yes' : 'no');
 
+// The file a save would write.
+function preview({ fields, replaces, session }, name, scope) {
+  if (!fields.updates) return skillText(name, fields, { scope, learned: today(), session, revised: 0, revisedOn: '' });
+  try {
+    return nextVersion({ name: fields.updates, path: replaces }, fields, session).next;
+  } catch {
+    return `${fields.updates} is not there any more, so this draft can't be saved as it is. Say so, and it is compared again.`;
+  }
+}
+
 // One draft as text for a person: where it came from, the verdict and its reason, the
 // checklist, the change a save would make, and the line to type for each choice. `project`
 // and `worktree` are those of the session that reviews.
@@ -153,7 +174,7 @@ export function renderDraft(draft, { env = process.env, project, worktree } = {}
       else lines.push(`To store it in its repo, review it in a session in project ${draft.project}.`);
     }
     const scope = f.scope === 'project' && draft.project ? `project:${draft.project}` : 'global';
-    lines.push('The skill as it would be saved:', '<<<', skillText(name, f, { scope, learned: today(), session: draft.session, revised: 0, revisedOn: '' }).trimEnd(), '>>>');
+    lines.push('The skill as it would be saved:', '<<<', preview(draft, name, scope).trimEnd(), '>>>');
   }
   typed.push(['To drop it', `/ad:learn drop ${id}`]);
   const width = Math.max(...typed.map(([label]) => label.length)) + 2;

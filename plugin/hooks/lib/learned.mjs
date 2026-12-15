@@ -257,6 +257,15 @@ export function sameAs(description, { project, env = process.env, projectDir } =
 
 const isInside = (folder, base) => resolve(folder).startsWith(resolve(base) + sep);
 
+// What a replacement of this skill reads as: it keeps the skill's name, scope and first date.
+// The review shows this text and update() writes it, so a person approves the file they get.
+export function nextVersion({ name, path }, f, learnedIn) {
+  const text = readFileSync(join(path, 'SKILL.md'), 'utf8');
+  const old = parseSkill(text);
+  if (old?.origin !== ORIGIN) return null;
+  return { text, next: skillText(name, f, { scope: old.scope, learned: old.learned, session: learnedIn, revised: old.revised + 1, revisedOn: today() }) };
+}
+
 // `skill` is an entry of listLearned(): its name and its folder.
 function update(skill, f, context) {
   const { name, path: folder } = skill;
@@ -264,12 +273,10 @@ function update(skill, f, context) {
   const lock = join(folder, '.lock');
   if (!takeLock(lock)) return { result: 'busy', reason: `another run is writing ${name}` };
   try {
-    const text = readFileSync(file, 'utf8');
-    const old = parseSkill(text);
-    if (old?.origin !== ORIGIN) return refused(`agenticDaddy did not write ${name}, so it is left alone`);
-    const next = skillText(name, f, { scope: old.scope, learned: old.learned, session: context.learnedIn, revised: old.revised + 1, revisedOn: today() });
-    replaceFile(`${file}.prev`, text);
-    replaceFile(file, next);
+    const version = nextVersion(skill, f, context.learnedIn);
+    if (!version) return refused(`agenticDaddy did not write ${name}, so it is left alone`);
+    replaceFile(`${file}.prev`, version.text);
+    replaceFile(file, version.next);
     return { result: 'updated', name, path: file };
   } catch (error) {
     return refused(`the write failed: ${error.code ?? error.message}`);

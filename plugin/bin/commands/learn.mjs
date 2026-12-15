@@ -7,7 +7,7 @@
 //   list, forget   the learned skills. forget moves one to the archive. Nothing is deleted.
 import { join } from 'node:path';
 import { saveLearned, absorb, checkFields, listLearned, uses, isOurs, archive, lockPath, takeLock, releaseLock, ORIGIN } from '../../hooks/lib/learned.mjs';
-import { writeDraft, listDrafts, readDraft, removeDraft, renderDraft } from '../../hooks/lib/drafts.mjs';
+import { writeDraft, listDrafts, readDraft, removeDraft, renderDraft, withDraft } from '../../hooks/lib/drafts.mjs';
 import { overlap as findOverlap } from '../../hooks/lib/overlap.mjs';
 import { KIND } from '../../hooks/lib/learn-brief.mjs';
 import { update, kind } from '../../hooks/lib/state.mjs';
@@ -81,12 +81,13 @@ function draft(ctx) {
   only(ctx, 1);
   const input = fieldsFromStdin();
   const replace = ctx.values.replace === undefined ? undefined : withPrefix(ctx.values.replace);
-  const done = writeDraft({
+  const keep = () => writeDraft({
     fields: input, verdict: input.verdict, reason: input.reason, by: 'typed',
     checklist: { skill: input.overlap_skill, memory: input.overlap_memory, reusable: input.reusable, specific: input.specific },
     absorb: { into: input.absorb_into, addition: input.addition },
     session: ctx.session ?? '', project: ctx.project, worktree: ctx.worktree,
   }, { projectDir: projectDirOf(ctx), replace });
+  const done = replace === undefined ? keep() : withDraft(replace, keep) ?? { reason: 'another session is saving, dropping or changing that draft right now' };
   if (done.result !== 'draft') return refuse(`Not kept: ${done.reason}. Nothing was written.`);
   console.log(`Kept as a draft. It is not a skill yet.\n\n${renderDraft(done.draft, ctx)}`);
   return EXIT.ok;
@@ -114,6 +115,8 @@ function notTyped(ctx, action, id, toProject) {
   return refuse(`Only a person saves or drops a draft, and nobody typed this. Show the draft (ad.mjs learn review), then wait for the person to type: ${wanted}`);
 }
 
+const locked = (id, work) => withDraft(id, work) ?? refuse(`Another session is saving, dropping or changing ${id} right now. Nothing was written.`);
+
 const useUp = (ctx) => update(ctx.session, (s) => ({ ...s, learnGrant: null }));
 
 function save(ctx) {
@@ -122,6 +125,11 @@ function save(ctx) {
   const toProject = Boolean(ctx.values.project);
   const refusal = notTyped(ctx, 'save', id, toProject);
   if (refusal !== null) return refusal;
+  return locked(id, () => saveDraft(ctx, id, toProject));
+}
+
+// The draft is read, saved and removed under its lock, so two sessions can't both save it.
+function saveDraft(ctx, id, toProject) {
   const one = readDraft(id);
   if (!one) return refuse(`No draft named ${id} is waiting. See: ad.mjs learn review`);
   if (Date.parse(one.written) > Date.parse(ctx.state.learnGrant.at)) return refuse(`${id} was changed after the person typed. Show it (ad.mjs learn review ${id}), then wait for the person to type it again.`);
@@ -159,6 +167,10 @@ function drop(ctx) {
   const id = withPrefix(ctx.positionals[1]);
   const refusal = notTyped(ctx, 'drop', id, false);
   if (refusal !== null) return refusal;
+  return locked(id, () => dropDraft(ctx, id));
+}
+
+function dropDraft(ctx, id) {
   if (!removeDraft(id)) return refuse(`No draft named ${id} is waiting. See: ad.mjs learn review`);
   useUp(ctx);
   console.log(`Dropped ${id}. No skill was written.`);

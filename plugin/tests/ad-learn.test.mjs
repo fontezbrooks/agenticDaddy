@@ -5,8 +5,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { ad, dispatch, fixture, gitRepo, tmp, write, writeState, snapshot, SESSION } from './helpers.mjs';
+import { ad, AD, env, dispatch, fixture, gitRepo, tmp, write, writeState, snapshot, SESSION } from './helpers.mjs';
 
 const FIELDS = {
   title: 'Dates built in local time shift by a day',
@@ -269,6 +270,49 @@ test('a draft that replaces a skill is saved over it, with the old version kept,
   assert.match(r.stdout, /^Saved \(updated\): learned-date-in-utc\n/);
   assert.deepEqual(readdirSync(join(skills(home), 'learned-date-in-utc')).sort(), ['SKILL.md', 'SKILL.md.prev']);
   assert.deepEqual(readdirSync(skills(home)), ['learned-date-in-utc']);
+});
+
+// Catches: a review that shows one scope and name, and a save that writes another (review, round 3).
+test('the review of a replacement shows exactly the file the save writes: the target\'s name, scope and first date', () => {
+  const home = tmp();
+  const repo = gitRepo(join(tmp(), 'myproj'));
+  const target = learned(home, 'learned-old-name', { learned: '2026-11-02', scope: 'global' });
+  writeFileSync(target, readFileSync(target, 'utf8').replace('Use when learned-old-name applies.', FIELDS.description));
+  const shown = makeDraft(home, { scope: 'project', solution: 'NEWERWORD' }, { cwd: repo }).stdout;
+  const preview = shown.slice(shown.indexOf('<<<\n') + 4, shown.indexOf('\n>>>'));
+  assert.match(preview, /^  scope: global$/m);
+  assert.equal(decide(home, 'save learned-date-in-utc', { cwd: repo }).status, 0);
+  assert.equal(readFileSync(target, 'utf8').trimEnd(), preview);
+});
+
+// Catches: one draft saved twice, by two sessions at the same moment (review, round 3).
+test('while another session holds a draft, it is not saved, dropped or changed here, and it still waits', () => {
+  const home = tmp();
+  makeDraft(home);
+  const lock = write(join(drafts(home), 'learned-date-in-utc.lock'), '{"pid":1}');
+  for (const r of [decide(home, 'save learned-date-in-utc'), decide(home, 'drop learned-date-in-utc'), makeDraft(home, { solution: 'x' }, {}, ['--replace', 'learned-date-in-utc'])]) {
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /another session/i);
+  }
+  assert.equal(existsSync(skills(home)), false);
+  rmSync(lock);
+  assert.equal(decide(home, 'save learned-date-in-utc').status, 0);
+});
+
+test('six sessions that save one draft together make one skill', async () => {
+  const home = tmp();
+  makeDraft(home, { scope: 'global' });
+  const at = new Date(Date.now() + 60000).toISOString();
+  const runs = await Promise.all(Array.from({ length: 6 }, (_, i) => {
+    writeState(home, { kind: 'attended', learnGrant: { action: 'save', id: 'learned-date-in-utc', project: false, at } }, `session-${i}`);
+    return new Promise((resolve) => {
+      const child = spawn(process.execPath, [AD, 'learn', 'save', 'learned-date-in-utc'], { cwd: home, env: env(home, { CLAUDE_CODE_SESSION_ID: `session-${i}` }), stdio: 'ignore' });
+      child.on('exit', resolve);
+    });
+  }));
+  assert.equal(runs.filter((status) => status === 0).length, 1, `${runs}`);
+  assert.deepEqual(readdirSync(skills(home)), ['learned-date-in-utc']);
+  assert.deepEqual(readdirSync(drafts(home)), []); // the draft is gone, and so is its lock
 });
 
 // Catches: the repo's skill overwritten by a draft that was compared with the personal one of the same name (review, round 1).
