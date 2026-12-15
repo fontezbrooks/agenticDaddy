@@ -105,9 +105,9 @@ test('no description holds the word ask', () => {
 });
 
 // Catches: a skill naming a command or an option the CLI does not have.
-test('every ad.mjs command the save and load skills name is one the CLI has', () => {
+test('every ad.mjs command the save, load and learn skills name is one the CLI has', () => {
   const help = spawnSync(process.execPath, [join(PLUGIN, 'bin', 'ad.mjs'), 'help'], { env: env(tmp()), encoding: 'utf8' }).stdout;
-  for (const name of ['save', 'load']) {
+  for (const name of ['save', 'load', 'learn']) {
     const text = readFileSync(join(SKILLS, name, 'SKILL.md'), 'utf8');
     const commands = [...text.matchAll(/ad\.mjs ([a-z]+)/g)].map((m) => m[1]);
     assert.ok(commands.length > 0, name);
@@ -118,4 +118,15 @@ test('every ad.mjs command the save and load skills name is one the CLI has', ()
 // Catches: a stop line that still says the command is not there yet.
 test('no skill says a command arrives in a later version', () => {
   for (const name of names) assert.equal(/later version/.test(readFileSync(join(SKILLS, name, 'SKILL.md'), 'utf8')), false, name);
+});
+
+// Catches: /ad:learn writing a skill file by hand, past the checks, or running a command when it loads.
+test('learn can\'t edit, may run only ad.mjs, injects no command, and the model may start it', () => {
+  const f = front('learn');
+  assert.equal(f['disallowed-tools'], 'Edit, Write, MultiEdit, NotebookEdit');
+  assert.equal(f['allowed-tools'], 'Bash(ad.mjs:*)');
+  assert.equal(f['disable-model-invocation'], undefined);
+  const text = readFileSync(join(SKILLS, 'learn', 'SKILL.md'), 'utf8');
+  assert.equal(/!`|```!/.test(text), false);
+  for (const part of ['ad.mjs learn save', 'ad.mjs learn list', 'ad.mjs learn forget', 'nothing worth keeping', '$ARGUMENTS']) assert.ok(text.includes(part), part);
 });

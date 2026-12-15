@@ -53,8 +53,15 @@ Adapted files:
   in part from rules/vue/coding-style.md, rules/vue/patterns.md and rules/vue/testing.md
 - plugin/rules/vue/security.md
   in part from rules/vue/security.md
+- plugin/hooks/lib/learn-brief.mjs and plugin/skills/learn/SKILL.md
+  in part from commands/learn.md: what to look for in a session, what to skip, and
+  the body of a learned skill (Problem, Solution, Example, When to use)
 The layout of plugin/rules/ (a common pack, language packs that extend it, paths
 front matter) follows rules/README.md.
+No file is copied for these: plugin/hooks/rules/learn.mjs and
+plugin/hooks/learn-worker.mjs make a model call at compaction, as
+scripts/hooks/pre-compact.js does. Theirs waits for it. Ours runs after the hook
+has returned.
 
 --------------------------------------------------------------------------------
 SuperClaude Framework (https://github.com/SuperClaude-Org/SuperClaude_Framework)

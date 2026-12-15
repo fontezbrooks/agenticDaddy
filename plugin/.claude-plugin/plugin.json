@@ -1,7 +1,7 @@
 {
   "name": "ad",
-  "version": "0.4.0",
-  "description": "agenticDaddy: one path of quality expectations for every Claude Code session. Phase 4 adds records and memory: /ad:save and /ad:load, a search over every session record, notes kept on request, and a handoff the next session starts from. Beside /ad:brainstorm, /ad:design, /ad:plan, /ad:implement, /ad:verify, /ad:task, /ad:troubleshoot and /ad:git.",
+  "version": "0.5.0",
+  "description": "agenticDaddy: one path of quality expectations for every Claude Code session. Phase 5 adds learning: at each compaction and at the end of a session, one capped model run turns what the session solved into a learned skill, and /ad:learn lists them, removes one or learns now. Beside /ad:brainstorm, /ad:design, /ad:plan, /ad:implement, /ad:verify, /ad:task, /ad:troubleshoot, /ad:git, /ad:save, /ad:load and /ad:rules.",
   "author": { "name": "Fontez Brooks" },
   "userConfig": {
     "enabled": {
@@ -19,7 +19,7 @@
     "disabled": {
       "type": "string",
       "title": "Rules to turn off",
-      "description": "Comma-separated rule names: load, guard, edits, verify, save, verb. AGENTICDADDY_DISABLED overrides it.",
+      "description": "Comma-separated rule names: load, guard, edits, verify, save, verb, learn. AGENTICDADDY_DISABLED overrides it.",
       "default": ""
     },
     "memory_backend": {
@@ -27,6 +27,12 @@
       "title": "Memory backend",
       "description": "serena or files. An unknown value means serena. AGENTICDADDY_MEMORY overrides it.",
       "default": "serena"
+    },
+    "learn_model": {
+      "type": "string",
+      "title": "Model for learning runs",
+      "description": "The model each learning run uses, as a name claude --model takes. Each run is a paid call, capped at $0.50. AGENTICDADDY_LEARN_MODEL overrides it.",
+      "default": "sonnet"
     }
   }
 }
