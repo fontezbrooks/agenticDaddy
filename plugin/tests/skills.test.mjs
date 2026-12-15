@@ -67,6 +67,7 @@ test('load at startup prints one /ad: line per skill folder, each with its whole
 const INJECTED = [
   ['git', 'ad.mjs changed', 'Changed: none\n'],
   ['implement', 'ad.mjs plan status', 'Plan: none\n'],
+  ['panel', 'ad.mjs plan status', 'Plan: none\n'],
   ['save', 'ad.mjs changed', 'Changed: none\n'],
   ['task', 'ad.mjs plan status', 'Plan: none\n'],
   ['troubleshoot', 'ad.mjs note --list --tried', 'Tried: none\n'],
@@ -140,4 +141,48 @@ test('learn saves without asking, and leaves the repo\'s folder and enabling to 
   assert.match(text, /can be committed and pushed, and then others see it/);
   assert.equal(/draft|review/i.test(text), false);
   for (const trigger of ['Debugging', 'Research', 'A correction']) assert.ok(text.includes(`**${trigger}:**`), trigger);
+});
+
+// --- phase 6: the panel, and what one skill says about another ---
+
+const everyText = names.flatMap((name) => readdirSync(join(SKILLS, name)).map((file) => [`${name}/${file}`, readFileSync(join(SKILLS, name, file), 'utf8')]));
+
+// Catches: a panel that can edit the document it reviews, or that starts a reviewer per lens, each a paid call.
+test('panel can\'t edit or start a subagent, and the model may start it', () => {
+  const f = front('panel');
+  const off = f['disallowed-tools'].split(', ');
+  for (const tool of ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Agent']) assert.ok(off.includes(tool), tool);
+  assert.equal(f['allowed-tools'], 'Bash(ad.mjs:*), Bash(grep:*), Read, Grep, Glob');
+  assert.equal(f['disable-model-invocation'], undefined);
+});
+
+// Catches: a lens of plugin spec 7 that is gone, or one with no question to put or no person credited for it.
+test('each roster holds the lenses of the spec, each with its credit and its question', () => {
+  const text = readFileSync(join(SKILLS, 'panel', 'rosters.md'), 'utf8');
+  const rosters = Object.fromEntries(text.split(/^## /m).slice(1).map((section) => [
+    section.split('\n')[0],
+    [...section.matchAll(/^\| (\w[\w ]*) \((\w+)'s? question\) \| ([^|]+\?) \| ([^|]+) \|$/gm)].map((m) => m[1]),
+  ]));
+  assert.deepEqual(rosters, {
+    spec: ['Requirements', 'Examples', 'Testing', 'Architecture', 'Failure', 'Simplicity'],
+    business: ['Disruption', 'Competition', 'Customer', 'Risk', 'Systems', 'Plain message'],
+  });
+});
+
+// Catches: the rosters moving or being renamed while the skill still sends the model to the old path.
+test('every plugin file a skill points at exists', () => {
+  const pointed = everyText.flatMap(([file, text]) => [...text.matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([\w./-]+\w)/g)].map((m) => [file, m[1]]));
+  assert.ok(pointed.some(([file, path]) => file === 'panel/SKILL.md' && path === 'skills/panel/rosters.md'));
+  for (const [file, path] of pointed) assert.ok(existsSync(join(PLUGIN, path)), `${file}: ${path}`);
+});
+
+// Catches: a next step that names a command the plugin does not have.
+test('every /ad: command a skill names is a skill the plugin ships', () => {
+  for (const [file, text] of everyText) for (const [, verb] of text.matchAll(/\/ad:([a-z]+)/g)) assert.ok(names.includes(verb), `${file}: /ad:${verb}`);
+});
+
+// Catches: large work going from its design doc to a plan with the review never offered (plugin spec 6.2).
+test('design names the panel and the plan as next steps', () => {
+  const stop = readFileSync(join(SKILLS, 'design', 'SKILL.md'), 'utf8').split('## Stop')[1];
+  for (const next of ['/ad:panel', '/ad:plan']) assert.ok(stop.includes(next), next);
 });

@@ -71,7 +71,14 @@ learn. Theirs waits for it. Ours runs after the hook has returned.
 SuperClaude Framework (https://github.com/SuperClaude-Org/SuperClaude_Framework)
 Copyright (c) 2024 SuperClaude Framework Contributors
 
-No file is copied. These skills keep the command names and the argument habits
+Adapted files:
+- plugin/skills/panel/rosters.md
+  in part from commands/spec-panel.md, commands/business-panel.md and
+  agents/business-panel-experts.md: the lenses, and whose question each one puts
+- plugin/skills/panel/SKILL.md
+  in part from commands/spec-panel.md: the three modes
+
+No other file is copied. These skills keep the command names and the argument habits
 (execute, --fix, --smart-commit) of the SuperClaude commands they replace. For
 save and load it is the command name only:
 - plugin/skills/design/SKILL.md, after commands/design.md
