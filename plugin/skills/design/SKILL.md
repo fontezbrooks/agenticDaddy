@@ -36,7 +36,8 @@ Request: $ARGUMENTS
 
 ## Stop
 
-The path of the doc, then two lines, and end the turn:
+The path of the doc, then the first line below and one of the other two, each with the doc's path filled in, and end the turn:
 
 - "A bare /ad:git does not stage this doc. To commit it, name it: /ad:git <path>."
-- "Next: /ad:plan. Pass the doc with --design."
+- For large work (a new subsystem, several sessions, or more than one repo): "Next: /ad:panel <path> for a review first, or /ad:plan. Pass the doc with --design."
+- Otherwise: "Next: /ad:plan. Pass the doc with --design."
