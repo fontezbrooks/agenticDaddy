@@ -64,6 +64,14 @@ test('a draft that waits is compared with too, and is never a place to add to', 
   assert.ok(found.body.includes(FIELDS.solution));
 });
 
+// Catches: one project's rule added to another project's learned skill, or dropped because the other project has it.
+test('a learned skill or a draft scoped to another project is not shown', async () => {
+  const s = setup();
+  saveLearned({ ...FIELDS, scope: 'project' }, { session: 'session-a', project: 'some-other-repo', env: s.env });
+  writeDraft({ fields: { ...FIELDS, scope: 'project' }, verdict: 'save', reason: '', session: 'session-a', project: 'some-other-repo' }, { env: s.env });
+  assert.deepEqual((await overlap(FIELDS, s.options)).skills, []);
+});
+
 test('it reads nothing from the old learned folder, and changes no file', async () => {
   const s = setup();
   write(join(skillsDir(s.env), 'learned', 'SKILL.md'), skill('learned', SAME));

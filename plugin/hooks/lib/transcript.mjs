@@ -3,7 +3,7 @@
 // Both go through one reader that takes the file in pieces: a transcript holds every request
 // body, so a long session's file is hundreds of megabytes, more than one string can hold.
 import { openSync, readSync, fstatSync, closeSync } from 'node:fs';
-import { mask } from './mask.mjs';
+import { mask, MASK } from './mask.mjs';
 
 const MAX_PROMPTS = 30;
 const PROMPT_LENGTH = 200;
@@ -171,6 +171,8 @@ function fit(text, limit) {
 const resultText = (content) => (typeof content === 'string' ? content : Array.isArray(content) ? content.map((part) => part?.text ?? '').join('\n') : '');
 const TARGETS = ['command', 'file_path', 'notebook_path', 'path', 'pattern', 'skill', 'url', 'query'];
 const FIELD_NAME = /^[A-Za-z0-9_]{1,40}$/;
+// The names the masker knows an assignment by. Here the name is the key, so the value alone would pass.
+const SECRET_KEY = /secret|token|password|passwd|api[_-]?key/i;
 
 // " -> ok", " -> exit 1" or " -> error". Empty when the result is not written yet.
 function outcome(result) {
@@ -190,8 +192,9 @@ function toolFields(block, result) {
   const fields = [{ label: 'TOOL: ', kind: 'talk', text: mask(`${block.name} ${targetKey ? input[targetKey] : ''}`.trim()), after: outcome(result) }];
   for (const [key, value] of Object.entries(input)) {
     if (key === targetKey || value === null || (typeof value !== 'string' && typeof value !== 'object')) continue;
-    const text = typeof value === 'string' ? value : JSON.stringify(value);
-    if (text) fields.push({ label: `  ${FIELD_NAME.test(key) ? key : 'input'}: `, kind: 'bulk', text: mask(text) });
+    // A list or an object is masked string by string first: in its JSON every quote has a backslash, which hides an assignment.
+    const text = typeof value === 'string' ? value : JSON.stringify(value, (_, part) => (typeof part === 'string' ? mask(part) : part));
+    if (text) fields.push({ label: `  ${FIELD_NAME.test(key) ? key : 'input'}: `, kind: 'bulk', text: SECRET_KEY.test(key) ? MASK : mask(text) });
   }
   const returned = result ? resultText(result.content) : '';
   if (returned) fields.push({ label: '  result: ', kind: 'bulk', text: mask(returned) });

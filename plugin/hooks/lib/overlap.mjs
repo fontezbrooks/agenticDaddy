@@ -8,7 +8,8 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { mask } from './mask.mjs';
-import { parseSkill, skillsDir, allowedTarget, ORIGIN, OLD_FOLDER } from './learned.mjs';
+import { parseSkill, skillsDir, allowedTarget, isVisibleFrom, ORIGIN, OLD_FOLDER } from './learned.mjs';
+import { project } from './state.mjs';
 import { listDrafts, draftsDir } from './drafts.mjs';
 import { memory } from '../../memory/index.mjs';
 
@@ -75,6 +76,8 @@ function readSkill(folder, kind, options) {
   try {
     const text = readFileSync(path, 'utf8');
     const skill = parseSkill(text);
+    // Another project's learned skill: a pattern from here is neither covered by it nor added to it.
+    if (skill?.origin === ORIGIN && !isVisibleFrom(skill, options.project)) return [];
     const name = folder.split('/').at(-1);
     return [{
       kind: kind ?? (skill?.origin === ORIGIN ? 'learned' : 'yours'),
@@ -89,7 +92,7 @@ function readSkill(folder, kind, options) {
 }
 
 // A pattern two sessions meet would otherwise be drafted twice before anybody reviewed the first.
-const waitingDrafts = (env) => listDrafts(env).map(({ id, fields }) => ({
+const waitingDrafts = (env, here) => listDrafts(env).filter((draft) => draft.fields.scope !== 'project' || draft.project === here).map(({ id, fields }) => ({
   kind: 'draft', name: id, path: join(draftsDir(env), `${id}.json`), description: String(fields.description ?? ''),
   body: `${fields.title}\n${fields.problem}\n${fields.solution}`, editable: false,
 }));
@@ -114,11 +117,11 @@ async function memories(wanted, { cwd, env }) {
 // skills folder when there is one.
 export async function overlap(fields, { env = process.env, cwd, projectDir, pluginRoot = join(import.meta.dirname, '..', '..') } = {}) {
   const wanted = new Set(tokens(`${fields.title} ${fields.description}`));
-  const options = { env, projectDir };
+  const options = { env, projectDir, project: project(cwd ?? '.') };
   const all = [
     ...[projectDir, skillsDir(env)].filter(Boolean).flatMap(folders).flatMap((folder) => readSkill(folder, null, options)),
     ...pluginDirs(env, pluginRoot).flatMap(folders).flatMap((folder) => readSkill(folder, 'plugin', options)),
-    ...waitingDrafts(env),
+    ...waitingDrafts(env, project(cwd ?? '.')),
   ];
   const skills = closest(wanted, all.map((skill) => ({ ...skill, head: `${skill.name} ${skill.description}` })), SKILLS_SHOWN)
     .map(({ score, head, body, ...skill }, i) => ({ label: `S${i + 1}`, ...skill, body: cut(body, BODY_LENGTH) }));
