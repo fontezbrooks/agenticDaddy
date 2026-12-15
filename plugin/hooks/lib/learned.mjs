@@ -6,7 +6,7 @@
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, statSync, existsSync } from 'node:fs';
 import { join, resolve, dirname, sep } from 'node:path';
 import { mask } from './mask.mjs';
-import { root, read, writeAtomic } from './state.mjs';
+import { root, isSessionId, writeAtomic } from './state.mjs';
 
 export const ORIGIN = 'agenticdaddy-learn';
 const PREFIX = 'learned-';
@@ -21,6 +21,8 @@ const COMMAND_FORMS = [/!`/, /(?:```|~~~)[ \t]*!/];
 
 export const skillsDir = (env = process.env) => join(env.HOME, '.claude', 'skills');
 export const announceDir = (env = process.env) => join(root(env), 'learned-new');
+// One JSON line a learning run: time, session, event, result, skill name, cost, seconds. No transcript text.
+export const logPath = (env = process.env) => join(root(env), 'learn.log');
 const today = () => new Date().toISOString().slice(0, 10);
 const refused = (reason) => ({ result: 'refused', reason });
 
@@ -50,7 +52,7 @@ export const releaseLock = (path) => rmSync(path, { force: true });
 // A file of its own, so the worker never writes the state file the session's hooks write.
 
 function learnFile(session, env) {
-  read(session); // throws on a session id that is not one
+  if (!isSessionId(session)) throw new Error('invalid session id');
   return join(root(env), 'state', `${session}.learn`);
 }
 export const learnPath = (session, env = process.env) => `${learnFile(session, env)}.json`;
@@ -288,8 +290,8 @@ export function saveLearned(fields, { session, project, env = process.env } = {}
   let result;
   if (f.updates) {
     const folder = join(skillsDir(env), f.updates);
-    if (!f.updates.startsWith(PREFIX) || !SLUG.test(f.updates) || !insideSkills(folder, env)) return refused(`updates names ${f.updates}, which is not a learned skill`);
-    if (!existsSync(join(folder, 'SKILL.md'))) return refused(`updates names ${f.updates}, which does not exist`);
+    if (!f.updates.startsWith(PREFIX) || !SLUG.test(f.updates) || !insideSkills(folder, env)) return refused('updates names something that is not a learned skill');
+    if (!existsSync(join(folder, 'SKILL.md'))) return refused('updates names a learned skill that does not exist');
     result = update(f.updates, f, context);
   } else {
     const same = listLearned(env).find((skill) => skill.origin === ORIGIN && samePattern(f.description, skill.description));
