@@ -486,3 +486,14 @@ test('the brief lists global skills and this project\'s, and not another project
   assert.ok(brief.includes('- learned-everywhere: ') && brief.includes('- learned-here: '));
   assert.equal(brief.includes('learned-elsewhere'), false);
 });
+
+// Catches: a session record written for someone who turned session records off (review, round 2).
+test('with the save rule turned off, a SessionEnd run that wrote a skill writes no record', () => {
+  for (const off of [{ AGENTICDADDY_DISABLED: 'save' }, { CLAUDE_PLUGIN_OPTION_DISABLED: 'verify, save' }]) {
+    const home = tmp();
+    const repo = gitRepo(join(tmp(), 'proj'));
+    run(home, event('SessionEnd', transcript(6), repo), { ...stub().extra, ...off });
+    assert.deepEqual(learnedNames(home), ['learned-date-in-utc']); // learning itself is on
+    assert.equal(existsSync(join(root(home), 'sessions')), false);
+  }
+});

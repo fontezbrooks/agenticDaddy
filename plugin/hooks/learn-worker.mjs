@@ -13,6 +13,7 @@ import { spawn } from 'node:child_process';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { randomInt } from 'node:crypto';
 import { root, project } from './lib/state.mjs';
+import { rulesFor } from './lib/flags.mjs';
 import { readFrom, digest } from './lib/transcript.mjs';
 import { brief, SCHEMA } from './lib/learn-brief.mjs';
 import { saveLearned, listLearned, readLearn, writeLearn, atLimit, lockPath, logPath, takeLock, releaseLock, archiveDue, archiveUnused, isVisibleFrom, ORIGIN } from './lib/learned.mjs';
@@ -145,6 +146,8 @@ function log(event, outcome) {
 // its id and writes the same file again, now with the skill under "Learned skills written".
 async function recordAgain(event) {
   try {
+    // Only when the save rule is on for this session: a person who turned session records off gets none from here either.
+    if (!rulesFor('SessionEnd', env).includes('save')) return;
     const { default: save } = await import('./rules/save.mjs');
     save(event, { env, event: 'SessionEnd' });
   } catch {
