@@ -495,12 +495,22 @@ test('updates naming another project\'s skill is refused, and that skill is the 
 
 // --- a written title and a Context line (learning review, points 1 and 2) ---
 
-test('a missing title or context, one with a line break, a title that starts a heading and ones that are too long are refused', () => {
+test('a missing title or context is refused', () => {
   const env = home();
-  for (const fields of [{ title: '' }, { context: '' }, { title: 'One\nTwo' }, { context: 'One\n## Problem' }, { title: '# Heading' }, { title: 't'.repeat(81) }, { context: 'c'.repeat(201) }, { title: undefined }]) {
-    assert.equal(save(env, fields).result, 'refused', JSON.stringify(fields));
-  }
+  for (const fields of [{ title: '' }, { context: '' }, { title: '## ' }, { title: undefined }, { context: 7 }]) assert.equal(save(env, fields).result, 'refused', JSON.stringify(fields));
   assert.equal(existsSync(skillsDir(env)), false);
+});
+
+// Catches: a pattern that was paid for lost because its title ran to 90 characters (live check). A
+// person sees the draft, so a title is shortened and not refused. It still can't start a line of its own.
+test('a title or a context that is too long is cut at a word, and one with line breaks or a leading # becomes one plain line', () => {
+  const env = home();
+  const text = readFileSync(save(env, { title: `# Region codes ${'stay lower case '.repeat(8)}`, context: `One\n## Problem ${'and more '.repeat(40)}` }).path, 'utf8');
+  const title = text.match(/^# (.*)$/m)[1];
+  const context = text.match(/^\*\*Context:\*\* (.*)$/m)[1];
+  assert.ok(title.startsWith('Region codes stay lower case') && title.length <= 80 && title.endsWith('case …'), title);
+  assert.ok(context.startsWith('One ## Problem and more') && context.length <= 200 && context.endsWith(' …'), context);
+  assert.equal(text.match(/^## Problem/gm).length, 1);
 });
 
 test('a token in the title or the context is masked, and a command form in either is refused', () => {

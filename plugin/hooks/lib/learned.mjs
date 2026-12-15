@@ -137,7 +137,11 @@ export function listLearned(env = process.env, projectDir) {
 
 // --- the checks ---
 
-const oneLine = (text) => !/[\r\n]/.test(text);
+// One line of at most `length` characters, with no leading #. Cut at a word, after the masker has seen it whole.
+function heading(text, length) {
+  const line = mask(text).replace(/\s*[\r\n]+\s*/g, ' ').replace(/^[#\s]+/, '').trim();
+  return line.length <= length ? line : `${line.slice(0, length - 1).replace(/\s+\S*$/, '')} …`;
+}
 
 // The fields as trimmed, masked strings, or a reason. Checked in the order the plan gives.
 function check(fields) {
@@ -158,12 +162,13 @@ function check(fields) {
   }
   if (f.scope !== 'global' && f.scope !== 'project') return { reason: 'the scope is not project or global' };
   // The title is the heading and the context is one line under it, so neither can start a line of its own.
-  if (!oneLine(f.title) || f.title.length > LIMITS.title || f.title.startsWith('#')) return { reason: `the title must be one line of at most ${LIMITS.title} characters that does not start with #` };
-  if (!oneLine(f.context) || f.context.length > LIMITS.context) return { reason: `the context must be one line of at most ${LIMITS.context} characters` };
+  f.title = heading(f.title, LIMITS.title);
+  f.context = heading(f.context, LIMITS.context);
+  if (!f.title || !f.context) return { reason: 'the title or the context holds no text' };
   for (const key of [...REQUIRED, ...OPTIONAL]) {
     if (COMMAND_FORMS.some((form) => form.test(f[key]))) return { reason: `${key} holds a shell-command form (an exclamation mark before a backtick, or a fence opened with an exclamation mark), which would run a command each time the skill loads` };
   }
-  for (const key of ['title', 'context', 'description', 'problem', 'solution', 'example', 'when_to_use']) f[key] = mask(f[key]);
+  for (const key of ['description', 'problem', 'solution', 'example', 'when_to_use']) f[key] = mask(f[key]);
   // The description is written inside double quotes and read back by a line match, so it holds neither.
   f.description = f.description.replace(/"/g, "'").replace(/\\/g, '');
   return { fields: { ...f, slug } };
@@ -381,13 +386,13 @@ export function absorb(target, { title, addition }, { session, env = process.env
   if (!allowedTarget(target, { env, projectDir })) return refused('the skill to add to is not a SKILL.md in your skills folder or this project\'s: a plugin\'s file is never changed');
   const checked = checkAddition(addition);
   if (!checked.text) return refused(checked.reason);
-  const heading = mask(String(title ?? '')).replace(/\s*[\r\n]+\s*/g, ' ').replace(/^#+\s*/, '').slice(0, LIMITS.title) || 'learned';
+  const name = heading(String(title ?? ''), LIMITS.title) || 'learned';
   const lock = join(dirname(target), '.lock');
   if (!takeLock(lock)) return { result: 'busy', reason: `another run is writing ${target}` };
   try {
     const text = readFileSync(target, 'utf8');
     replaceFile(`${target}.prev`, text);
-    replaceFile(target, `${text.trimEnd()}\n\n## Addition: ${heading} (${today()})\n${checked.text}\n`);
+    replaceFile(target, `${text.trimEnd()}\n\n## Addition: ${name} (${today()})\n${checked.text}\n`);
   } catch (error) {
     return refused(`the write failed: ${error.code ?? error.message}`);
   } finally {
