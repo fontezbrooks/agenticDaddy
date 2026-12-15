@@ -292,7 +292,7 @@ const ASSERTS = "test('slug puts a dash between words', () => assert.equal(slug(
 // Catches: "command not found" kept as proof that a test failed first. Proven on main, pull request 15.
 test('red refuses a command that is not found (127) and one that can\'t be run (126)', () => {
   refused(redOn('no-such-runner --test'), /was not found \(exit 127\).*no-such-runner/, '127');
-  refused(redOn('sh tests/missing.sh'), /was not found \(exit 127\)/, 'a script that is not there');
+  refused(redOn('sh tests/missing.sh'), /was not found \(exit 127\)|without running the test: sh: 0: cannot open/, 'a script that is not there'); // dash exits 2
   refused(redOn('./src/a.ts'), /can't be run \(exit 126\).*a\.ts/, '126');
   // The last command's exit code hides the first one's.
   refused(redOn('no-such-runner; exit 1'), /without running the test.*no-such-runner/, '127, then exit 1');
@@ -306,6 +306,8 @@ test('red refuses a node test that never ran: no such file, a module or an expor
     ['no module', `node --test ${t}`, { [t]: test1("import { slug } from '../src/slug.mjs';", ASSERTS) }],
     ['no export', `node --test ${t}`, { [t]: test1("import { slug } from '../src/slug.mjs';", ASSERTS), 'src/slug.mjs': 'export const other = 1;\n' }],
     ['does not parse', `node --test ${t}`, { [t]: test1("import { slug } from '../src/slug.mjs';", 'test("slug", () => {'), 'src/slug.mjs': SLUG }],
+    ['a package that is not there', 'node check.mjs', { 'check.mjs': "import 'package-that-is-gone';\n" }],
+    ['a CommonJS module that is not there', 'node check.cjs', { 'check.cjs': "const { slug } = require('./src/slug.cjs');\nslug();\n" }],
     ['a script that does not parse', 'node check.mjs', { 'check.mjs': 'const a = ;\n' }],
     ['a CommonJS script that does not parse', 'node check.cjs', { 'check.cjs': 'const a = ;\n' }],
     ['no such npm script', 'npm run unit', { 'package.json': '{}' }],
@@ -342,6 +344,20 @@ test('red records a test that ran and failed, also when the code it tests could 
     assert.equal(r.status, 0, `${what}: ${r.stderr}`);
     assert.match(r.after, /^  Red: \S+ exit 1 .*SyntaxError/m, what);
   }
+  // The same for a module that the code looks for when it runs.
+  const loaders = {
+    'src/load.mjs': "import { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);\nexport const imported = () => import('./gone.mjs');\nexport const required = () => require('./gone.cjs');\n",
+    'src/load.cjs': "exports.load = function load() { return require('./gone.cjs'); };\n",
+  };
+  for (const [file, script] of [
+    ['import.mjs', "import { imported } from './src/load.mjs';\nawait imported();\n"],
+    ['require.mjs', "import { required } from './src/load.mjs';\nrequired();\n"],
+    ['require.cjs', "require('./src/load.cjs').load();\n"],
+  ]) {
+    const r = redOn(`node ${file}`, { [file]: script, ...loaders });
+    assert.equal(r.status, 0, `${file}: ${r.stderr}`);
+    assert.match(r.after, /^  Red: \S+ exit 1 .*Cannot find module/m, file);
+  }
   for (const check of ['test -f out.txt', 'grep -q dash src/a.ts', 'exit 1', 'exit 2', 'exit 124']) assert.equal(redOn(check).status, 0, check);
 });
 
@@ -365,6 +381,11 @@ const NO_TEST_RAN = [
   ['bun, no file', 1, 'bun test v1.4.5 (a7733435c)\nThe following filters did not match any test files in --cwd="/r":\n zz\n'],
   ['bun, no script', 1, 'error: Script not found "nope"\n'],
   ['make, no target', 2, "make: *** No rule to make target `nope'.  Stop.\n"],
+  ['bun, no module', 1, "error: Cannot find module './nope' from '/r/a.test.ts'\n"],
+  // Debian and Ubuntu: sh is dash.
+  ['dash, no script', 2, 'sh: 0: cannot open tests/missing.sh: No such file\n'],
+  ['dash, does not parse', 2, 'sh: 2: Syntax error: end of file unexpected (expecting "then")\n'],
+  ['dash, not found and then exit 1', 1, 'sh: 1: no-such-runner: not found\n'],
   ['shell, does not parse', 2, "bash: -c: line 2: syntax error: unexpected end of file from `if' command on line 1\n"],
 ];
 const printed = (text, exit) => [`cat out.txt; exit ${exit}`, { 'out.txt': text }];

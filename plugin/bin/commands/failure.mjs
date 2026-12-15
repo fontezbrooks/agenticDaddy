@@ -14,8 +14,7 @@ const STOPPED = new Map([[130, 'INT'], [137, 'KILL'], [143, 'TERM']]);
 // node --test, marked with E by pytest, and followed by a count of tests by vitest and unittest.
 // The texts are from real runs (tests/ad-run.test.mjs), but for pnpm and go.
 const NEVER_RAN = [
-  /^(?:\/bin\/)?(?:ba|z)?sh: .*(?:not found|Permission denied|syntax error).*$/m,
-  /^error(?: \[\w+\])?: Cannot find (?:module|package) .*$(?![\s\S]*^\s+Tests\s+\d)/im, // node, bun, vitest, playwright
+  /^(?:\/bin\/)?(?:ba|z|da)?sh: .*(?:not found|Permission denied|syntax error|can(?:no|')t open).*$/im,
   /^SyntaxError: .*(?=\n\s+at .*\(node:internal\/modules\/)/m, // node: a file doesn't parse, or an import names no export. Thrown by code that ran, it starts elsewhere
   /^\s+Tests\s+no tests$/m, // vitest: the file didn't load
   /^Could not find '.*$/m, // node --test
@@ -35,25 +34,45 @@ const NEVER_RAN = [
   /^error: could not compile .*$/m, // cargo
 ];
 
+// The line of a module that was missing when a file was loaded (node, bun, vitest, playwright).
+// Node's stack tells that from a module the code under test looked for when it ran: loading goes
+// through ModuleJob, the entry point or a CommonJS file's top level. Without a stack it is loading.
+const NO_MODULE = /^error(?: \[\w+\])?: Cannot find (?:module|package) .*$(?![\s\S]*^\s+Tests\s+\d)/im;
+function moduleMissingAtLoad(output) {
+  const found = output.match(NO_MODULE);
+  if (!found) return undefined;
+  const after = output.slice(found.index + found[0].length).split('\n').slice(1);
+  const first = after.findIndex((line) => /^\s+at /.test(line));
+  const isStack = first >= 0 && after.slice(0, first).every((line) => /^(?:Require stack:|- )/.test(line));
+  if (!isStack) return found[0];
+  const end = after.findIndex((line, i) => i > first && !/^\s+at /.test(line));
+  const frames = after.slice(first, end < 0 ? undefined : end);
+  const own = frames.find((line) => !line.includes('node:'));
+  const isLoading = own ? own.includes('at Object.<anonymous> ') : frames.some((line) => /\bModuleJob\.|executeUserEntryPoint/.test(line));
+  return isLoading ? found[0] : undefined;
+}
+
 // Why a failing run is no failing test, or null when it is one.
 export function reasonNotRed(exit, output) {
   const lines = output.split('\n').map((line) => line.trim()).filter(Boolean);
   if (exit === 127) return `The check's command was not found (exit 127): ${lines.at(-1) ?? ''}`;
   if (exit === 126) return `The check's command can't be run (exit 126): ${lines.at(-1) ?? ''}`;
   if (STOPPED.has(exit)) return `The check was stopped before it finished (exit ${exit}): signal ${STOPPED.get(exit)}`;
-  const line = NEVER_RAN.map((pattern) => output.match(pattern)?.[0]).find(Boolean);
+  const line = NEVER_RAN.map((pattern) => output.match(pattern)?.[0]).find(Boolean) ?? moduleMissingAtLoad(output);
   return line ? `The check exited ${exit} without running the test: ${line.trim()}` : null;
 }
 
 const FAILING = /\bnot ok\b|\bfail(?:ed|ure|s)?\b|[✖✕✗×●]|error\b|\bassert|\bexpected\b|\bactual\b|\breceived\b|^E\s|^[+-]\s/i;
 // A count, a stack line, and the two headings node --test puts around what it already said.
 const NOISE = /^(?:ℹ|at\s)|^✖ failing tests:$|^'test failed'$/;
+// The place, the source line and the caret Node prints above an uncaught error.
+const EXCERPT = /^(?:node:|file:|\/)\S*:\d+\n.*\n[ \t]*\^+[ \t]*$/gm;
 const MOST_LINES = 12;
 const LAST_LINES = 5;
 
 // The lines that say what failed, or the last lines when none looks like it.
 export function failingLines(output) {
-  const lines = output.split('\n').map((line) => line.trim()).filter((line) => line && !NOISE.test(line));
+  const lines = output.replace(EXCERPT, '').split('\n').map((line) => line.trim()).filter((line) => line && !NOISE.test(line));
   const failing = [...new Set(lines.filter((line) => FAILING.test(line)))];
   return failing.length ? failing.slice(0, MOST_LINES) : lines.slice(-LAST_LINES);
 }
