@@ -401,3 +401,25 @@ test('the snapshot of everything under HOME outside .claude is the same before a
   assert.deepEqual(learnedNames(home), ['learned-date-in-utc']);
   assert.deepEqual(readdirSync(join(home, '.claude')).sort(), ['agenticdaddy', 'skills']);
 });
+
+// --- the 90-day rule, after a run (plan T6) ---
+
+const dayString = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+function oldSkill(home, name, learned) {
+  return write(join(skills(home), name, 'SKILL.md'), `---\nname: ${name}\ndescription: "Use when ${name} applies."\nmetadata:\n  origin: agenticdaddy-learn\n  scope: global\n  learned: ${learned}\n  session: s\n  revised: 0\n  revised_on: \n---\n# x\n`);
+}
+
+// Catches: the rule built and never run, and a skill used last week archived.
+test('after a run the worker archives a skill unused for 90 days, keeps one a record shows in use, and checks once a day', () => {
+  const home = tmp();
+  oldSkill(home, 'learned-unused', dayString(120));
+  oldSkill(home, 'learned-in-use', dayString(120));
+  write(join(root(home), 'sessions', 'proj', `${dayString(5)}-s1.md`), `---\nsession: s1\nkind: attended\nproject: proj\ndate: ${dayString(5)}\n---\n# Session\n## Learned skills used\n- learned-in-use (2)\n## Learned skills written\n- none\n`);
+  const path = transcript();
+  run(home, event('PreCompact', path), stub({ stdout: reply({ skip: true, reason: 'x' }) }).extra);
+  assert.deepEqual(learnedNames(home), ['learned-in-use']);
+  assert.deepEqual(readdirSync(join(root(home), 'learned-archive')).filter((name) => !name.startsWith('.')), [`learned-unused-${dayString(0)}`]);
+  oldSkill(home, 'learned-later', dayString(120));
+  run(home, event('PreCompact', more(path)), stub({ stdout: reply({ skip: true, reason: 'x' }) }).extra);
+  assert.deepEqual(learnedNames(home), ['learned-in-use', 'learned-later']); // the same day: not checked again
+});

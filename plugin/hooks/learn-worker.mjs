@@ -15,7 +15,7 @@ import { randomInt } from 'node:crypto';
 import { root, project } from './lib/state.mjs';
 import { readFrom, digest } from './lib/transcript.mjs';
 import { brief, SCHEMA } from './lib/learn-brief.mjs';
-import { saveLearned, listLearned, readLearn, writeLearn, atLimit, lockPath, logPath, takeLock, releaseLock, ORIGIN } from './lib/learned.mjs';
+import { saveLearned, listLearned, readLearn, writeLearn, atLimit, lockPath, logPath, takeLock, releaseLock, archiveDue, archiveUnused, ORIGIN } from './lib/learned.mjs';
 
 const started = Date.now();
 const env = process.env;
@@ -136,6 +136,18 @@ function log(event, outcome) {
   appendFileSync(logPath(), `${JSON.stringify(line)}\n`);
 }
 
+// The 90-day rule (plugin spec 10.5), after a run and at most once a day. It reads every
+// session record, which a hook must not do on the way to a compaction.
+async function tidy() {
+  try {
+    if (!archiveDue()) return;
+    const { readRecords } = await import('../bin/commands/records.mjs');
+    archiveUnused(readRecords());
+  } catch {
+    // the next day's run tries again
+  }
+}
+
 async function main() {
   if (!env.HOME) return;
   const event = readEvent();
@@ -159,6 +171,7 @@ async function main() {
     }
     if (outcome.moved !== undefined) writeLearn(event.session_id, { ...readLearn(event.session_id), offset: outcome.moved });
     log(event, outcome);
+    await tidy();
   } finally {
     releaseLock(lock);
   }

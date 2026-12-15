@@ -3,7 +3,7 @@
 // file from eight checked fields, so a reply can't add a frontmatter key, run a command when
 // the skill loads, or reach a file outside ~/.claude/skills/learned-*.
 // Every path is built from HOME in the environment.
-import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, statSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync, renameSync, statSync, existsSync } from 'node:fs';
 import { join, resolve, dirname, sep } from 'node:path';
 import { mask } from './mask.mjs';
 import { root, isSessionId, writeAtomic } from './state.mjs';
@@ -307,4 +307,75 @@ export function saveLearned(fields, { session, project, env = process.env } = {}
   mkdirSync(announceDir(env), { recursive: true });
   writeFileSync(join(announceDir(env), result.name), result.result);
   return result;
+}
+
+// --- uses, forgetting and the 90-day rule (plugin spec 10.5) ---
+
+const UNUSED_DAYS = 90;
+const DAY_MS = 86400000;
+const DATE = /^\d{4}-\d\d-\d\d$/;
+const archiveDir = (env = process.env) => join(root(env), 'learned-archive');
+
+// For each learned skill the records name: how often it was used, and the newest day.
+// `records` are session records as readRecords() returns them. Headless records are removed
+// after 30 days, so a use in a headless run is forgotten after 30 days.
+export function uses(records) {
+  const found = new Map();
+  for (const record of records) {
+    const date = record.header?.date ?? '';
+    for (const line of (record.sections?.['Learned skills used'] ?? '').split('\n')) {
+      const [, name, count] = line.match(/^- (learned-\S+) \((\d+)\)$/) ?? [];
+      if (!name) continue;
+      const seen = found.get(name) ?? { count: 0, last: '' };
+      found.set(name, { count: seen.count + Number(count), last: date > seen.last ? date : seen.last });
+    }
+  }
+  return found;
+}
+
+// True for the name of a learned skill this plugin wrote.
+export function isOurs(name, env = process.env) {
+  return typeof name === 'string' && name.startsWith(PREFIX) && SLUG.test(name) && readSkill(join(skillsDir(env), name))?.origin === ORIGIN;
+}
+
+// Moves a learned skill's folder to learned-archive/<name>-<date>/ and returns where it
+// went. Nothing is deleted: moving the folder back by hand restores the skill.
+// ponytail: a rename, so the skills folder and the archive must be on one volume. If
+// ~/.claude/skills is ever a link to another disk, this throws and the skill stays.
+export function archive(name, env = process.env) {
+  const base = join(archiveDir(env), `${name}-${today()}`);
+  mkdirSync(archiveDir(env), { recursive: true });
+  for (let n = 1; n < 100; n++) {
+    const to = n === 1 ? base : `${base}-${n}`;
+    if (existsSync(to)) continue;
+    renameSync(join(skillsDir(env), name), to);
+    rmSync(join(announceDir(env), name), { force: true });
+    return to;
+  }
+  throw new Error('too many archived skills of that name today');
+}
+
+const checkedMarker = (env) => join(archiveDir(env), '.checked');
+// The check reads every record, so it runs at most once a day.
+export const archiveDue = (env = process.env) => Date.now() - (statSync(checkedMarker(env), { throwIfNoEntry: false })?.mtimeMs ?? 0) >= DAY_MS;
+
+// Archives each learned skill whose newest of three dates is more than 90 days ago: the day
+// it was learned, the day it was last revised, and its last use in any record. Returns the
+// names it moved.
+export function archiveUnused(records, env = process.env) {
+  if (!archiveDue(env)) return [];
+  mkdirSync(archiveDir(env), { recursive: true });
+  writeFileSync(checkedMarker(env), '');
+  const used = uses(records);
+  const cutoff = new Date(Date.now() - UNUSED_DAYS * DAY_MS).toISOString().slice(0, 10);
+  return listLearned(env).filter((skill) => skill.origin === ORIGIN && DATE.test(skill.learned)).flatMap((skill) => {
+    const newest = [skill.learned, skill.revisedOn, used.get(skill.name)?.last ?? ''].filter((date) => DATE.test(date)).sort().at(-1);
+    if (newest >= cutoff) return [];
+    try {
+      archive(skill.name, env);
+      return [skill.name];
+    } catch {
+      return [];
+    }
+  });
 }

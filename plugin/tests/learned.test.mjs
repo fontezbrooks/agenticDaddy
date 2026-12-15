@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { existsSync, readFileSync, readdirSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs';
-import { saveLearned, listLearned, readLearn, skillsDir, ORIGIN } from '../hooks/lib/learned.mjs';
+import { saveLearned, listLearned, readLearn, skillsDir, uses, archiveUnused, archiveDue, ORIGIN } from '../hooks/lib/learned.mjs';
 import { tmp, write, snapshot, PLUGIN } from './helpers.mjs';
 
 const SESSION = 'learn-session-1';
@@ -349,4 +349,81 @@ test('two updates of one skill started together leave one SKILL.md and one .prev
     for (const name of ['SKILL.md', 'SKILL.md.prev']) assert.ok(readFileSync(join(folder, name), 'utf8').trimEnd().endsWith(FIELDS.when_to_use), name);
     assert.ok(readFileSync(join(folder, 'SKILL.md'), 'utf8').includes(`\n  revised: ${done}\n`));
   }
+});
+
+// --- use counts, forgetting and the 90-day rule (plan T6) ---
+// The dates are written into the files. No test waits and none changes the clock.
+
+const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+const agentRoot = (env) => join(env.HOME, '.claude', 'agenticdaddy');
+const usedIn = (date, ...lines) => ({ header: { date }, sections: { 'Learned skills used': lines.map((line) => `- ${line}`).join('\n') } });
+
+// A learned skill as saveLearned() writes it, with the dates a test needs.
+function learnedOn(env, name, { learned, revisedOn = '', origin = ORIGIN }) {
+  return write(skillFile(env, name), [
+    '---', `name: ${name}`, `description: "Use when ${name} applies."`, 'metadata:', `  origin: ${origin}`, '  scope: global',
+    `  learned: ${learned}`, '  session: old-session', `  revised: ${revisedOn ? 1 : 0}`, `  revised_on: ${revisedOn}`, '---', `# ${name}`, '',
+  ].join('\n'));
+}
+
+test('uses() sums the counts over records and keeps the newest date', () => {
+  const records = [
+    usedIn('2026-12-05', 'learned-alpha (3)'),
+    usedIn('2026-12-03', 'learned-alpha (2)', 'learned-beta (1)'),
+    { header: { date: '2026-12-09' }, sections: { 'Learned skills used': '- none' } },
+    { header: {}, sections: {} },
+  ];
+  assert.deepEqual(Object.fromEntries(uses(records)), { 'learned-alpha': { count: 5, last: '2026-12-05' }, 'learned-beta': { count: 1, last: '2026-12-03' } });
+});
+
+// Catches: unused skills piling up for ever.
+test('a skill learned 91 days ago and never used is archived, and one learned 90 days ago stays', () => {
+  const env = home();
+  const old = readFileSync(learnedOn(env, 'learned-old', { learned: daysAgo(91) }), 'utf8');
+  learnedOn(env, 'learned-edge', { learned: daysAgo(90) });
+  write(join(agentRoot(env), 'learned-new', 'learned-old'), 'new');
+  assert.deepEqual(archiveUnused([], env), ['learned-old']);
+  assert.deepEqual(readdirSync(skillsDir(env)), ['learned-edge']);
+  assert.equal(readFileSync(join(agentRoot(env), 'learned-archive', `learned-old-${today()}`, 'SKILL.md'), 'utf8'), old); // moved, not deleted
+  assert.deepEqual(readdirSync(join(agentRoot(env), 'learned-new')), []);
+});
+
+// Catches: a skill used last week archived because only its learned date was read.
+test('a skill learned 91 days ago and used 10 days ago stays', () => {
+  const env = home();
+  learnedOn(env, 'learned-old', { learned: daysAgo(91) });
+  assert.deepEqual(archiveUnused([usedIn(daysAgo(10), 'learned-old (1)')], env), []);
+  assert.deepEqual(readdirSync(skillsDir(env)), ['learned-old']);
+});
+
+test('a skill learned 200 days ago, whose revised_on is 10 days ago, stays', () => {
+  const env = home();
+  learnedOn(env, 'learned-old', { learned: daysAgo(200), revisedOn: daysAgo(10) });
+  assert.deepEqual(archiveUnused([], env), []);
+});
+
+test('a skill last used 100 days ago is archived, and one a person wrote or one with no date is left alone', () => {
+  const env = home();
+  learnedOn(env, 'learned-old', { learned: daysAgo(200) });
+  learnedOn(env, 'learned-mine', { learned: daysAgo(200), origin: 'me' });
+  learnedOn(env, 'learned-undated', { learned: '' });
+  assert.deepEqual(archiveUnused([usedIn(daysAgo(100), 'learned-old (4)')], env), ['learned-old']);
+  assert.deepEqual(readdirSync(skillsDir(env)), ['learned-mine', 'learned-undated']);
+});
+
+// It reads every record, so it is kept to once a day.
+test('the check does not run twice in one day', () => {
+  const env = home();
+  assert.equal(archiveDue(env), true);
+  learnedOn(env, 'learned-a', { learned: daysAgo(91) });
+  assert.deepEqual(archiveUnused([], env), ['learned-a']);
+  assert.equal(archiveDue(env), false);
+  learnedOn(env, 'learned-b', { learned: daysAgo(91) });
+  assert.deepEqual(archiveUnused([], env), []);
+  assert.deepEqual(readdirSync(skillsDir(env)), ['learned-b']);
+  const marker = join(agentRoot(env), 'learned-archive', '.checked');
+  const yesterday = new Date(Date.now() - 25 * 3600 * 1000);
+  utimesSync(marker, yesterday, yesterday);
+  assert.equal(archiveDue(env), true);
+  assert.deepEqual(archiveUnused([], env), ['learned-b']);
 });
