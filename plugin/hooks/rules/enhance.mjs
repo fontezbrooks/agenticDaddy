@@ -1,7 +1,7 @@
-// enhance (UserPromptSubmit, PostToolUse, Stop, SessionStart): put the prompt enhancer's instructions beside
-// what a person types. The session itself then asks what is missing, writes the enhanced prompt
-// and goes on with the work. A hook can't replace a prompt (hooks reference), and a second model
-// would not know the conversation and would be paid for on every prompt.
+// enhance (UserPromptSubmit, PostToolUse, Stop, SessionStart): put the prompt enhancer's
+// instructions beside what a person types. The session itself then asks what is missing, writes
+// the enhanced prompt and goes on with the work. A hook can't replace a prompt (hooks reference),
+// and a second model would not know the conversation and would be paid for on every prompt.
 // The whole text goes in once a session, and one line with each later prompt. Claude Code keeps
 // it in the conversation until a compaction, so at SessionStart this rule only notes that one
 // happened.
@@ -46,7 +46,7 @@ const context = (event, additionalContext) => ({ hookSpecificOutput: { hookEvent
 
 // What goes beside this prompt, or null when it stays as it is.
 function besidePrompt(input, state, env) {
-  if ((state.kind ?? kind(env)) !== 'attended' || NOT_TYPED.has(input.source)) return null;
+  if ((state.kind ?? kind(env)) !== 'attended') return null;
   const text = typedByPerson(input.prompt);
   if (text === '' || SLASH_COMMAND.test(text) || isAnswer(text)) return null;
   return state.isEnhancerSent ? REMINDER : instructions();
@@ -68,11 +68,12 @@ export default function enhance(input, { event, env }) {
     change({ isEnhancing: false, isCarriedOn: true });
     return context(event, CARRY_ON);
   }
+  if (NOT_TYPED.has(input.source)) return null; // it can arrive in the middle of a turn
   const text = besidePrompt(input, state, env);
   if (text !== null && isObserve(env)) {
     observe({ session, rule: 'enhance', would: 'add the enhancer' });
     return null;
   }
-  change({ isEnhancing: text !== null, isCarriedOn: false, isEnhancerSent: state.isEnhancerSent || text !== null });
+  change({ isEnhancing: text !== null, isEnhancerSent: state.isEnhancerSent || text !== null });
   return text === null ? null : context(event, text);
 }

@@ -129,6 +129,17 @@ test('verify still blocks once after the enhancer carried the turn on', () => {
   assert.equal(stop(home, 'Done.', { stop_hook_active: true }), null);
 });
 
+// Catches: a prompt typed while Claude works, or a finished background task, that makes verify or the enhanced prompt drop out.
+test('what arrives while the turn goes on changes neither', () => {
+  const home = tmp();
+  send(home);
+  send(home, '<task-notification>\n<task-id>1</task-id>\n</task-notification>', { more: { source: 'system' } });
+  assert.ok(stop(home, ENHANCED), 'the enhanced prompt still goes on to the work');
+  send(home, 'also rename it');
+  writeState(home, { ...readState(home), changed: ['/x/a.ts'], unverified: true });
+  assert.equal(stop(home, 'Done.', { stop_hook_active: true }).decision, 'block');
+});
+
 test('the form in the Claude file ends the way the rule looks for', () => {
   const text = readFileSync(CLAUDE, 'utf8');
   assert.ok(text.includes('**Enhanced prompt**') && text.includes('Starting on it now.'));
