@@ -7,8 +7,8 @@
 // any session a person types in. Not a session's start: most sessions Orca starts are
 // automations, and a notice printed there would be used up with nobody to read it.
 import { readdirSync, readFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
-import { read, update, kind } from '../lib/state.mjs';
+import { join, dirname } from 'node:path';
+import { read, update, gitInfo, kind } from '../lib/state.mjs';
 import { noticesDir, listLearned, switchLine } from '../lib/learned.mjs';
 
 const AT_ONCE = 5;
@@ -45,8 +45,11 @@ function isLeft({ session, at }) {
 
 // The learned skill a notice is about, or undefined when it was switched off or removed since.
 const skillOf = (notice, env) => (typeof notice.path === 'string'
-  ? listLearned(env, notice.place === 'project' ? join(notice.path, '..') : undefined).find((skill) => skill.path === notice.path)
+  ? listLearned(env, notice.place === 'project' ? dirname(notice.path) : undefined).find((skill) => skill.path === notice.path)
   : undefined);
+
+// `--project` in the line means the repo of the session it is typed in. So a skill in a repo is told only there.
+const isFromHere = (notice, cwd) => notice.place !== 'project' || dirname(notice.path) === join(gitInfo(cwd)?.root ?? '', '.claude', 'skills');
 
 export default function tell(input, { event, env }) {
   const session = input.session_id;
@@ -63,6 +66,7 @@ export default function tell(input, { event, env }) {
   for (const notice of notices(noticesDir(env))) {
     const skill = skillOf(notice, env);
     if (skill && told.length === AT_ONCE) break;
+    if (skill && !isFromHere(notice, input.cwd)) continue;
     if (skill && notice.session !== session && !(isPrompt && isLeft(notice))) continue;
     try {
       rmSync(notice.file); // the one that removes it tells it: two sessions can be here at once

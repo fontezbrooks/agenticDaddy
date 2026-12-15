@@ -28,7 +28,7 @@ const save = (home, fields = {}, options = {}, args = []) => learn(home, ['save'
 // What Claude Code sends when a person types the command. It never fires for a skill the model starts.
 const typed = (home, args, { cwd, extra, command = 'ad:learn' } = {}) => dispatch('UserPromptExpansion', { ...fixture('verb/user-prompt-expansion.json'), session_id: SESSION, cwd: cwd ?? home, command_name: command, command_args: args }, home, extra);
 const attended = (home) => writeState(home, { kind: 'attended' });
-const prompt = (home) => dispatch('UserPromptSubmit', { session_id: SESSION, cwd: home, prompt: 'Go on.' }, home).stdout;
+const prompt = (home, cwd = home) => dispatch('UserPromptSubmit', { session_id: SESSION, cwd, prompt: 'Go on.' }, home).stdout;
 const today = () => new Date().toISOString().slice(0, 10);
 const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
 
@@ -180,9 +180,9 @@ test('when a repo skill is changed and a personal one has its name, the line the
   attended(home);
   typed(home, '--project', { cwd: repo });
   save(home, {}, { cwd: repo }, ['--project']);
-  prompt(home);
+  prompt(home, repo);
   assert.match(save(home, { solution: 'Better.' }, { cwd: repo }, ['--project']).stdout, /^Saved \(updated\)/);
-  const line = JSON.parse(prompt(home)).systemMessage.match(/To switch it off: \/ad:learn (.*)$/m)[1];
+  const line = JSON.parse(prompt(home, repo)).systemMessage.match(/To switch it off: \/ad:learn (.*)$/m)[1];
   typed(home, line, { cwd: repo });
   const r = learn(home, line.split(' '), { cwd: repo });
   assert.equal(r.status, 0, r.stderr);

@@ -76,7 +76,19 @@ test('a skill in the repo gets the line for the repo', () => {
   attended(home);
   const repo = gitRepo();
   learn(home, {}, { projectDir: join(repo, '.claude', 'skills'), toProject: true });
-  assert.match(message(prompt(home)).systemMessage, /To switch it off: \/ad:learn disable learned-date-in-utc --project$/m);
+  assert.match(message(prompt(home, { cwd: join(repo, 'src') })).systemMessage, /To switch it off: \/ad:learn disable learned-date-in-utc --project$/m);
+});
+
+// `--project` means the repo of the session it is typed in. Catches: a line that switches off another repo's skill of that name.
+test('a skill in a repo is told only in a session in that repo', () => {
+  const home = tmp();
+  attended(home);
+  const [repo, other] = [gitRepo(), gitRepo()];
+  learn(home, {}, { projectDir: join(repo, '.claude', 'skills'), toProject: true, session: 'ended-session' });
+  assert.equal(message(prompt(home, { cwd: other })), null);
+  assert.equal(message(prompt(home)), null);
+  assert.equal(waiting(home).length, 1);
+  assert.match(message(prompt(home, { cwd: repo })).systemMessage, /--project$/m);
 });
 
 // --- which session tells ---
