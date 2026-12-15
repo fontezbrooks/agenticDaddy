@@ -59,13 +59,13 @@ Adapted files:
   When to use), and from commands/learn-eval.md: the checklist, the four verdicts and
   the choice between the personal folder and the project's
 - plugin/hooks/lib/overlap.mjs
-  in part from commands/learn-eval.md: what a draft is compared with
+  in part from commands/learn-eval.md: what a new pattern is compared with
 The layout of plugin/rules/ (a common pack, language packs that extend it, paths
 front matter) follows rules/README.md.
 No file is copied for these: plugin/hooks/rules/learn.mjs and
-plugin/hooks/learn-worker.mjs make model calls at compaction, as
-scripts/hooks/pre-compact.js does. Theirs waits for it. Ours runs after the hook
-has returned.
+plugin/hooks/learn-worker.mjs make model calls at a compaction, as
+scripts/hooks/pre-compact.js does, and after a turn that held something to
+learn. Theirs waits for it. Ours runs after the hook has returned.
 
 --------------------------------------------------------------------------------
 SuperClaude Framework (https://github.com/SuperClaude-Org/SuperClaude_Framework)

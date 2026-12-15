@@ -22,7 +22,8 @@ const DEFAULTS = Object.freeze({
   kind: null, // attended | bot | headless
   activePlan: null,
   taskGrant: null, // when a person typed /ad:task this turn. It approves one standard plan (plugin spec 6.9).
-  learnGrant: null, // { action, id, project, at }: the draft a person typed /ad:learn save or drop for this turn.
+  ended: false, // the session ended, and was not resumed
+  isAutomation: false, // an automation wrote the last prompt, so nobody reads this session (rules/tell.mjs)
 });
 
 export function root(env = process.env) {

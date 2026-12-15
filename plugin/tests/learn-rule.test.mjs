@@ -1,4 +1,4 @@
-// Tests for the learn rule (PreCompact, SessionEnd), through the dispatcher (plan T7).
+// Tests for the learn rule (Stop, PreCompact, SessionEnd), through the dispatcher (plan T7).
 // These are the only tests that start the worker detached. Each one waits for the worker's
 // line in learn.log, then shows that the process the lock named is gone. If it is not, the
 // test kills it and fails. The stub stands in for `claude`: no test makes a paid call.
@@ -8,6 +8,8 @@ import { join } from 'node:path';
 import { existsSync, readFileSync, readdirSync, utimesSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { tmp, write, dispatch, fixture, gitRepo, readState, writeState, SESSION } from './helpers.mjs';
+import { writeLearn } from '../hooks/lib/learned.mjs';
+import { debugging, research, correction, accepted, plain, lines } from './stretches.mjs';
 
 const STUB = join(import.meta.dirname, 'fixtures', 'claude-stubs', 'reply.mjs');
 const root = (home) => join(home, '.claude', 'agenticdaddy');
@@ -22,20 +24,20 @@ const PATTERN = {
   problem: 'A date built in local time.', solution: 'Build it in UTC.', example: '', when_to_use: 'A date is off by one day.', updates: '',
 };
 const reply = (structured) => JSON.stringify({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: 0.11, structured_output: structured });
+const VERDICT = reply({ verdict: 'save', reason: 'x', safe: true, reusable: true, specific: true });
 
-// Six typed prompts of about 420 characters: enough for a run at compaction and at session end.
-function transcript(prompts = 6) {
-  const lines = Array.from({ length: prompts }, (_, i) => JSON.stringify({ type: 'user', message: { role: 'user', content: `Prompt ${i}: ${'p'.repeat(400)}` } }));
-  return write(join(tmp('ad-tr-'), 'transcript.jsonl'), `${lines.join('\n')}\n`);
-}
+// A stretch with a signal in it, unless the test names another.
+const transcript = (records = debugging()) => write(join(tmp('ad-tr-'), 'transcript.jsonl'), lines(records));
 
 function stub(o = {}) {
   const file = join(tmp('ad-calls-'), 'calls.jsonl');
-  return { file, extra: { AGENTICDADDY_CLAUDE: STUB, STUB_CALLS: file, STUB_STDOUT: o.stdout ?? reply(PATTERN), STUB_EXIT: String(o.exit ?? 0), STUB_SLEEP_MS: String(o.sleep ?? 0), AGENTICDADDY_LEARN_WAIT_MS: '0' } };
+  return { file, extra: { AGENTICDADDY_CLAUDE: STUB, STUB_CALLS: file, STUB_STDOUT: o.stdout ?? reply(PATTERN), STUB_STDOUT_2: VERDICT, STUB_EXIT: String(o.exit ?? 0), STUB_SLEEP_MS: String(o.sleep ?? 0), AGENTICDADDY_LEARN_WAIT_MS: '0' } };
 }
 
 const compact = (path, more = {}) => ({ ...fixture('PreCompact/manual.json'), session_id: SESSION, transcript_path: path, cwd: '/Users/dev/proj', ...more });
 const end = (path, more = {}) => ({ ...fixture('SessionEnd/end.json'), session_id: SESSION, transcript_path: path, cwd: '/Users/dev/proj', ...more });
+
+const stop = (path, more = {}) => ({ ...fixture('Stop/stop.json'), session_id: SESSION, transcript_path: path, cwd: '/Users/dev/proj', ...more });
 
 const isAlive = (pid) => {
   try {
@@ -78,7 +80,7 @@ async function finished(home, pid, lines = 1) {
 // --- through the dispatcher, with a worker ---
 
 // Catches: a character on standard output, which Claude Code would use as instructions for the compaction summary.
-test('a PreCompact event exits 0 with empty standard output and leaves a draft and no skill, with a stub that returns a pattern', async () => {
+test('a PreCompact event exits 0 with empty standard output and leaves a skill, with a stub that returns a pattern', async () => {
   const home = tmp();
   const s = stub({ sleep: 300 });
   const r = dispatch('PreCompact', compact(transcript()), home, s.extra);
@@ -86,9 +88,8 @@ test('a PreCompact event exits 0 with empty standard output and leaves a draft a
   assert.deepEqual([r.status, r.stdout, r.stderr], [0, '', '']);
   assert.equal(typeof pid, 'number'); // the lock names the worker, not the hook that is gone
   await finished(home, pid);
-  assert.deepEqual(readdirSync(join(root(home), 'learned-drafts')), ['learned-date-in-utc.json']);
-  assert.equal(existsSync(skills(home)), false);
-  assert.deepEqual(log(home).map((line) => [line.event, line.trigger, line.result, line.name]), [['PreCompact', 'manual', 'draft', 'learned-date-in-utc']]);
+  assert.deepEqual(readdirSync(skills(home)), ['learned-date-in-utc']);
+  assert.deepEqual(log(home).map((line) => [line.event, line.trigger, line.result, line.name]), [['PreCompact', 'manual', 'new', 'learned-date-in-utc']]);
 });
 
 // The helper waits for the dispatcher's output to close. A worker started with an inherited
@@ -137,22 +138,22 @@ test('a second PreCompact event while the first worker runs starts no second wor
   assert.equal(log(home).length, 1);
 });
 
-test('a SessionEnd event in an attended session starts the worker, and the worker counts the prompts', async () => {
+test('a SessionEnd event in an attended session starts the worker, and the worker finds no signal', async () => {
   const home = tmp();
   writeState(home, { kind: 'attended' });
   const s = stub();
-  const r = dispatch('SessionEnd', end(transcript(4)), home, s.extra);
+  const r = dispatch('SessionEnd', end(transcript(plain())), home, s.extra);
   const pid = workerPid(home);
   assert.deepEqual([r.status, r.stdout], [0, '']);
   await finished(home, pid);
-  assert.deepEqual(log(home).map((line) => [line.event, line.trigger, line.result]), [['SessionEnd', 'other', 'short']]); // four prompts: no call
+  assert.deepEqual(log(home).map((line) => [line.event, line.trigger, line.result]), [['SessionEnd', 'other', 'quiet']]); // no call
   assert.equal(calls(s.file), 0);
 });
 
 test('a bot session\'s end starts the worker too', async () => {
   const home = tmp();
   writeState(home, { kind: 'bot' });
-  dispatch('SessionEnd', end(transcript(4)), home, stub().extra);
+  dispatch('SessionEnd', end(transcript(plain())), home, stub().extra);
   await finished(home, workerPid(home));
   assert.equal(log(home).length, 1);
 });
@@ -173,7 +174,21 @@ test('a lock ten minutes old is taken over, and one a minute old is not', async 
   const pid = workerPid(home);
   assert.notEqual(pid, 999999);
   await finished(home, pid);
-  assert.deepEqual(log(home).map((line) => line.result), ['draft']);
+  assert.deepEqual(log(home).map((line) => line.result), ['new']);
+});
+
+// --- at a Stop: the trigger for a session that stays open ---
+
+// Catches: learning that waits for an end that never comes, in a session that is open for days.
+test('a Stop after debugging, research or an answered correction starts the worker, and prints nothing', async () => {
+  for (const [signal, records] of Object.entries({ debugging: debugging(), research: research(), correction: [...correction(), ...accepted()] })) {
+    const home = tmp();
+    writeState(home, { kind: 'attended' });
+    const r = dispatch(['Stop', 'save', 'learn'], stop(transcript(records)), home, stub({ sleep: 200 }).extra);
+    assert.deepEqual([r.status, r.stdout, r.stderr], [0, '', '']);
+    await finished(home, workerPid(home));
+    assert.deepEqual(log(home).map((line) => [line.event, line.result, line.signals]), [['Stop', 'new', [signal]]]);
+  }
 });
 
 // --- without a worker: the rule returns before it starts one ---
@@ -198,12 +213,48 @@ test('a SessionEnd event in a headless session starts no process', async () => {
   await startedNothing(fresh, dispatch('SessionEnd', end(transcript()), fresh, { ...stub().extra, CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' }));
 });
 
+// Catches: a process for every turn of every session, and a log line for each.
+test('a Stop with no signal, one while the person still corrects, and one that was read already start no process', async () => {
+  for (const records of [plain(), correction()]) {
+    const home = tmp();
+    writeState(home, { kind: 'attended' });
+    await startedNothing(home, dispatch(['Stop', 'save', 'learn'], stop(transcript(records)), home, stub().extra));
+  }
+  const home = tmp();
+  writeState(home, { kind: 'attended' });
+  const path = transcript();
+  writeLearn(SESSION, { offset: readFileSync(path).length, written: [], tries: 0 }, { HOME: home });
+  await startedNothing(home, dispatch(['Stop', 'save', 'learn'], stop(path), home, stub().extra));
+});
+
+test('a Stop in a headless session, and one past a limit, start no process and write no log line', async () => {
+  const headless = tmp();
+  writeState(headless, { kind: 'headless' });
+  await startedNothing(headless, dispatch(['Stop', 'save', 'learn'], stop(transcript()), headless, stub().extra));
+  const full = tmp();
+  writeState(full, { kind: 'attended' });
+  const at = new Date().toISOString();
+  writeLearn(SESSION, { offset: 0, tries: 0, written: [{ name: 'learned-a', result: 'new', at }, { name: 'learned-b', result: 'new', at }] }, { HOME: full });
+  await startedNothing(full, dispatch(['Stop', 'save', 'learn'], stop(transcript()), full, stub().extra));
+});
+
+// Who tells the person depends on it: an open session tells its own (rules/tell.mjs).
+test('an end is noted in the state of an attended session, and a start takes the note back', async () => {
+  const home = tmp();
+  writeState(home, { kind: 'attended', notes: ['keep me'] });
+  dispatch('SessionEnd', end(transcript(plain())), home, stub().extra);
+  await finished(home, workerPid(home));
+  assert.deepEqual([readState(home).ended, readState(home).notes], [true, ['keep me']]);
+  dispatch('SessionStart', { ...fixture('SessionStart/startup.json'), session_id: SESSION, source: 'resume', cwd: home }, home);
+  assert.equal(readState(home).ended, false);
+});
+
 test('a compaction in a headless session does start one', async () => {
   const home = tmp();
   writeState(home, { kind: 'headless' });
   dispatch('PreCompact', compact(transcript()), home, stub({ sleep: 200 }).extra);
   await finished(home, workerPid(home));
-  assert.deepEqual(log(home).map((line) => line.result), ['draft']);
+  assert.deepEqual(log(home).map((line) => line.result), ['new']);
 });
 
 test('an event with no transcript_path, no cwd or a bad session id starts no process and exits 0', async () => {
@@ -226,7 +277,7 @@ test('an unwritable state folder exits 0 with nothing printed', async () => {
 // Catches: a learning run that starts another one. The worker's run has AGENTICDADDY=off.
 test('AGENTICDADDY=off, and DISABLED=learn, start no process', async () => {
   for (const off of [{ AGENTICDADDY: 'off' }, { AGENTICDADDY_DISABLED: 'learn' }, { CLAUDE_PLUGIN_OPTION_DISABLED: 'save,learn' }]) {
-    for (const [event, input] of [['PreCompact', compact(transcript())], ['SessionEnd', end(transcript())]]) {
+    for (const [event, input] of [['PreCompact', compact(transcript())], ['SessionEnd', end(transcript())], ['Stop', stop(transcript())]]) {
       const home = tmp();
       await startedNothing(home, dispatch(event, input, home, { ...stub().extra, ...off }));
     }
@@ -237,7 +288,7 @@ test('the minimal profile runs learn', async () => {
   const home = tmp();
   dispatch('PreCompact', compact(transcript()), home, { ...stub({ sleep: 200 }).extra, AGENTICDADDY_PROFILE: 'minimal' });
   await finished(home, workerPid(home));
-  assert.deepEqual(log(home).map((line) => line.result), ['draft']);
+  assert.deepEqual(log(home).map((line) => line.result), ['new']);
 });
 
 // Catches: learning taking the session record down with it. The state folder is a file, so the learn rule throws.

@@ -128,16 +128,16 @@ test('learn can\'t edit, may run only ad.mjs, injects no command, and the model 
   assert.equal(f['disable-model-invocation'], undefined);
   const text = readFileSync(join(SKILLS, 'learn', 'SKILL.md'), 'utf8');
   assert.equal(/!`|```!/.test(text), false);
-  for (const part of ['ad.mjs learn overlap', 'ad.mjs learn draft', 'ad.mjs learn review', 'ad.mjs learn save', 'ad.mjs learn drop', 'ad.mjs learn list', 'ad.mjs learn forget', 'nothing worth keeping', '$ARGUMENTS']) assert.ok(text.includes(part), part);
+  for (const part of ['ad.mjs learn overlap', 'ad.mjs learn save', 'ad.mjs learn list', 'ad.mjs learn disable', 'ad.mjs learn enable', 'nothing worth keeping', '$ARGUMENTS']) assert.ok(text.includes(part), part);
 });
 
 // Catches: a skill text that still saves first and tells afterwards, or that leaves the choice of place or the warning out.
-test('learn waits for the person before a save, and names the two places and who sees a file in the repo', () => {
+// Catches: a typed /ad:learn that still waits for a yes, and a file in the repo nobody asked for.
+test('learn saves without asking, and leaves the repo\'s folder and enabling to the person', () => {
   const text = readFileSync(join(SKILLS, 'learn', 'SKILL.md'), 'utf8');
-  assert.match(text, /End your turn there/);
-  assert.match(text, /Never run `ad\.mjs learn save` or `ad\.mjs learn drop` on your own/);
-  assert.match(text, /--project/);
-  assert.match(text, /can be committed and (?:pushed|seen)/);
-  for (const verdict of ['**save**', '**improve**', '**absorb**', '**drop**']) assert.ok(text.includes(verdict), verdict);
-  assert.equal(/saved with no approval|names it at the next session start/.test(text), false);
+  assert.match(text, /Save it\. Do not ask first/);
+  assert.match(text, /Never enable a skill by yourself/);
+  assert.match(text, /can be committed and pushed, and then others see it/);
+  assert.equal(/draft|review/i.test(text), false);
+  for (const trigger of ['Debugging', 'Research', 'A correction']) assert.ok(text.includes(`**${trigger}:**`), trigger);
 });

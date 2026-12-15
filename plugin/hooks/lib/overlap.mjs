@@ -1,16 +1,14 @@
 // The overlap search of the second look (ecc's /learn-eval checklist, see NOTICE): the skills
-// and memories a draft may repeat, found with no model. It reads the learned skills, the
-// hand-written ones in the personal folder and the project's, the skills of every installed
-// plugin and of this one, the drafts that wait for a review, and memory in the project and
-// global scopes. It writes nothing.
-// What it returns is shown to a model or a person to compare with: it is data, never
-// instructions.
+// and memories a pattern may repeat, found with no model. It reads the learned skills, those a
+// person switched off too, the hand-written ones in the personal folder and the project's,
+// the skills of every installed plugin and of this one, and memory in the project and global
+// scopes. It writes nothing.
+// What it returns is shown to a model to compare with: it is data, never instructions.
 import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, basename } from 'node:path';
 import { mask } from './mask.mjs';
-import { parseSkill, skillsDir, allowedTarget, isVisibleFrom, ORIGIN, OLD_FOLDER } from './learned.mjs';
+import { parseSkill, skillsDir, changeable, listLearned, isVisibleFrom, SWITCHED_OFF, ORIGIN } from './learned.mjs';
 import { project } from './state.mjs';
-import { listDrafts, draftsDir } from './drafts.mjs';
 import { memory } from '../../memory/index.mjs';
 
 const SKILLS_SHOWN = 5;
@@ -18,9 +16,11 @@ const MEMORIES_SHOWN = 3;
 const BODY_LENGTH = 1500;
 const MEMORY_LENGTH = 1500;
 const DESCRIPTION_LENGTH = 400;
-// What an entry must score to be shown: 0 when it holds none of the draft's words, and over 1
+// What an entry must score to be shown: 0 when it holds none of the pattern's words, and over 1
 // when it holds nearly all of them.
 const LEAST_SCORE = 0.35;
+// The folder of the 17 files ecc's /learn wrote. Nothing reads or changes it (Fontez, 14 December 2026).
+const OLD_FOLDER = 'learned';
 const COMMON = new Set(['use', 'when', 'the', 'and', 'for', 'with', 'that', 'this', 'only', 'from', 'into', 'are', 'was', 'not']);
 
 const tokens = (text) => String(text).toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 2 && !COMMON.has(word));
@@ -28,7 +28,7 @@ const tokens = (text) => String(text).toLowerCase().split(/[^a-z0-9]+/).filter((
 // says much, a word many hold ("test", "error") says little, and a long text does not win by
 // its length. An entry's `head`, a skill's name and description, counts three times its body.
 // ponytail: whole words, no stemming and no meaning. A skill that says the same in other
-// words is missed here, and the person at the review is the one who notices.
+// words is missed here. The person who is told about the new skill is the one who notices.
 const K = 1.2;
 const B = 0.75;
 function closest(wanted, entries, count) {
@@ -72,31 +72,29 @@ function pluginDirs(env, pluginRoot) {
   return [...new Set([...installed, pluginRoot])].map((path) => join(path, 'skills'));
 }
 
-function readSkill(folder, kind, options) {
+// What an entry is to the run. Only "learned" may be added to.
+//   learned  a learned skill this save may change     fixed  another learned skill
+//   off      one the person switched off              yours  a skill a person wrote    plugin  a plugin's
+function readSkill(folder, plugin, { project, own }) {
   const path = join(folder, 'SKILL.md');
   try {
     const text = readFileSync(path, 'utf8');
     const skill = parseSkill(text);
     // Another project's learned skill: a pattern from here is neither covered by it nor added to it.
-    if (skill?.origin === ORIGIN && !isVisibleFrom(skill, options.project)) return [];
-    const name = folder.split('/').at(-1);
-    return [{
-      kind: kind ?? (skill?.origin === ORIGIN ? 'learned' : 'yours'),
-      name, path,
-      description: skill?.description ?? '',
-      body: skill?.body ?? text,
-      editable: kind !== 'plugin' && allowedTarget(path, options),
-    }];
+    if (skill?.origin === ORIGIN && !isVisibleFrom(skill, project)) return [];
+    const kind = plugin ? 'plugin' : skill?.origin !== ORIGIN ? 'yours' : own.has(folder) ? 'learned' : 'fixed';
+    return [{ kind, name: basename(folder), path, description: skill?.description ?? '', body: skill?.body ?? text }];
   } catch {
     return [];
   }
 }
 
-// A pattern two sessions meet would otherwise be drafted twice before anybody reviewed the first.
-const waitingDrafts = (env, here) => listDrafts(env).filter((draft) => draft.fields.scope !== 'project' || draft.project === here).map(({ id, fields }) => ({
-  kind: 'draft', name: id, path: join(draftsDir(env), `${id}.json`), description: String(fields.description ?? ''),
-  body: `${fields.title}\n${fields.problem}\n${fields.solution}`, editable: false,
-}));
+function switchedOff({ env, projectDir, project }) {
+  return listLearned(env, projectDir, ['disabled']).filter((skill) => skill.origin === ORIGIN && isVisibleFrom(skill, project)).map(({ name, description, path }) => {
+    const file = join(path, SWITCHED_OFF);
+    return { kind: 'off', name, path: file, description, body: parseSkill(readFileSync(file, 'utf8'))?.body ?? '' };
+  });
+}
 
 async function memories(wanted, { cwd, env }) {
   const found = [];
@@ -114,15 +112,16 @@ async function memories(wanted, { cwd, env }) {
 }
 
 // { skills, memories }: the closest first, each with a label (S1, M1) a reply can name.
-// `fields` are a draft's fields, `cwd` the session's folder, `projectDir` the project's
-// skills folder when there is one.
-export async function overlap(fields, { env = process.env, cwd, projectDir, pluginRoot = join(import.meta.dirname, '..', '..') } = {}) {
+// `fields` are a pattern's fields, `cwd` the session's folder, `projectDir` the project's
+// skills folder when there is one, and `toProject` says the save is for that folder.
+export async function overlap(fields, { env = process.env, cwd, projectDir, toProject = false, pluginRoot = join(import.meta.dirname, '..', '..') } = {}) {
   const wanted = new Set(tokens(`${fields.title} ${fields.description}`));
-  const options = { env, projectDir, project: project(cwd ?? '.') };
+  const options = { env, projectDir, toProject, project: project(cwd ?? '.') };
+  const own = new Set(changeable(options).map((skill) => skill.path));
   const all = [
-    ...[projectDir, skillsDir(env)].filter(Boolean).flatMap(folders).flatMap((folder) => readSkill(folder, null, options)),
-    ...pluginDirs(env, pluginRoot).flatMap(folders).flatMap((folder) => readSkill(folder, 'plugin', options)),
-    ...waitingDrafts(env, project(cwd ?? '.')),
+    ...[projectDir, skillsDir(env)].filter(Boolean).flatMap(folders).flatMap((folder) => readSkill(folder, false, { ...options, own })),
+    ...pluginDirs(env, pluginRoot).flatMap(folders).flatMap((folder) => readSkill(folder, true, { ...options, own })),
+    ...switchedOff(options),
   ];
   const skills = closest(wanted, all.map((skill) => ({ ...skill, head: `${skill.name} ${skill.description}` })), SKILLS_SHOWN)
     .map(({ score, head, body, ...skill }, i) => ({ label: `S${i + 1}`, ...skill, description: cut(skill.description, DESCRIPTION_LENGTH), body: cut(body, BODY_LENGTH) }));

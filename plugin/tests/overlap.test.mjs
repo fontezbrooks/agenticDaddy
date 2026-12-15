@@ -5,8 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { overlap } from '../hooks/lib/overlap.mjs';
-import { saveLearned, skillsDir } from '../hooks/lib/learned.mjs';
-import { writeDraft } from '../hooks/lib/drafts.mjs';
+import { saveLearned, switchSkill, skillsDir } from '../hooks/lib/learned.mjs';
 import { tmp, write, snapshot } from './helpers.mjs';
 
 const FIELDS = {
@@ -51,17 +50,20 @@ test('it finds a learned skill with its body, a hand-written one, one in the pro
   assert.ok(byName['learned-date-in-utc'].body.includes('LEARNEDBODYWORD'));
   assert.ok(byName.dates.body.includes('HANDWORD') && byName['repo-dates'].body.includes('REPOWORD') && byName.tz.body.includes('PLUGINWORD') && byName.verify.body.includes('OWNWORD'));
   assert.equal(byName.dates.path, join(skillsDir(s.env), 'dates', 'SKILL.md'));
-  // A plugin's file is never a place to add to.
-  assert.deepEqual([byName.dates.editable, byName['repo-dates'].editable, byName['learned-date-in-utc'].editable, byName.tz.editable, byName.verify.editable], [true, true, true, false, false]);
 });
 
-// Catches: the same pattern drafted again by each session while the first draft still waits (live check).
-test('a draft that waits is compared with too, and is never a place to add to', async () => {
+// Catches: an automatic run told it may add to a file in a repo, and a switched-off skill that nobody compares with.
+test('a learned skill in the repo is fixed unless the save is for the repo, and one the person switched off is shown as off', async () => {
   const s = setup();
-  writeDraft({ fields: FIELDS, verdict: 'save', reason: '', session: 'session-a', project: 'proj' }, { env: s.env });
-  const [found] = (await overlap(FIELDS, s.options)).skills;
-  assert.deepEqual([found.name, found.kind, found.editable], ['learned-date-in-utc', 'draft', false]);
-  assert.ok(found.body.includes(FIELDS.solution));
+  const project = s.repo.split('/').at(-1);
+  saveLearned(FIELDS, { session: 'session-a', project, env: s.env, projectDir: s.projectDir, toProject: true });
+  const kinds = async (options) => (await overlap(FIELDS, { ...s.options, ...options })).skills.map((entry) => [entry.name, entry.kind]);
+  assert.deepEqual(await kinds(), [['learned-date-in-utc', 'fixed']]);
+  assert.deepEqual(await kinds({ toProject: true }), [['learned-date-in-utc', 'learned']]);
+  switchSkill('learned-date-in-utc', { on: false, toProject: true, env: s.env, projectDir: s.projectDir });
+  const [off] = (await overlap(FIELDS, s.options)).skills;
+  assert.deepEqual([off.name, off.kind], ['learned-date-in-utc', 'off']);
+  assert.ok(off.body.includes(FIELDS.solution));
 });
 
 // Catches: a password in a skill's description sent to the second call (review, round 1).
@@ -76,10 +78,11 @@ test('a secret in a description is masked before the description is cut', async 
 });
 
 // Catches: one project's rule added to another project's learned skill, or dropped because the other project has it.
-test('a learned skill or a draft scoped to another project is not shown', async () => {
+test('a learned skill scoped to another project is not shown, switched on or off', async () => {
   const s = setup();
   saveLearned({ ...FIELDS, scope: 'project' }, { session: 'session-a', project: 'some-other-repo', env: s.env });
-  writeDraft({ fields: { ...FIELDS, scope: 'project' }, verdict: 'save', reason: '', session: 'session-a', project: 'some-other-repo' }, { env: s.env });
+  assert.deepEqual((await overlap(FIELDS, s.options)).skills, []);
+  switchSkill('learned-date-in-utc', { on: false, env: s.env });
   assert.deepEqual((await overlap(FIELDS, s.options)).skills, []);
 });
 

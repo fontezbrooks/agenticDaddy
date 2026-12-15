@@ -2,37 +2,37 @@
 // The learning worker (plugin spec 10.3, hooks spec 5.6):
 //   node learn-worker.mjs '<the hook event as JSON>' [--locked]
 // The learn rule starts it detached and is gone before it does anything. It reads the part
-// of the transcript learning has not read, makes a digest of it with no model, and asks one
-// tool-less `claude -p` run whether the digest holds a pattern worth keeping. A pattern gets
-// a second look: Node finds the skills and memories it may repeat, and a second tool-less
-// run picks a verdict. What is left is written as a draft (drafts.mjs).
-// It never writes a skill: a draft becomes one only after a person typed the command.
+// of the transcript learning has not read, and stops there when that holds no signal
+// (signals.mjs). Else it makes a digest with no model and asks one tool-less `claude -p` run
+// whether the digest holds a pattern worth keeping. A pattern gets a second look: Node finds
+// the skills and memories it may repeat, and a second tool-less run picks a verdict. What
+// passes is saved as a skill (learned.mjs), and a person is told (rules/tell.mjs).
+// The second look is the only gate, so without one nothing is saved.
 // It can't block anything: it prints nothing, always exits 0, and every path ends with one
 // line in learn.log and the session's lock removed. The log holds no transcript text and no
 // reply text.
 import { spawn } from 'node:child_process';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { randomInt } from 'node:crypto';
-import { root, project } from './lib/state.mjs';
 import { join } from 'node:path';
-import { gitInfo } from './lib/state.mjs';
+import { root, project, gitInfo } from './lib/state.mjs';
+import { rulesFor } from './lib/flags.mjs';
+import { signals } from './lib/signals.mjs';
 import { readFrom, digest, DIGEST_TOTAL } from './lib/transcript.mjs';
 import { brief, SCHEMA, secondBrief, secondInput, improvedFields, SECOND_SCHEMA } from './lib/learn-brief.mjs';
-import { checkFields, checkAddition, listLearned, readLearn, writeLearn, lockPath, logPath, takeLock, releaseLock, archiveDue, archiveUnused, isVisibleFrom, ORIGIN } from './lib/learned.mjs';
-import { writeDraft, waiting, DRAFT_LIMIT, DRAFTS_PER_SESSION } from './lib/drafts.mjs';
+import { saveLearned, addToLearned, checkFields, switchedOff, listLearned, readLearn, writeLearn, lockPath, logPath, takeLock, releaseLock, retireDue, retireUnused, isVisibleFrom, reasonNotToRun, RUN_USD, ORIGIN } from './lib/learned.mjs';
 import { overlap } from './lib/overlap.mjs';
 
 const started = Date.now();
 const env = process.env;
-// The cap of a whole run, both calls together. The second look gets what the first left, and
+// RUN_USD caps a whole run, both calls together. The second look gets what the first left, and
 // is not made with less than MIN_SECOND_USD left.
-const BUDGET_USD = 0.5;
 const MIN_SECOND_USD = 0.05;
 // The size of the digest in characters. It is what a run costs: about 2 cents for each 10,000.
 // At the most allowed, 180,000, one run was measured at 35 cents, inside the cap.
 const DIGEST = { fallback: DIGEST_TOTAL, least: 20000, most: 180000 };
-const MIN_PROMPTS_AT_END = 5;
-const MIN_TALK_AT_COMPACTION = 2000;
+// Paid runs that fail on one stretch before it is left alone.
+const MAX_TRIES = 2;
 const DEFAULT_MODEL = 'sonnet';
 const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:[\]-]*$/;
 // The transcript is written late, so the worker waits before it reads (hooks reference).
@@ -105,14 +105,15 @@ const parse = (text) => {
 
 // What one call came to: { answer, cost } with the reply's structured_output, or { failed, cost }
 // with a reason that never quotes the reply. `isJson` is false for a reply that is not JSON.
-function read(ran) {
+function read(ran, budget) {
   if (ran.error) return { failed: `claude could not be started: ${ran.error.code ?? 'error'}` };
-  if (ran.timedOut) return { failed: 'timed out' };
+  // Nobody can say what a call that was killed cost. Its cap is the most it can be.
+  if (ran.timedOut) return { failed: 'timed out', cost: budget };
   const reply = parse(ran.stdout);
   const cost = typeof reply?.total_cost_usd === 'number' ? reply.total_cost_usd : 0;
   const subtype = typeof reply?.subtype === 'string' && /^[a-z_]{1,40}$/.test(reply.subtype) ? ` (${reply.subtype})` : '';
   if (ran.status !== 0) return { failed: `claude exited ${ran.status}${subtype}`, cost };
-  if (reply === undefined || reply === null || typeof reply !== 'object') return { failed: 'the reply is not JSON', cost, isJson: false };
+  if (reply === undefined || reply === null || typeof reply !== 'object') return { failed: 'the reply is not JSON', isJson: false };
   const answer = reply.structured_output;
   if (answer === null || typeof answer !== 'object') return { failed: `the reply has no structured_output${subtype}`, cost };
   return { answer, cost };
@@ -120,84 +121,98 @@ function read(ran) {
 
 const tag = (name) => `${name}-${randomInt(100000, 2 ** 31)}`; // a line in the data can't close a tag it can't know
 
-// The second look (ecc's /learn-eval): what the draft's fields became, the verdict, and what
-// a person is told. A second look that can't be made leaves the draft as it was, marked
-// "unchecked": the first call was paid for. Returns { drop } when the verdict is to drop.
-const unchecked = (answer, why, cost = 0) => ({ fields: answer, verdict: 'unchecked', reason: '', checklist: {}, cost, note: why });
-async function secondLook(answer, fields, { event, projectDir, left }) {
-  if (left < MIN_SECOND_USD) return unchecked(answer, `the second look was not made: under $${MIN_SECOND_USD.toFixed(2)} of the cap was left`);
-  const found = await overlap(fields, { env, cwd: event.cwd, projectDir });
+// The second look (ecc's /learn-eval) and what it decides. Returns { failed } when it could not
+// be made, { drop } when nothing is to be saved, or { fields, verdict, absorb } to save. Every
+// reason is built from the checklist: the log never holds a word of the reply.
+async function secondLook(answer, fields, { cwd, projectDir, left }) {
+  if (left < MIN_SECOND_USD) return { failed: `under $${MIN_SECOND_USD.toFixed(2)} of the cap was left`, cost: 0 };
+  const found = await overlap(fields, { env, cwd, projectDir });
   const name = tag('draft-and-overlap');
-  const look = read(await ask(secondBrief({ tag: name }), secondInput({ tag: name, fields, found }), SECOND_SCHEMA, left));
-  const cost = look.cost ?? 0;
-  if (look.failed) return unchecked(answer, `the second look failed: ${look.failed}`, cost);
-  const reply = look.answer;
-  if (!SECOND_SCHEMA.properties.verdict.enum.includes(reply.verdict)) return unchecked(answer, 'the second look failed: its verdict is not one of the four', cost);
+  const { failed, cost = 0, answer: reply } = read(await ask(secondBrief({ tag: name }), secondInput({ tag: name, fields, found }), SECOND_SCHEMA, left), left);
+  if (failed) return { failed, cost };
+  if (!SECOND_SCHEMA.properties.verdict.enum.includes(reply.verdict)) return { failed: 'its verdict is not one of the four', cost };
 
   const skill = found.skills.find((entry) => entry.label === reply.overlap_skill);
   const memory = found.memories.find((entry) => entry.label === reply.overlap_memory);
-  const checklist = { skill: skill?.name ?? '', memory: memory ? `${memory.scope} ${memory.key}` : '', reusable: reply.reusable !== false, specific: reply.specific !== false };
-  if (reply.verdict === 'drop') {
-    // Built from the checklist: the log never holds a word of the reply.
-    const why = skill ? `covered by the skill ${skill.name}` : memory ? `covered by the memory ${memory.key}` : !checklist.reusable ? 'not reusable' : !checklist.specific ? 'not specific' : 'dropped';
-    return { drop: `the second look: ${why}`, cost };
-  }
-  const kept = { fields: answer, verdict: reply.verdict, reason: reply.reason, checklist, cost };
-  if (reply.verdict === 'improve') {
-    const better = { ...answer, ...improvedFields(reply.improved) };
-    return checkFields(better).fields ? { ...kept, fields: better } : { ...kept, verdict: 'save', note: 'the improved fields failed a check' };
-  }
-  if (reply.verdict === 'absorb') {
-    const target = found.skills.find((entry) => entry.label === reply.absorb_into);
-    if (target?.editable) {
-      if (!checkAddition(reply.addition).text) return { ...kept, verdict: 'save', note: 'the addition failed a check' };
-      return { ...kept, absorb: { into: target.path, addition: reply.addition } };
-    }
-    const why = target ? `Not added to ${target.name}: ${target.kind === 'draft' ? 'it is a draft itself' : 'a plugin\'s files are never changed'}.` : 'Not added to another skill: the one it named was not among those shown.';
-    return { ...kept, verdict: 'save', reason: `${why} ${reply.reason ?? ''}` };
-  }
-  return kept;
+  if (reply.safe !== true) return { drop: 'not safe', cost };
+  if (skill?.kind === 'off') return { drop: `the person switched off ${skill.name}`, cost };
+  if (reply.reusable === false) return { drop: 'not reusable', cost };
+  // "improve" is the answer to a pattern that is not specific enough. "save" is not.
+  if (reply.specific === false && reply.verdict === 'save') return { drop: 'not specific', cost };
+  if (reply.verdict === 'drop') return { drop: skill ? `covered by the skill ${skill.name}` : memory ? `covered by the memory ${memory.key}` : reply.specific === false ? 'not specific' : 'dropped', cost };
+  if (reply.verdict === 'improve') return { fields: { ...answer, ...improvedFields(reply.improved) }, verdict: 'improve', cost };
+  const target = reply.verdict === 'absorb' ? found.skills.find((entry) => entry.label === reply.absorb_into && entry.kind === 'learned') : null;
+  return { fields: answer, verdict: reply.verdict, absorb: target ? { into: target.name, addition: reply.addition } : null, cost };
 }
 
-// What the run came to: { result, name?, cost?, detail?, leftOut?, moved }. `moved` says
-// whether the marker goes on: not when the first call itself failed, so the next run tries
-// the stretch again, and yes on a draft, on "nothing worth keeping", on a drop and on a
-// reply that fails a check, so a bad stretch can't fail for ever.
+// Saves what the second look let through. An addition that can't be made, because the skill is
+// not ours to change or the text fails a check, becomes a skill of its own: dropping it would
+// lose what the other skill lacks, and a person can switch a separate skill off.
+function save({ fields, verdict, absorb }, context) {
+  const added = absorb ? addToLearned(absorb.into, { title: fields.title, addition: absorb.addition }, context) : null;
+  if (added?.path) return { ...added, detail: 'verdict absorb' };
+  const done = saveLearned(fields, context);
+  if (!done.path) return { ...done, detail: done.reason };
+  return { ...done, detail: `verdict ${verdict}${verdict === 'absorb' ? ': saved as a skill of its own' : ''}` };
+}
+
+// What the run came to: { result, name?, cost?, detail?, signals?, leftOut?, moved? }. `moved`
+// says where the marker goes: not set when a call itself failed, so the next run tries the
+// stretch again, and set on a skill, on "nothing worth keeping", on a drop and on a reply that
+// fails a check, so a bad stretch can't fail for ever.
 async function learn(event) {
   const session = event.session_id;
   const stretch = readFrom(event.transcript_path, readLearn(session).offset);
-  const digested = digest(stretch.records, { total: digestSize() });
-  const isEnd = event.hook_event_name === 'SessionEnd';
-  // What a tool returned does not count here: one large file read is no reason for a paid call.
-  if (isEnd ? digested.prompts < MIN_PROMPTS_AT_END : digested.talk < MIN_TALK_AT_COMPACTION) return { result: 'short' };
-  if (waiting() >= DRAFT_LIMIT) return { result: 'limit', detail: `${DRAFT_LIMIT} drafts are waiting for review` };
-  if (readLearn(session).drafted >= DRAFTS_PER_SESSION) return { result: 'limit', detail: `this session already made ${DRAFTS_PER_SESSION} drafts` };
+  const { seen, isOpen } = signals(stretch.records, { ending: event.hook_event_name !== 'Stop' });
+  // Nothing to pay for yet. The marker stays: a fix or an answer that comes later belongs to this stretch.
+  if (seen.length === 0 || isOpen) return { result: 'quiet' };
+  const why = reasonNotToRun(session);
+  if (why) return { result: 'limit', detail: why };
 
   const git = gitInfo(event.cwd);
   const projectName = project(event.cwd);
-  const worktree = git?.root ?? event.cwd;
   const projectDir = git ? join(git.root, '.claude', 'skills') : undefined;
-  // The skills this run may name in `updates`: global ones and this project's own.
-  const skills = listLearned(env, projectDir).filter((skill) => skill.origin === ORIGIN && isVisibleFrom(skill, projectName));
+  const context = { session, project: projectName, env, projectDir }; // no toProject: a run never writes into a repo
+  const ours = (states) => listLearned(env, projectDir, states).filter((skill) => skill.origin === ORIGIN && isVisibleFrom(skill, projectName));
+  const digested = digest(stretch.records, { total: digestSize() });
   mkdirSync(root(), { recursive: true });
   const name = tag('session-digest');
-  const first = read(await ask(brief({ tag: name, skills }), `<${name}>\n${digested.text}</${name}>\n`, SCHEMA, BUDGET_USD));
-  const done = { leftOut: digested.leftOut, moved: stretch.offset };
-  if (first.failed) return first.isJson === false ? { result: 'refused', detail: first.failed, ...done } : { result: 'failed', cost: first.cost, detail: first.failed, leftOut: digested.leftOut };
-  if (first.answer.skip === true) return { result: 'skip', cost: first.cost, ...done };
+  const system = brief({ tag: name, skills: ours(['on']), off: ours(['disabled']) });
+  const first = read(await ask(system, `<${name}>\n${digested.text}</${name}>\n`, SCHEMA, RUN_USD), RUN_USD);
+  const about = { signals: seen, leftOut: digested.leftOut, end: stretch.offset };
+  const done = { ...about, moved: stretch.offset, cost: first.cost };
+  if (first.failed) return first.isJson === false ? { result: 'refused', detail: first.failed, ...done } : { result: 'failed', cost: first.cost, detail: first.failed, ...about };
+  if (first.answer.skip === true) return { result: 'skip', ...done };
   // A refusal's reason names the field and the rule. It never quotes the reply.
   const checked = checkFields(first.answer);
-  if (!checked.fields) return { result: 'refused', cost: first.cost, detail: checked.reason, ...done };
+  if (!checked.fields) return { result: 'refused', detail: checked.reason, ...done };
+  const off = switchedOff(checked.fields, context);
+  if (off) return { result: 'disabled', name: off.name, detail: 'the person switched it off', ...done };
 
-  const looked = await secondLook(first.answer, checked.fields, { event, projectDir, left: BUDGET_USD - first.cost })
-    .catch((error) => unchecked(first.answer, `the second look failed: ${error.code ?? error.name}`));
+  const looked = await secondLook(first.answer, checked.fields, { cwd: event.cwd, projectDir, left: RUN_USD - first.cost })
+    .catch((error) => ({ failed: error.code ?? error.name, cost: 0 }));
   const cost = first.cost + looked.cost;
-  if (looked.drop) return { result: 'drop', cost, detail: looked.drop, ...done };
-  const { fields, verdict, reason, checklist, absorb } = looked;
-  const written = writeDraft({ fields, verdict, reason, checklist, absorb, session, project: projectName, worktree, by: 'run' }, { env, projectDir });
-  if (written.result !== 'draft') return { result: written.result, cost, detail: written.reason, ...done };
-  writeLearn(session, { ...readLearn(session), drafted: readLearn(session).drafted + 1 });
-  return { result: 'draft', name: written.id, cost, detail: `verdict ${verdict}${looked.note ? `: ${looked.note}` : ''}`, ...done };
+  if (looked.failed) return { result: 'failed', detail: `the second look: ${looked.failed}`, ...about, cost };
+  if (looked.drop) return { result: 'drop', detail: `the second look: ${looked.drop}`, ...done, cost };
+  const saved = save(looked, context);
+  // Another session held the skill's lock: the pattern is good, so the stretch is tried again.
+  return saved.result === 'busy' ? { result: 'failed', detail: saved.detail, ...about, cost } : { result: saved.result, name: saved.name, detail: saved.detail, ...done, cost };
+}
+
+// Where the marker goes after a run. A stretch that was paid for and failed is tried once
+// more, and then left: else one bad stretch would be paid for at every stop. A run that cost
+// nothing, such as one with nobody signed in, does not count.
+function moveMarker(session, outcome) {
+  const kept = readLearn(session);
+  if (outcome.moved !== undefined) {
+    writeLearn(session, { ...kept, offset: outcome.moved, tries: 0 });
+    return outcome;
+  }
+  if (outcome.result !== 'failed' || !outcome.cost) return outcome;
+  const tries = kept.tries + 1;
+  const isLeft = tries >= MAX_TRIES;
+  writeLearn(session, { ...kept, offset: isLeft ? outcome.end : kept.offset, tries: isLeft ? 0 : tries });
+  return isLeft ? { ...outcome, detail: `${outcome.detail}; tried twice, so this stretch is left` } : outcome;
 }
 
 function log(event, outcome) {
@@ -211,6 +226,7 @@ function log(event, outcome) {
     cost: Math.round((outcome.cost ?? 0) * 10000) / 10000,
     seconds: Math.round((Date.now() - started) / 100) / 10,
     detail: outcome.detail ?? '',
+    ...(outcome.signals ? { signals: outcome.signals } : {}),
     // What of the stretch did not go into the digest. Never left out without this line.
     ...(outcome.leftOut ? { left_out: outcome.leftOut } : {}),
   };
@@ -218,13 +234,27 @@ function log(event, outcome) {
   appendFileSync(logPath(), `${JSON.stringify(line)}\n`);
 }
 
+// At a session's end the save rule wrote the record before this worker wrote the skill, and
+// no later event comes. So the save rule runs once more: it finds the session's record by
+// its id and writes the same file again, now with the skill under "Learned skills written".
+async function recordAgain(event) {
+  try {
+    // Only when the save rule is on for this session: a person who turned session records off gets none from here either.
+    if (!rulesFor('SessionEnd', env).includes('save')) return;
+    const { default: saveRecord } = await import('./rules/save.mjs');
+    saveRecord(event, { env, event: 'SessionEnd' });
+  } catch {
+    // the skill is written and will be told; the record keeps what it had
+  }
+}
+
 // The 90-day rule (plugin spec 10.5), after a run and at most once a day. It reads every
 // session record, which a hook must not do on the way to a compaction.
 async function tidy() {
   try {
-    if (!archiveDue()) return;
+    if (!retireDue()) return;
     const { readRecords } = await import('../bin/commands/records.mjs');
-    archiveUnused(readRecords());
+    retireUnused(readRecords());
   } catch {
     // the next day's run tries again
   }
@@ -250,8 +280,8 @@ async function main() {
     } catch (error) {
       outcome = { result: 'failed', detail: `worker error: ${error.code ?? error.name}` };
     }
-    if (outcome.moved !== undefined) writeLearn(event.session_id, { ...readLearn(event.session_id), offset: outcome.moved });
-    log(event, outcome);
+    log(event, moveMarker(event.session_id, outcome));
+    if (['new', 'updated'].includes(outcome.result) && event.hook_event_name === 'SessionEnd') await recordAgain(event);
     await tidy();
   } finally {
     releaseLock(lock);

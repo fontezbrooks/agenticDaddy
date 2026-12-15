@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join, basename } from 'node:path';
-import { utimesSync, existsSync, readdirSync } from 'node:fs';
+import { utimesSync, existsSync } from 'node:fs';
 import { buildRecord } from '../hooks/lib/record.mjs';
 import { memory } from '../memory/index.mjs';
 import { ad, body, task, dispatch, fixture, gitRepo, tmp, write, readState, writeState, SESSION } from './helpers.mjs';
@@ -405,16 +405,12 @@ test('compact still prints only the plan line and the notes', () => {
 // --- phase 5: learned skills at session start (plan T9) ---
 
 const skillsDir = (home) => join(home, '.claude', 'skills');
-const draftsDir = (home) => join(home, '.claude', 'agenticdaddy', 'learned-drafts');
 const learnLog = (home) => join(home, '.claude', 'agenticdaddy', 'learn.log');
 
 // A learned skill as saveLearned() writes it.
 function learned(home, name, { scope = 'global', on = '2026-12-01', description = `Use when ${name} applies.`, origin = 'agenticdaddy-learn', revisedOn = '' } = {}) {
   write(join(skillsDir(home), name, 'SKILL.md'), `---\nname: ${name}\ndescription: "${description}"\nmetadata:\n  origin: ${origin}\n  scope: ${scope}\n  learned: ${on}\n  session: s\n  revised: 0\n  revised_on: ${revisedOn}\n---\n# x\n`);
 }
-// A draft that waits. The session start only counts the files.
-const draft = (home, name) => write(join(draftsDir(home), `${name}.json`), '{}');
-const WAITING = /^\d+ learned drafts? .*$/m;
 const learnedLines = (out) => out.split('\n').filter((line) => line.startsWith('- learned-'));
 const runs = (home, ...results) => write(learnLog(home), results.map((result) => JSON.stringify({ at: '2026-12-14T10:00:00.000Z', session: 's', event: 'PreCompact', result })).join('\n') + '\n');
 
@@ -453,42 +449,15 @@ test('five learned lines take at most 700 characters, however long the descripti
   assert.ok(lines.join('\n').length <= 700, `${lines.join('\n').length}`);
 });
 
-// Catches: drafts that wait and nobody is told.
-test('a start that a person reads says how many drafts are waiting and how to review them, every time until they are reviewed', () => {
-  const home = tmp();
-  assert.equal(WAITING.test(load(home)), false);
-  draft(home, 'learned-date-in-utc');
-  assert.equal(load(home).match(WAITING)?.[0], '1 learned draft is waiting for your review. To see it: /ad:learn review');
-  draft(home, 'learned-other');
-  for (const source of ['startup', 'resume', 'clear']) assert.equal(load(home, { source }).match(WAITING)?.[0], '2 learned drafts are waiting for your review. To see them: /ad:learn review', source);
-  assert.deepEqual(readdirSync(draftsDir(home)), ['learned-date-in-utc.json', 'learned-other.json']); // a start changes nothing
-});
-
-test('at the limit the line says that nothing new is learned until some are reviewed', () => {
-  const home = tmp();
-  for (let i = 0; i < 10; i++) draft(home, `learned-n${i}`);
-  assert.equal(load(home).match(WAITING)?.[0], '10 learned drafts are waiting for your review. To see them: /ad:learn review. That is the limit: nothing new is learned until some are saved or dropped.');
-});
-
-// Nobody reads a bot's start text, and a bot can't review.
-test('a bot session and a headless one are not told about drafts', () => {
+// A start is no proof that a person reads it: the notice is told at a prompt (rules/tell.mjs).
+// Catches: a notice used up by one of the many sessions that start with nobody there, and a switched-off skill that is still named.
+test('a start does not use up a notice, and does not name a skill that was switched off', () => {
   const home = tmp();
   learned(home, 'learned-date-in-utc');
-  draft(home, 'learned-other');
-  for (const extra of [{ AGENTICDADDY_KIND: 'bot' }, { AGENTICDADDY_KIND: 'headless' }]) {
-    const out = load(home, { extra });
-    assert.deepEqual(learnedLines(out), ['- learned-date-in-utc: Use when learned-date-in-utc applies.']);
-    assert.equal(WAITING.test(out), false);
-  }
-});
-
-// A draft is not a skill: it is not among the five, and its text is not printed.
-test('a start never names a draft among the learned skills', () => {
-  const home = tmp();
-  write(join(draftsDir(home), 'learned-secret-draft.json'), JSON.stringify({ fields: { description: 'Use when DRAFTWORD.' } }));
-  const out = load(home);
-  assert.deepEqual(learnedLines(out), []);
-  assert.equal(out.includes('DRAFTWORD') || out.includes('learned-secret-draft'), false);
+  write(join(skillsDir(home), 'learned-off', 'SKILL.md.disabled'), '---\nname: learned-off\ndescription: "Use when off."\nmetadata:\n  origin: agenticdaddy-learn\n  scope: global\n---\n');
+  const notice = write(join(home, '.claude', 'agenticdaddy', 'learned-new', 'personal-learned-date-in-utc.json'), '{}');
+  assert.deepEqual(learnedLines(load(home)), ['- learned-date-in-utc: Use when learned-date-in-utc applies.']);
+  assert.ok(existsSync(notice));
 });
 
 test('a skill stored in this repo is named, before the personal ones', () => {
@@ -505,23 +474,32 @@ test('three failed runs print the failure line, and a success after them removes
   assert.ok(load(home).includes('Learning has failed three times in a row. The reasons are in ~/.claude/agenticdaddy/learn.log.\n'));
   runs(home, 'failed', 'failed', 'failed', 'skip');
   assert.equal(load(home).includes('Learning has failed'), false);
-  runs(home, 'failed', 'short', 'failed', 'failed'); // a run with too little to read is not a failure
-  assert.equal(load(home).includes('Learning has failed'), false);
+  runs(home, 'failed', 'quiet', 'failed', 'limit', 'busy', 'failed', 'quiet'); // a look that made no call says nothing about the runs
+  assert.ok(load(home).includes('Learning has failed'));
   runs(home, 'failed', 'failed');
   assert.equal(load(home).includes('Learning has failed'), false);
+});
+
+// Catches: learning that stops for the rest of the month and nobody knows why.
+test('a start says so when the month\'s limit stops learning', () => {
+  const home = tmp();
+  const spent = (cost) => write(learnLog(home), `${JSON.stringify({ at: new Date().toISOString(), result: 'new', cost })}\n`);
+  spent(19.6);
+  assert.ok(load(home).includes('Learning is paused until next month: $19.60 of the $20.00 a month is spent.'));
+  spent(3);
+  assert.equal(load(home).includes('Learning is paused'), false);
 });
 
 test('compact prints no learned line', () => {
   const home = tmp();
   learned(home, 'learned-date-in-utc');
-  draft(home, 'learned-other');
   runs(home, 'failed', 'failed', 'failed');
   const out = load(home, { source: 'compact' });
   assert.equal(/learned|Learning/i.test(out), false);
 });
 
 // Ten verb lines of 160 characters, a full handoff, 600 characters of memory names, a plan line, five learned
-// lines of 138 characters and the line about waiting drafts. The record is what gives way.
+// lines of 138 characters and the failure line. The record is what gives way.
 // Catches: the learned block pushing the last record out of the 6,000 characters.
 test('output is never over 6,000 characters, with five learned skills, a full handoff and ten skill folders, and the record\'s Last message heading is still printed', () => {
   const home = tmp();
@@ -541,19 +519,11 @@ test('output is never over 6,000 characters, with five learned skills, a full ha
   assert.ok(out.includes(`Done: ${'s'.repeat(994)}`), 'the handoff is whole');
   assert.ok(out.includes('Learning has failed three times'));
   assert.ok(out.includes('## Last message\nLAST-MESSAGE-SENTINEL'), out.slice(out.indexOf('<last-session-record'), out.indexOf('</last-session-record>')));
-  // With drafts waiting too, the cap still holds, and every part but the record is whole.
-  for (let i = 0; i < 10; i++) draft(home, `learned-n${i}`);
-  const told = load(home, { extra: base });
-  assert.ok(told.length <= 6000, `${told.length}`);
-  assert.match(told, WAITING);
-  assert.equal(learnedLines(told).length, 5);
-  assert.ok(told.includes(`Done: ${'s'.repeat(994)}`));
 });
 
 test('an unreadable skills folder still prints the handoff', () => {
   const home = tmp();
   write(skillsDir(home), 'a file where the folder should be');
-  write(draftsDir(home), 'a file where the folder should be');
   write(learnLog(home), '{broken\n\n{also broken\n');
   const own = repoWithHandoff('SENTINEL-5 Next: nothing.\n');
   const out = load(home, { cwd: own });

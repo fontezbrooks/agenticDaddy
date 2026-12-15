@@ -97,15 +97,12 @@ test('a word after the command is a usage error', () => {
 
 // --- phase 5: learned skills (plan T9) ---
 
-// /ad:load is asked for in the middle of a session. Saying that drafts wait is the session start's job.
-test('load prints the learned lines and the failure line, and says nothing about waiting drafts', () => {
+test('load prints the learned lines and the failure line', () => {
   const [home, repo] = [tmp(), gitRepo()];
   write(join(home, '.claude', 'skills', 'learned-date-in-utc', 'SKILL.md'), '---\nname: learned-date-in-utc\ndescription: "Use when a date test fails near midnight."\nmetadata:\n  origin: agenticdaddy-learn\n  scope: global\n  learned: 2026-12-01\n  session: s\n  revised: 0\n  revised_on: \n---\n# x\n');
-  write(join(home, '.claude', 'agenticdaddy', 'learned-drafts', 'learned-other.json'), '{}');
   write(join(home, '.claude', 'agenticdaddy', 'learn.log'), `${JSON.stringify({ result: 'failed' })}\n`.repeat(3));
   const out = load(home, repo).stdout;
   assert.ok(out.includes('\n- learned-date-in-utc: Use when a date test fails near midnight.\n'));
   assert.ok(out.includes('Learning has failed three times in a row.'));
-  assert.equal(out.includes('waiting for your review'), false);
   assert.match(out, /\nPlan: none\n$/);
 });

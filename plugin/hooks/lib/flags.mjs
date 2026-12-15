@@ -9,13 +9,14 @@ const EVENT_RULES = {
   PreToolUse: ['guard'],
   PostToolUse: ['edits'],
   PostToolUseFailure: ['edits'],
-  Stop: ['verify', 'save'],
+  Stop: ['verify', 'tell', 'save', 'learn'],
   SessionEnd: ['save', 'learn'],
   PreCompact: ['learn'],
   UserPromptExpansion: ['verb'],
+  UserPromptSubmit: ['tell'],
 };
 
-const MINIMAL = new Set(['load', 'guard', 'save', 'verb', 'learn']);
+const MINIMAL = new Set(['load', 'guard', 'save', 'verb', 'learn', 'tell']);
 const PROFILES = new Set(['minimal', 'standard', 'observe']);
 const OFF_VALUES = new Set(['off', 'false', '0', 'no']);
 
@@ -42,7 +43,7 @@ function disabled(env) {
 }
 
 // The rules to run for an event, in order. `only` limits a registration to some rules
-// (Stop has two registrations: one for verify, one async for save).
+// (Stop has two registrations: one for verify and tell, one async for save and learn).
 export function rulesFor(event, env = process.env, only = []) {
   if (isOff(env)) return [];
   const off = disabled(env);
