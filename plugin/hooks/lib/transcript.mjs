@@ -1,6 +1,8 @@
 // Reads the transcript Claude Code writes (JSONL): the whole file for the session record,
 // and from a byte offset for learning, which also cuts what it read down to a digest.
-import { readFileSync, openSync, readSync, fstatSync, closeSync } from 'node:fs';
+// Both go through one reader that takes the file in pieces: a transcript holds every request
+// body, so a long session's file is hundreds of megabytes, more than one string can hold.
+import { openSync, readSync, fstatSync, closeSync } from 'node:fs';
 import { mask } from './mask.mjs';
 
 const MAX_PROMPTS = 30;
@@ -20,45 +22,83 @@ function typedText(content) {
   return NOT_TYPED.test(text) ? null : text;
 }
 
-export function readTranscript(path) {
-  const result = { prompts: [], skills: [], lastAssistant: '', start: null, end: null };
-  let lines;
+const READ_BYTES = 8 * 1024 * 1024;
+
+// Hands `onLines` the file's whole lines from byte `from` to its end, a piece at a time, and
+// returns the offset after the last whole line. A last line with no line break yet is handed
+// over only with `tail`, and never counted in the offset. `from` past the end of the file
+// means the file was rewritten: then it reads from 0.
+// Throws when the file can't be opened.
+// ponytail: a line longer than a piece is carried from read to read and copied each time.
+// Lines are a few megabytes at most. Skip a line past some length if one ever is not.
+function eachPiece(path, from, chunk, onLines, { tail = false } = {}) {
+  const fd = openSync(path, 'r');
   try {
-    lines = readFileSync(path, 'utf8').split('\n');
-  } catch {
-    return result;
-  }
-  for (const line of lines) {
-    let record;
-    try {
-      record = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    if (!record || record.isSidechain) continue;
-    if (record.timestamp) {
-      result.start ??= record.timestamp;
-      result.end = record.timestamp;
-    }
-    const content = record.message?.content;
-    if (record.type === 'user' && !record.isMeta && !record.isCompactSummary) {
-      const text = typedText(content);
-      // Masked whole, then cut: a cut can take away the part the masker knows a secret by.
-      if (text && result.prompts.length < MAX_PROMPTS) result.prompts.push(mask(text).slice(0, PROMPT_LENGTH));
-    } else if (record.type === 'assistant' && Array.isArray(content)) {
-      for (const block of content) {
-        if (block.type === 'tool_use' && block.name === 'Skill' && block.input?.skill) result.skills.push(block.input.skill);
-        if (block.type === 'text' && block.text) result.lastAssistant = block.text;
+    const size = fstatSync(fd).size;
+    let stopped = size < from ? 0 : from;
+    let carry = Buffer.alloc(0);
+    for (let position = stopped; position < size;) {
+      const piece = Buffer.alloc(Math.min(chunk, size - position));
+      readSync(fd, piece, 0, piece.length, position);
+      position += piece.length;
+      const data = carry.length ? Buffer.concat([carry, piece]) : piece;
+      const end = data.lastIndexOf(0x0a) + 1; // a line break is one byte, and never inside a character
+      if (end > 0) {
+        onLines(data.subarray(0, end).toString('utf8'));
+        stopped += end;
       }
+      carry = data.subarray(end);
     }
+    if (tail && carry.length) onLines(carry.toString('utf8'));
+    return { offset: stopped, rewritten: size < from };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+// What the session record needs from the whole transcript. It keeps nothing else, so its
+// memory does not grow with the file. A last line with no line break is read too: half
+// written, it is not JSON and is skipped like any broken line.
+export function readTranscript(path, { chunk = READ_BYTES } = {}) {
+  const result = { prompts: [], skills: [], lastAssistant: '', start: null, end: null };
+  try {
+    eachPiece(path, 0, chunk, (text) => {
+      for (const line of text.split('\n')) note(result, line);
+    }, { tail: true });
+  } catch {
+    // a missing or unreadable file: what was read so far, which is nothing for a missing one
   }
   return result;
+}
+
+function note(result, line) {
+  let record;
+  try {
+    record = JSON.parse(line);
+  } catch {
+    return;
+  }
+  if (!record || record.isSidechain) return;
+  if (record.timestamp) {
+    result.start ??= record.timestamp;
+    result.end = record.timestamp;
+  }
+  const content = record.message?.content;
+  if (record.type === 'user' && !record.isMeta && !record.isCompactSummary) {
+    const text = typedText(content);
+    // Masked whole, then cut: a cut can take away the part the masker knows a secret by.
+    if (text && result.prompts.length < MAX_PROMPTS) result.prompts.push(mask(text).slice(0, PROMPT_LENGTH));
+  } else if (record.type === 'assistant' && Array.isArray(content)) {
+    for (const block of content) {
+      if (block.type === 'tool_use' && block.name === 'Skill' && block.input?.skill) result.skills.push(block.input.skill);
+      if (block.type === 'text' && block.text) result.lastAssistant = block.text;
+    }
+  }
 }
 
 // The records learning reads. The rest of a transcript is most of its bytes: request bodies,
 // attachments, file snapshots.
 const KEPT = new Set(['user', 'assistant', 'system']);
-const READ_BYTES = 8 * 1024 * 1024;
 
 function keptRecords(text) {
   return text.split('\n').flatMap((line) => {
@@ -73,39 +113,18 @@ function keptRecords(text) {
 
 // The user, assistant and system records from byte `offset` to the end of the last whole
 // line, and the offset where it stopped. A line with no line break yet is left for the next
-// read. The file is read in pieces and only whole lines are decoded: a transcript holds every
-// request body, so a long session's stretch can be hundreds of megabytes, which is more than
-// one string can hold.
+// read.
 // Claude Code only adds to a transcript (plan, spike S4). If the file is shorter than the
 // offset anyway, it was rewritten: then the stretch is what follows the newest compaction
 // boundary, or the whole file when it has none.
 export function readFrom(path, offset = 0, { chunk = READ_BYTES } = {}) {
-  let fd;
   try {
-    fd = openSync(path, 'r');
-    const size = fstatSync(fd).size;
-    const rewritten = size < offset;
     let records = [];
-    let stopped = rewritten ? 0 : offset;
-    let carry = Buffer.alloc(0);
-    for (let position = stopped; position < size;) {
-      const piece = Buffer.alloc(Math.min(chunk, size - position));
-      readSync(fd, piece, 0, piece.length, position);
-      position += piece.length;
-      const data = carry.length ? Buffer.concat([carry, piece]) : piece;
-      const end = data.lastIndexOf(0x0a) + 1; // a line break is one byte, and never inside a character
-      if (end > 0) {
-        records = records.concat(keptRecords(data.subarray(0, end).toString('utf8')));
-        stopped += end;
-      }
-      carry = data.subarray(end);
-    }
-    const boundary = rewritten ? records.findLastIndex((r) => r.type === 'system' && r.subtype === 'compact_boundary') : -1;
-    return { records: records.slice(boundary + 1), offset: stopped };
+    const read = eachPiece(path, offset, chunk, (text) => { records = records.concat(keptRecords(text)); });
+    const boundary = read.rewritten ? records.findLastIndex((r) => r.type === 'system' && r.subtype === 'compact_boundary') : -1;
+    return { records: records.slice(boundary + 1), offset: read.offset };
   } catch {
     return { records: [], offset };
-  } finally {
-    if (fd !== undefined) closeSync(fd);
   }
 }
 
