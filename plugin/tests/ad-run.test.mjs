@@ -306,6 +306,8 @@ test('red refuses a node test that never ran: no such file, a module or an expor
     ['no module', `node --test ${t}`, { [t]: test1("import { slug } from '../src/slug.mjs';", ASSERTS) }],
     ['no export', `node --test ${t}`, { [t]: test1("import { slug } from '../src/slug.mjs';", ASSERTS), 'src/slug.mjs': 'export const other = 1;\n' }],
     ['does not parse', `node --test ${t}`, { [t]: test1("import { slug } from '../src/slug.mjs';", 'test("slug", () => {'), 'src/slug.mjs': SLUG }],
+    ['a script that does not parse', 'node check.mjs', { 'check.mjs': 'const a = ;\n' }],
+    ['a CommonJS script that does not parse', 'node check.cjs', { 'check.cjs': 'const a = ;\n' }],
     ['no such npm script', 'npm run unit', { 'package.json': '{}' }],
   ]) {
     const r = redOn(check, files);
@@ -328,8 +330,18 @@ test('red records a test that ran and failed, also when the code it tests could 
     assert.equal(r.status, 0, `${what}: ${r.stderr}`);
     assert.match(r.after, /^  Red: \S+ exit 1 ✖ slug /m, what);
   }
-  // A script with no runner: an uncaught JSON error is the failure it was written to show.
-  assert.equal(redOn('node check.mjs', { 'check.mjs': "JSON.parse('{');\n" }).status, 0);
+  // A script with no runner: an uncaught SyntaxError from the code under test is the failure it was written to show.
+  const parser = "export function parse(text) {\n  throw new SyntaxError(`Unexpected ${text}`);\n}\n";
+  for (const [what, script] of [
+    ['JSON.parse', "JSON.parse('{');\n"],
+    ['a parser of their own', "import { parse } from './src/parse.mjs';\nparse('valid input');\n"],
+    ['new RegExp', "new RegExp('(');\n"],
+    ['new Function', "new Function('}');\n"],
+  ]) {
+    const r = redOn('node check.mjs', { 'check.mjs': script, 'src/parse.mjs': parser });
+    assert.equal(r.status, 0, `${what}: ${r.stderr}`);
+    assert.match(r.after, /^  Red: \S+ exit 1 .*SyntaxError/m, what);
+  }
   for (const check of ['test -f out.txt', 'grep -q dash src/a.ts', 'exit 1', 'exit 2', 'exit 124']) assert.equal(redOn(check).status, 0, check);
 });
 
@@ -337,6 +349,7 @@ test('red records a test that ran and failed, also when the code it tests could 
 const NO_TEST_RAN = [
   ['vitest, no file', 1, '\n RUN  v5.1.2 /r\n\nNo test files found, exiting with code 1\n\nfilter: a.test.mjs\n'],
   ['vitest, no module', 1, " FAIL  a.test.mjs [ a.test.mjs ]\nError: Cannot find module '../src/nope.mjs' imported from /r/a.test.mjs\n Test Files  1 failed (1)\n      Tests  no tests\n"],
+  ['vitest, does not parse', 1, ' FAIL  a.test.mjs [ a.test.mjs ]\nSyntaxError: Unexpected token\n Test Files  1 failed (1)\n      Tests  no tests\n'],
   ['jest, no file', 1, 'No tests found, exiting with code 1\nRun with `--passWithNoTests` to exit with code 0\n'],
   ['jest, no module', 1, "FAIL a.test.cjs\n  ● Test suite failed to run\n\n    Cannot find module '../src/nope.js' from 'a.test.cjs'\n\nTests:       0 total\n"],
   ['playwright, no file', 1, 'Error: No tests found.\nMake sure that arguments are regular expressions matching test files.\n'],

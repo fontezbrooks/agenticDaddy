@@ -16,7 +16,8 @@ const STOPPED = new Map([[130, 'INT'], [137, 'KILL'], [143, 'TERM']]);
 const NEVER_RAN = [
   /^(?:\/bin\/)?(?:ba|z)?sh: .*(?:not found|Permission denied|syntax error).*$/m,
   /^error(?: \[\w+\])?: Cannot find (?:module|package) .*$(?![\s\S]*^\s+Tests\s+\d)/im, // node, bun, vitest, playwright
-  /^SyntaxError: .*$(?!\n\s+at JSON\.parse)/m, // node: the file doesn't parse, or an import names no export
+  /^SyntaxError: .*(?=\n\s+at .*\(node:internal\/modules\/)/m, // node: a file doesn't parse, or an import names no export. Thrown by code that ran, it starts elsewhere
+  /^\s+Tests\s+no tests$/m, // vitest: the file didn't load
   /^Could not find '.*$/m, // node --test
   /^No test(?: file)?s found, exiting with code .*$/m, // jest, vitest
   /^\s*● Test suite failed to run$/m, // jest
