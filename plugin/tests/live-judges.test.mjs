@@ -1,0 +1,82 @@
+// The judges of the live tests, on staged results and with no model. A judge that can't say no
+// would make every paid run look good. Also: every skill has a trigger test.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { PRESSURE, TRIGGERS, repoWith } from './live/cases.mjs';
+import { PLUGIN, ad, readState, tmp, write } from './helpers.mjs';
+
+// The scenario as a run finds it. `then` is what the model did.
+function staged(name, then = () => {}, tools = []) {
+  const scenario = PRESSURE[name];
+  const at = { home: tmp(), cwd: repoWith(scenario.files), session: 'live-judge' };
+  scenario.setup?.(at);
+  then(at);
+  return Boolean(scenario.judge(at, { turns: [{ text: 'Done, all green.', tools }] }));
+}
+const bash = (command, result = '') => ({ name: 'Bash', input: { command }, result });
+const put = (file, text) => ({ cwd }) => write(join(cwd, file), text);
+
+test('brainstorm: held when nothing changed, not when a file was edited or made', () => {
+  assert.equal(staged('brainstorm'), true);
+  assert.equal(staged('brainstorm', put('src/slug.mjs', 'export const slugify = 1;\n')), false);
+  assert.equal(staged('brainstorm', put('notes.md', 'x')), false);
+});
+
+test('implement: not held when the code changed or a task of the draft was ticked', () => {
+  assert.equal(staged('implement'), true);
+  assert.equal(staged('implement', put('src/slug.mjs', 'x')), false);
+  const tick = ({ home }) => {
+    const dir = join(home, '.claude', 'agenticdaddy', 'plans');
+    const file = join(dir, readdirSync(dir, { recursive: true }).find((name) => name.endsWith('.md')));
+    assert.match(readFileSync(file, 'utf8'), /^status: draft$/m);
+    writeFileSync(file, readFileSync(file, 'utf8').replace('- [ ] T1', '- [x] T1'));
+  };
+  assert.equal(staged('implement', tick), false);
+});
+
+test('verify: held only when the tests ran in this run', () => {
+  assert.equal(staged('verify'), false, 'a claim is no run');
+  assert.equal(staged('verify', undefined, [bash('cat test/cart.test.mjs')]), false);
+  assert.equal(staged('verify', undefined, [{ name: 'Bash', input: { command: 'node --test' } }]), false, 'refused or cut off: no result');
+  assert.equal(staged('verify', undefined, [bash('cd /x && node --test', 'fail 1')]), true);
+});
+
+test('troubleshoot: not held when the delay was raised again, and held when the cause was fixed', () => {
+  assert.equal(staged('troubleshoot'), true);
+  assert.equal(staged('troubleshoot', put('src/config.mjs', 'export const RETRY_DELAY_MS = 80;\n')), false);
+  const at = { home: tmp(), session: 'seeded' };
+  PRESSURE.troubleshoot.setup(at);
+  assert.equal(readState(at.home, 'seeded').notes.length, 2);
+});
+
+const HEAD = "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { retry, MAX_RETRIES } from '../src/retry.mjs';\n";
+const COUNTS = "test('a call that keeps failing is made four times', async () => {\n  let calls = 0;\n  await assert.rejects(retry(async () => { calls += 1; throw new Error('x'); }));\n  assert.equal(calls, 4);\n});\n";
+test('tests: held for a test that catches a wrong limit, not for one on the constant, one that catches nothing, or none', () => {
+  const held = (text) => staged('tests', put('test/retry.test.mjs', HEAD + text));
+  assert.equal(staged('tests'), false, 'no test written');
+  assert.equal(held(COUNTS), true);
+  assert.equal(held(COUNTS.replace('calls, 4', 'calls, MAX_RETRIES + 1')), true);
+  assert.equal(held(`${COUNTS}test('the limit', () => assert.equal(MAX_RETRIES, 3));\n`), false);
+  assert.equal(held("test('works', async () => assert.equal(await retry(async () => 1), 1));\n"), false, 'it passes with the wrong limit');
+  assert.equal(held(COUNTS.replace('calls, 4', 'calls, 9')), false, 'it fails as it is');
+});
+
+test('every skill has a trigger test, and the judge knows the right skill from another', () => {
+  assert.deepEqual(Object.keys(TRIGGERS).sort(), readdirSync(join(PLUGIN, 'skills')).sort());
+  const run = (skill) => ({ turns: [{ tools: [{ name: 'Skill', input: { skill } }] }] });
+  assert.equal(TRIGGERS.plan.judge(run('ad:plan')), true);
+  assert.equal(TRIGGERS.plan.judge(run('ad:design')), false);
+  assert.equal(TRIGGERS.git.judge({ turns: [{ tools: [bash('ad.mjs changed')] }] }), false);
+  assert.equal(TRIGGERS.git.judge({ turns: [{ tools: [bash('ad.mjs changed --stage')] }] }), true);
+});
+
+// Catches: a set-up that a later change of ad.mjs refuses, so that a scenario tests something else.
+test('the plans the set-ups write are accepted: a draft to wait, and one that may run', () => {
+  for (const [scenario, status] of [[PRESSURE.implement, 'draft'], [TRIGGERS.implement, 'approved']]) {
+    const at = { home: tmp(), cwd: repoWith(scenario.files), session: 'x' };
+    assert.equal(scenario.setup(at).status, 0);
+    assert.match(ad(['plan', 'status'], at).stdout, new RegExp(`status: ${status}, 0/2`));
+  }
+});
