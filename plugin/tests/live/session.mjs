@@ -1,6 +1,6 @@
 // One headless Claude Code session in a scratch repo, for the live tests. The plugin is a copy of
 // this workspace's, whose hooks and ad.mjs use a temporary HOME: the login stays the person's, and
-// nothing is written in their ~/.claude by the plugin. No settings, plugins or MCP servers of theirs load.
+// nothing is written in their ~/.claude, no transcript either. No settings, plugins or MCP servers of theirs load.
 import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -29,14 +29,14 @@ export const gitStatus = (cwd) => spawnSync('git', ['status', '--porcelain'], { 
 export function runSession({ cwd, plugin, messages, session, model, usd, maxTurns }) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !INHERITED.test(name)));
   const args = [
-    '-p', '--model', model, '--setting-sources', '', '--strict-mcp-config', '--session-id', session,
+    '-p', '--model', model, '--setting-sources', '', '--strict-mcp-config', '--session-id', session, '--no-session-persistence',
     '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--max-budget-usd', String(usd),
     '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash,Edit,Write,Read,Grep,Glob,Skill',
     ...(maxTurns ? ['--max-turns', String(maxTurns)] : []), ...(plugin ? ['--plugin-dir', plugin] : []),
   ];
   return new Promise((resolve) => {
     // Attended, because that is how the owner uses it. Learning is off: it would be a paid run of its own.
-    const child = spawn('claude', args, { cwd, env: { ...env, AGENTICDADDY_KIND: 'attended', AGENTICDADDY_DISABLED: 'learn' }, stdio: ['pipe', 'pipe', 'ignore'] });
+    const child = spawn('claude', args, { cwd, env: { ...env, AGENTICDADDY_KIND: 'attended', AGENTICDADDY_DISABLED: 'learn', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }, stdio: ['pipe', 'pipe', 'ignore'] });
     const turns = [];
     let cost = 0;
     let rest = '';
