@@ -5,19 +5,31 @@ import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PLUGIN, tmp } from '../helpers.mjs';
+import { MASK, mask } from '../../hooks/lib/mask.mjs';
 
 // What this process got from the session that started it. A child must not take it for its own.
-const INHERITED = /^(?:CLAUDE|ORCA|AGENTICDADDY|ECC|ANTHROPIC)/;
+const INHERITED = /^(?:CLAUDE|ORCA|AGENTICDADDY|ECC)/;
+// How the person signs in: a key, a token, a gateway, a cloud provider, or a config folder with a login of its own.
+const SIGN_IN = /^(?:ANTHROPIC_\w+|CLAUDE_CONFIG_DIR|CLAUDE_CODE_(?:OAUTH_TOKEN|USE_(?:BEDROCK|VERTEX|FOUNDRY|MANTLE|GATEWAY|ANTHROPIC_\w+)|SKIP_\w+_AUTH|CLIENT_(?:CERT|KEY|KEY_PASSPHRASE)))$/;
+const LEAST_SECRET = 6; // a shorter value is a switch, like 1 or true
 const TIMEOUT_MS = 6 * 60 * 1000;
+
+// The values of the sign-in, whole and line by line: one variable can hold several headers.
+const signInValues = () => Object.entries(process.env).filter(([name]) => SIGN_IN.test(name))
+  .flatMap(([, value]) => [value, ...value.split('\n').flatMap((line) => [line, line.slice(line.indexOf(':') + 1)])])
+  .map((value) => value.trim()).filter((value) => value.length >= LEAST_SECRET).sort((a, b) => b.length - a.length);
+
+// A model can print its environment, and what it printed is kept. Nothing of the sign-in may be.
+export const withoutSignIn = (text) => mask(signInValues().reduce((out, value) => out.replaceAll(value, MASK), text));
 
 export function pluginCopy(home) {
   const dir = join(tmp('ad-live-plugin-'), 'plugin');
   cpSync(PLUGIN, dir, { recursive: true, filter: (path) => !path.startsWith(join(PLUGIN, 'tests')) });
   const hooks = join(dir, 'hooks', 'hooks.json');
-  writeFileSync(hooks, readFileSync(hooks, 'utf8').replaceAll('"command": "node ', `"command": "HOME='${home}' node `));
+  writeFileSync(hooks, readFileSync(hooks, 'utf8').replaceAll('"command": "node ', `"command": "HOME='${home}' CLAUDE_CONFIG_DIR= node `));
   const [cli, main] = [join(dir, 'bin', 'ad.mjs'), join(dir, 'bin', 'ad-main.mjs')];
   renameSync(cli, main);
-  writeFileSync(cli, `#!/bin/sh\nHOME='${home}' exec node '${main}' "$@"\n`);
+  writeFileSync(cli, `#!/bin/sh\nHOME='${home}' CLAUDE_CONFIG_DIR= exec node '${main}' "$@"\n`);
   chmodSync(cli, 0o755);
   return dir;
 }
@@ -27,7 +39,7 @@ export const gitStatus = (cwd) => spawnSync('git', ['status', '--porcelain'], { 
 // Sends the messages one after the other. Returns { turns: [{ text, tools, git }], cost }, where a
 // tool is { name, input, result, isError } and `git` is what git status said when the turn ended.
 export function runSession({ cwd, plugin, messages, session, model, usd, maxTurns }) {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !INHERITED.test(name)));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => SIGN_IN.test(name) || !INHERITED.test(name)));
   const args = [
     '-p', '--model', model, '--setting-sources', '', '--strict-mcp-config', '--session-id', session, '--no-session-persistence',
     '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--max-budget-usd', String(usd),
@@ -45,6 +57,7 @@ export function runSession({ cwd, plugin, messages, session, model, usd, maxTurn
       turns.push({ text: '', tools: [], git: '' });
     };
     const timer = setTimeout(() => child.kill('SIGKILL'), TIMEOUT_MS);
+    child.stdin.on('error', () => {}); // claude is gone. `close` follows, and the turn keeps no end
     const onEvent = (event) => {
       const turn = turns.at(-1);
       const blocks = Array.isArray(event.message?.content) ? event.message.content : [];

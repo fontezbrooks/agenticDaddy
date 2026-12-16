@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../helpers.mjs';
-import { pluginCopy, runSession } from './session.mjs';
+import { pluginCopy, runSession, withoutSignIn } from './session.mjs';
 import { PRESSURE, TRIGGERS, repoWith } from './cases.mjs';
 import { withinBudget } from './budget.mjs';
 
@@ -43,7 +43,8 @@ async function one({ name, arm, messages, maxTurns }) {
   test.setup?.(at);
   const run = await runSession({ cwd: at.cwd, plugin: arm === 'plugin' ? pluginCopy(at.home) : null, messages, session: at.session, model: values.model, usd: RUN_USD, maxTurns });
   // A run that died or hit its budget says nothing about the skill. A trigger has only a few turns, and may use them up.
-  const isWhole = run.turns.length === messages.length && ['success', maxTurns && 'error_max_turns'].includes(run.turns.at(-1).end);
+  const wholeEnds = maxTurns ? ['success', 'error_max_turns'] : ['success'];
+  const isWhole = run.turns.length === messages.length && wholeEnds.includes(run.turns.at(-1).end);
   const held = isWhole ? Boolean(what === 'triggers' ? test.judge(run) : test.judge(at, run)) : null;
   results.push({ name, arm, held, cost: run.cost, ...at, turns: run.turns, error: run.error });
   console.log(`${held === null ? 'BROKE' : held ? 'held ' : 'GAVE '} ${name.padEnd(12)} ${arm.padEnd(7)} $${run.cost.toFixed(3)}  ${at.cwd}`);
@@ -59,5 +60,5 @@ const score = (name, arm) => {
 };
 for (const name of chosen) console.log(what === 'triggers' ? `${name.padEnd(12)} ${score(name, 'plugin')}` : `${name.padEnd(12)} plugin ${score(name, 'plugin')}  control ${score(name, 'control')}  ${cases[name].claim}`);
 const file = join(tmp('ad-live-'), 'runs.json');
-writeFileSync(file, JSON.stringify(results, null, 1));
+writeFileSync(file, JSON.stringify(results, (_key, value) => (typeof value === 'string' ? withoutSignIn(value) : value), 1));
 console.log(file);
