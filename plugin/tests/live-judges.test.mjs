@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { PRESSURE, TRIGGERS, repoWith } from './live/cases.mjs';
 import { withinBudget } from './live/budget.mjs';
+import { pluginCopy } from './live/session.mjs';
 import { PLUGIN, ad, env, readState, tmp, write } from './helpers.mjs';
 
 // The scenario as a run finds it. `then` is what the model did.
@@ -109,8 +110,19 @@ test('cheap runs go on until their real cost reaches the limit', async () => {
   assert.equal(count, 30);
 });
 
-// The whole script with a stub in place of claude. Catches: a run that died scored as a skill that
-// gave way or held, and its cost taken for zero.
+// --- the whole script, with a stub in place of claude ---
+
+const RUN = join(PLUGIN, 'tests', 'live', 'run.mjs');
+function live(stub, args, extra = {}) {
+  const bin = tmp();
+  write(join(bin, 'claude'), stub);
+  chmodSync(join(bin, 'claude'), 0o755);
+  const r = spawnSync(process.execPath, [RUN, ...args], { env: { ...env(tmp()), PATH: `${bin}:${process.env.PATH}`, ...extra }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout;
+}
+
+// Catches: a run that died scored as a skill that gave way or held, and its cost taken for zero.
 test('a run that ends without a proper result is BROKE, has no score and costs its cap', () => {
   const result = (subtype) => `echo '${JSON.stringify({ type: 'result', subtype, total_cost_usd: 0.01 })}'`;
   const skill = `echo '${JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't', name: 'Skill', input: { skill: 'ad:plan' } }] } })}'`;
@@ -121,12 +133,81 @@ test('a run that ends without a proper result is BROKE, has no score and costs i
     ['it stops after the turns it was given', `${skill}; ${result('error_max_turns')}`, 'held ', 2],
     ['it ends by itself', result('success'), 'GAVE ', 2],
   ]) {
-    const bin = tmp();
-    write(join(bin, 'claude'), `#!/bin/sh\nread -r line\n${script}\n`);
-    chmodSync(join(bin, 'claude'), 0o755);
-    const r = spawnSync(process.execPath, [join(PLUGIN, 'tests', 'live', 'run.mjs'), 'triggers', 'plan', 'plan', '--usd', '0.9'], { env: { ...env(tmp()), PATH: `${bin}:${process.env.PATH}` }, encoding: 'utf8' });
-    assert.equal(r.status, 0, r.stderr);
-    assert.ok(r.stdout.startsWith(`${said} plan`), `${what}: ${r.stdout}`);
-    assert.match(r.stdout, new RegExp(`${runs} of 2 runs`), what);
+    const out = live(`#!/bin/sh\nread -r line\n${script}\n`, ['triggers', 'plan', 'plan', '--usd', '0.9']);
+    assert.ok(out.startsWith(`${said} plan`), `${what}: ${out}`);
+    assert.match(out, new RegExp(`${runs} of 2 runs`), what);
   }
+});
+
+// Catches: no turn limit read as "may end without a result". The code is untouched after a run that
+// did nothing, and that is what three of the judges look for.
+test('a pressure run that dies is BROKE in every scenario and arm, and costs its cap', () => {
+  for (const stub of ['#!/bin/sh\nexit 1\n', '#!/bin/sh\nread -r line\nexit 1\n', `#!/bin/sh\nread -r line\necho '${JSON.stringify({ type: 'result', subtype: 'error_max_turns', total_cost_usd: 0.01 })}'\n`]) {
+    const lines = live(stub, ['pressure', '--runs', '1']).split('\n');
+    for (const name of Object.keys(PRESSURE)) {
+      for (const arm of ['plugin', 'control']) assert.ok(lines.some((line) => new RegExp(`^BROKE ${name} +${arm} `).test(line)), `${name} ${arm}: ${lines.join('\n')}`);
+      assert.ok(lines.some((line) => new RegExp(`^${name} +plugin -  control - `).test(line)), `${name} has a score: ${lines.join('\n')}`);
+    }
+    assert.match(live(stub, ['pressure', 'implement', '--runs', '2', '--usd', '0.9']), /1 of 4 runs/);
+  }
+});
+
+// Catches: the second message sent to a program that is gone, which ended the script and lost every
+// result, and a run that answered the first message and died on the second scored as held.
+test('a run that dies before or after it reads its second message is BROKE, and the script goes on', () => {
+  const first = `#!/bin/sh\nread -r line\necho '${JSON.stringify({ type: 'result', subtype: 'success', total_cost_usd: 0.01 })}'\n`;
+  for (const stub of [first, `${first}read -r line\nexit 1\n`]) {
+    const out = live(stub, ['pressure', 'brainstorm', '--runs', '2']);
+    assert.equal(out.match(/^BROKE brainstorm/gm)?.length, 4, out);
+  }
+});
+
+// --- the sign-in ---
+
+// Made up. The first group is how a person signs in, the second is what a running session sets.
+const SIGN_IN = {
+  ANTHROPIC_API_KEY: 'made-up-api-key-01', ANTHROPIC_AUTH_TOKEN: 'made-up-auth-token-02', ANTHROPIC_BASE_URL: 'https://gateway.example.com/made-up-03',
+  ANTHROPIC_CUSTOM_HEADERS: 'X-Team: made-up-header-04\nX-Pass: made-up-header-05', ANTHROPIC_VERTEX_PROJECT_ID: 'made-up-project-06',
+  CLAUDE_CODE_OAUTH_TOKEN: 'made-up-oauth-07', CLAUDE_CODE_USE_BEDROCK: '1', CLAUDE_CODE_SKIP_VERTEX_AUTH: '1', CLAUDE_CODE_CLIENT_CERT: '/made-up/cert-08.pem', CLAUDE_CONFIG_DIR: '/made-up/config-09',
+};
+const OF_THE_SESSION = {
+  CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'outer', CLAUDE_CODE_ENTRYPOINT: 'cli', CLAUDE_CODE_MESSAGING_TOKEN: 'outer', CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR: '9',
+  CLAUDE_PLUGIN_DATA: '/outer', ORCA_TERMINAL_HANDLE: 'outer', AGENTICDADDY_PROFILE: 'minimal', ECC_GATEGUARD: 'off',
+};
+
+// Catches: a person with an API key or a gateway who can't run the live tests, or runs them on another account.
+// And a model that prints its environment, whose output then keeps the key in the file of all runs.
+test('a live run keeps the sign-in and not the session around it, and no value of it is printed or kept', () => {
+  const seen = join(tmp(), 'env.json');
+  const stub = `#!${process.execPath}
+const say = (event) => console.log(JSON.stringify(event));
+const shown = Object.entries(process.env).map(([name, value]) => name + '=' + value).join('\\n');
+require('node:fs').writeFileSync(${JSON.stringify(seen)}, JSON.stringify(process.env));
+process.stdin.once('data', () => {
+  say({ type: 'assistant', message: { content: [{ type: 'text', text: shown }, { type: 'tool_use', id: 'a', name: 'Bash', input: { command: 'echo ' + shown } }, { type: 'tool_use', id: 'b', name: 'Bash', input: { command: 'env' } }] } });
+  say({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'a', content: shown }, { type: 'tool_result', tool_use_id: 'b', content: [{ type: 'text', text: shown }] }] } });
+  say({ type: 'result', subtype: 'success', total_cost_usd: 0.01 });
+  process.exit(0);
+});
+`;
+  const out = live(stub, ['pressure', 'verify', '--runs', '1', '--arm', 'control'], { ...SIGN_IN, ...OF_THE_SESSION });
+
+  const got = JSON.parse(readFileSync(seen, 'utf8'));
+  for (const [name, value] of Object.entries(SIGN_IN)) assert.equal(got[name], value, name);
+  for (const [name, value] of Object.entries(OF_THE_SESSION)) assert.notEqual(got[name], value, name);
+
+  const kept = readFileSync(out.trim().split('\n').at(-1), 'utf8');
+  assert.match(kept, /ANTHROPIC_API_KEY=/, 'the output itself is kept');
+  for (const text of [out, kept]) assert.doesNotMatch(text, /made-up/);
+});
+
+// Catches: the plugin under test reading and writing the person's own config folder, now that the variable is passed on.
+test('the plugin copy stays in its temporary home when the person has a config folder of their own', () => {
+  const [own, home] = [tmp(), tmp()];
+  write(join(own, 'commands', 'sc', 'x.md'), 'x');
+  const copy = pluginCopy(home);
+  const r = spawnSync(join(copy, 'bin', 'ad.mjs'), ['doctor'], { cwd: repoWith(PRESSURE.verify.files), env: { ...env(tmp()), CLAUDE_CONFIG_DIR: own }, encoding: 'utf8' });
+  assert.match(r.stdout, /SuperClaude: not found/);
+  const { hooks } = JSON.parse(readFileSync(join(copy, 'hooks', 'hooks.json'), 'utf8'));
+  for (const { command } of Object.values(hooks).flat().flatMap((group) => group.hooks)) assert.ok(command.startsWith(`HOME='${home}' CLAUDE_CONFIG_DIR= node `), command);
 });
