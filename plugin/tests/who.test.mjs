@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { join, basename } from 'node:path';
 import { readFileSync, readdirSync } from 'node:fs';
 import { memory } from '../memory/index.mjs';
-import { ad, body, task, plansDir, dispatch, fixture, gitRepo, tmp, readState, SESSION } from './helpers.mjs';
+import { ad, body, task, plansDir, dispatch, fixture, gitRepo, tmp, write, readState, SESSION } from './helpers.mjs';
 
 const repo = gitRepo();
 // What an Orca chat and an Orca automation both have (pull request 16).
@@ -14,8 +14,10 @@ const CHATS = '[Orca: your other chats active in the last 48 h, newest first. Th
 const RUN = `${CHATS}You are running as an unattended Orca automation for somebody. Nobody is watching this run.\n\nDo the list.`;
 
 const start = (home, source = 'startup', extra = ORCA) => dispatch('SessionStart', { ...fixture('SessionStart/startup.json'), session_id: SESSION, cwd: repo, source }, home, extra).stdout;
-function prompt(home, text, { extra = ORCA, more = {} } = {}) {
-  const r = dispatch('UserPromptSubmit', { session_id: SESSION, cwd: repo, hook_event_name: 'UserPromptSubmit', prompt: text, ...more }, home, extra);
+// `turn` is the prompt_id. Each prompt starts a turn of its own unless a test names one. Null leaves it out.
+let turns = 0;
+function prompt(home, text, { extra = ORCA, turn = `turn-${++turns}`, more = {} } = {}) {
+  const r = dispatch('UserPromptSubmit', { session_id: SESSION, cwd: repo, hook_event_name: 'UserPromptSubmit', prompt: text, prompt_id: turn ?? undefined, ...more }, home, extra);
   assert.deepEqual([r.status, r.stderr], [0, '']);
   return r.stdout === '' ? '' : JSON.parse(r.stdout).hookSpecificOutput?.additionalContext ?? '';
 }
@@ -23,9 +25,9 @@ const NOBODY = /^agenticDaddy: an automation started this turn, and nobody is he
 const PERSON = /^agenticDaddy: a person is writing now\./;
 // How a standard plan comes out: "approved" with nobody there, "draft" with a person there.
 function standardPlan(home, extra = ORCA) {
-  assert.equal(ad(['plan', 'new', '--size', 'standard'], { home, cwd: repo, input: body([task(1)]), extra }).status, 0);
-  const dir = plansDir(home, basename(repo));
-  return readFileSync(join(dir, readdirSync(dir).sort().at(-1)), 'utf8').split('\n')[1];
+  const r = ad(['plan', 'new', '--size', 'standard'], { home, cwd: repo, input: body([task(1)]), extra });
+  assert.equal(r.status, 0, r.stderr);
+  return readFileSync(r.stdout.match(/^Plan written: (.+)$/m)[1], 'utf8').split('\n')[1];
 }
 
 // Catches: a run at night that ends its turn with a question, because it was told a person is there.
@@ -174,4 +176,104 @@ test('the session record of an automation says bot, and attended once a person w
   assert.equal(kindInRecord(), 'bot');
   prompt(home, 'What did you find?');
   assert.equal(kindInRecord(), 'attended');
+});
+
+// --- who started the turn decides. The events come in the order Claude Code 2.1.347 sent them,
+// measured through stream-json (an Orca chat) and in its terminal. What arrives while a turn runs
+// carries that turn's prompt_id. ---
+
+const EVENT = '[Orca event: GitHub · pull request opened · 2026-12-15T10:00:00.000Z]\nReview it.';
+const MAIL = '──── From: WORKER-1 (worker_done) ────\nDone.';
+const [FIRST, SECOND] = ['first', 'second'];
+const stop = (home, turn) => dispatch(['Stop', 'save'], { ...fixture('Stop/stop.json'), session_id: SESSION, cwd: repo, prompt_id: turn }, home, ORCA);
+function chat(text, turn = FIRST) {
+  const home = tmp();
+  start(home);
+  prompt(home, text, { turn });
+  return home;
+}
+
+// Catches: a plan for a person's own request that approves itself because a pull request was opened meanwhile.
+test('an event that arrives during a turn a person started leaves them there', () => {
+  for (const text of [EVENT, `${CHATS}${EVENT}`, RUN]) {
+    const home = chat('Build the export.');
+    assert.equal(NOBODY.test(prompt(home, text, { turn: FIRST })), false, text);
+    assert.equal(standardPlan(home), 'status: draft', text);
+  }
+});
+
+test('an event that starts the next turn has nobody there, also when one arrived during the turn before', () => {
+  for (const during of [[], [EVENT]]) {
+    const home = chat('Build the export.');
+    for (const text of during) prompt(home, text, { turn: FIRST });
+    stop(home, FIRST);
+    assert.match(prompt(home, EVENT, { turn: SECOND }), NOBODY);
+    assert.equal(standardPlan(home), 'status: approved');
+  }
+});
+
+test('a person who writes during a turn an event started is there until that turn ends', () => {
+  const home = chat(EVENT);
+  assert.match(prompt(home, 'Leave the tests alone.', { turn: FIRST }), PERSON);
+  assert.equal(prompt(home, EVENT, { turn: FIRST }), '');
+  assert.equal(standardPlan(home), 'status: draft');
+  assert.match(prompt(home, EVENT, { turn: SECOND }), NOBODY);
+});
+
+// No Stop event comes after an interruption or a crash. The new prompt_id tells the turns apart.
+test('after an interrupted turn, and in a session resumed after a crash, an event that starts a turn has nobody there', () => {
+  for (const isResumed of [false, true]) {
+    const home = chat('Build the export.');
+    if (isResumed) assert.match(start(home, 'resume'), /Ask instead of guessing/);
+    assert.match(prompt(home, EVENT, { turn: SECOND }), NOBODY);
+    assert.equal(standardPlan(home), 'status: approved');
+  }
+});
+
+// Measured in the terminal: a message that waits when the turn ends, or when the person presses
+// Escape, starts the next turn with no UserPromptSubmit. The transcript has it under the new id.
+// An event that starts a turn is not in the transcript yet when its hook runs.
+test('an event during a turn that a waiting message started leaves the person there', () => {
+  const record = (promptId, content) => `${JSON.stringify({ type: 'user', promptId, message: { role: 'user', content } })}\n`;
+  for (const [records, plan] of [
+    [record(FIRST, 'Build the export.') + record(SECOND, 'What does a.ts say?'), 'status: draft'],
+    [record(FIRST, 'Build the export.'), 'status: approved'],
+  ]) {
+    const home = chat('Build the export.');
+    const more = { transcript_path: write(join(home, 'transcript.jsonl'), records) };
+    prompt(home, 'What does a.ts say?', { turn: FIRST, more });
+    prompt(home, EVENT, { turn: SECOND, more });
+    assert.equal(standardPlan(home), plan);
+  }
+});
+
+test('a compaction during a person\'s turn changes nothing for an event after it', () => {
+  const home = chat('Build the export.');
+  prompt(home, '/compact', { turn: FIRST });
+  start(home, 'compact');
+  prompt(home, EVENT, { turn: FIRST });
+  assert.equal(standardPlan(home), 'status: draft');
+});
+
+test('an automation\'s own run stays unattended, whatever arrives during it', () => {
+  const home = chat(RUN);
+  for (const text of [EVENT, MAIL, RUN]) assert.equal(prompt(home, text, { turn: FIRST }), '', text);
+  assert.equal(standardPlan(home), 'status: approved');
+});
+
+// The event did not start this turn either, so it says nothing about who is there.
+test('an event during a turn that a worker\'s mail started in a person\'s chat leaves them there', () => {
+  const home = chat('Build the export.');
+  prompt(home, MAIL, { turn: SECOND });
+  assert.equal(prompt(home, EVENT, { turn: SECOND }), '');
+  assert.equal(standardPlan(home), 'status: draft');
+});
+
+// An older Claude Code. Asking once too often is better than approving once too often.
+test('without a prompt_id an event counts only in a chat nobody wrote in', () => {
+  const home = chat(EVENT, null);
+  assert.equal(standardPlan(home), 'status: approved');
+  assert.match(prompt(home, 'What did you find?', { turn: null }), PERSON);
+  assert.equal(prompt(home, EVENT, { turn: null }), '');
+  assert.equal(standardPlan(home), 'status: draft');
 });

@@ -142,6 +142,12 @@ You are running as an unattended Orca automation.
 
 Without it the run counts as you: it asks questions nobody answers, and its standard plans wait. Runs that Orca starts on an event or at a set time are recognised without it. When you write into a chat an automation started, you count as there again.
 
+**Who started the turn decides.** When you start it, you are there until it ends. An event that arrives while Claude works on your request changes nothing, so a standard plan still waits for you. When an event starts the turn, nobody is there, until you write in it.
+
+Two cases look like your own turn, so there the plan waits:
+- In a terminal, an event that arrives during your turn, too late for Claude to read it, starts the next turn unseen. That turn counts as yours.
+- An older Claude Code sends its hooks no `prompt_id`. Once you have written in a chat there, every later turn in it counts as yours.
+
 **With nobody there** small and standard plans run. A large plan stops and waits: the next session in that worktree shows it, and you approve it by typing `/ad:implement`. An automation can't run `ad.mjs memory migrate --apply`.
 
 ## Expert panel
