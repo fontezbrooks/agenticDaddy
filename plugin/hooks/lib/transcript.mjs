@@ -68,6 +68,18 @@ function eachPiece(path, from, chunk, onLines, { tail = false } = {}) {
   }
 }
 
+// Is a record of this turn in the transcript? Every user record has its turn's promptId.
+// False for a missing file: the first prompt of a session comes before it.
+export function holdsTurn(path, turn) {
+  let isFound = false;
+  try {
+    eachPiece(path, 0, READ_BYTES, (text) => { isFound ||= text.includes(`"promptId":"${turn}"`); });
+  } catch {
+    // unreadable: the prompt_id alone decides
+  }
+  return isFound;
+}
+
 // What the session record needs from the whole transcript. It keeps nothing else, so its
 // memory does not grow with the file. A last line with no line break is read too: half
 // written, it is not JSON and is skipped like any broken line.

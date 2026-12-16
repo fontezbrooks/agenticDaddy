@@ -25,7 +25,8 @@ const DEFAULTS = Object.freeze({
   taskGrant: null, // when a person typed /ad:task this turn. It approves one standard plan (plugin spec 6.9).
   taskTurn: null, // the prompt_id of the turn the last /ad: command was typed in. The grant ends with that turn (rules/verb.mjs).
   ended: false, // the session ended, and was not resumed
-  isAutomation: false, // Orca or an automation started the last turn, so nobody reads this session (rules/who.mjs)
+  turn: null, // the prompt_id of the last prompt. An Orca event with the same one came during that turn (rules/who.mjs).
+  isAutomation: false, // Orca or an automation started the last turn, and no person wrote in it, so nobody reads this session (rules/who.mjs)
   isBrainstorming: false, // a person typed /ad:brainstorm, and it goes on (rules/verb.mjs)
   isEnhancerSent: false, // the conversation holds the prompt enhancer's instructions (rules/enhance.mjs)
   isEnhancing: false, // the last prompt went to the enhancer, and its enhanced prompt was not shown yet

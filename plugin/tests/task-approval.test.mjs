@@ -115,12 +115,12 @@ test('a message that arrives while the /ad:task runs keeps the approval, whoever
   }
 });
 
-// An event makes the session unattended, and there a standard plan needs no approval.
-test('an Orca event that arrives while the /ad:task runs keeps the approval', () => {
+// The person started this turn, so the event does not make it unattended (who.test.mjs).
+test('an Orca event that arrives while the /ad:task runs keeps the approval, for one plan', () => {
   const home = running();
   message(home, FIRST, EVENT);
-  assert.equal(typeof readState(home).taskGrant, 'string');
-  assert.equal(plan(home, FIRST), 'unattended');
+  assert.equal(plan(home, FIRST), 'task');
+  assert.equal(plan(home, FIRST), 'draft');
 });
 
 test('a compaction in the middle of the /ad:task keeps the approval', () => {
