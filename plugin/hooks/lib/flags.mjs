@@ -6,7 +6,7 @@
 
 const EVENT_RULES = {
   SessionStart: ['enhance', 'load'], // enhance prints nothing here
-  PreToolUse: ['guard'],
+  PreToolUse: ['verb', 'guard'], // verb prints nothing here. It is first because an output of guard ends the run
   PostToolUse: ['edits', 'enhance'], // one registration each: enhance runs only for an answered question
   PostToolUseFailure: ['edits'],
   Stop: ['enhance', 'verify', 'tell', 'save', 'learn'],
