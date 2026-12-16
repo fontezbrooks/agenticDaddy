@@ -23,6 +23,7 @@ const DEFAULTS = Object.freeze({
   setup: null, // { profile, off }: the switches this session's hooks run with. Only a hook sees the plugin options, and `ad.mjs doctor` reads them here.
   activePlan: null,
   taskGrant: null, // when a person typed /ad:task this turn. It approves one standard plan (plugin spec 6.9).
+  taskTurn: null, // the prompt_id of the turn the last /ad: command was typed in. The grant ends with that turn (rules/verb.mjs).
   ended: false, // the session ended, and was not resumed
   isAutomation: false, // Orca or an automation started the last turn, so nobody reads this session (rules/who.mjs)
   isBrainstorming: false, // a person typed /ad:brainstorm, and it goes on (rules/verb.mjs)

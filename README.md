@@ -67,6 +67,8 @@ Only you can start `git`, `save` and `rules`. Claude may start the others when t
 | Standard | Waits for your `/ad:implement`. A typed `/ad:task` approves one |
 | Large | Always waits for your `/ad:implement` |
 
+The approval from `/ad:task` ends with its turn. If you press Escape before the plan is written, your next message cancels it, and a standard plan waits for you again. Answering a question it asks, or writing to it while it works, changes nothing.
+
 A task is ticked by a script, after the script ran its check. A new test must fail first. Plans are in `~/.claude/agenticdaddy/plans/`, not in your repo.
 
 ## What it does without being asked
