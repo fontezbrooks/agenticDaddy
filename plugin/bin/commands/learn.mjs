@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { saveLearned, addToLearned, switchSkill, switchLine, checkFields, listLearned, uses, spentThisMonth, monthLimit, lockPath, takeLock, releaseLock, ORIGIN } from '../../hooks/lib/learned.mjs';
 import { overlap as findOverlap } from '../../hooks/lib/overlap.mjs';
 import { KIND } from '../../hooks/lib/learn-brief.mjs';
-import { kind } from '../../hooks/lib/state.mjs';
+import { sessionKind } from '../../hooks/lib/state.mjs';
 import { readRecords } from './records.mjs';
 import { context, refuse, stdin, UsageError, EXIT } from './context.mjs';
 
@@ -67,7 +67,7 @@ function notTyped(ctx, wanted) {
   if (!ctx.values.project) return null;
   const last = ctx.state?.verbs.at(-1);
   const isTyped = last?.verb === 'learn' && last.args.split(/\s+/).includes('--project');
-  if (isTyped && (ctx.state.kind ?? kind(process.env)) === 'attended') return null;
+  if (isTyped && sessionKind(ctx.state) === 'attended') return null;
   return refuse(`Only a person puts a learned skill in the repo or changes one there. Nothing was written. A person types: ${wanted}`);
 }
 

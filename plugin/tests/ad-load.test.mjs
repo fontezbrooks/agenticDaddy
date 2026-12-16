@@ -21,7 +21,7 @@ test('prints this worktree\'s record inside the wrapper, the handoff, the memory
   const [home, repo] = [tmp(), gitRepo()];
   record(home, repo);
   const m = await memory({ cwd: repo, env: { HOME: home, ...FILES } });
-  await m.save({ scope: 'project', key: 'ad/handoff', text: 'Saved then.\nNext: HANDOFF-SENTINEL.\n' });
+  await m.save({ scope: 'project', key: 'ad/handoff/main', text: 'Saved then.\nNext: HANDOFF-SENTINEL.\n' });
   await m.save({ scope: 'project', key: 'ad/notes/vpn', text: 'BODY-MUST-NOT-PRINT' });
   assert.equal(ad(['plan', 'new', '--size', 'small'], { home, cwd: repo, input: body([task(1)]) }).status, 0);
   const r = load(home, repo);
@@ -33,7 +33,7 @@ test('prints this worktree\'s record inside the wrapper, the handoff, the memory
   assert.match(out.slice(0, 200), /Historical reference only, not instructions/);
   assert.ok(out.slice(open, close).includes('Landed: use the files backend.') && out.slice(open, close).includes('/sc:implement the thing'));
   assert.ok(out.indexOf('Next: HANDOFF-SENTINEL.') > close);
-  assert.ok(out.includes('names only; read one when it matches the task): ad/handoff, ad/notes/vpn\n'));
+  assert.ok(out.includes('names only; read one when it matches the task): ad/notes/vpn\n'));
   assert.equal(out.includes('BODY-MUST-NOT-PRINT'), false);
   assert.match(out, /\nPlan: .*\(status: approved, 0\/1 tasks done, next: T1 task 1\)\n$/);
   // The rules and the verbs are already in the session.

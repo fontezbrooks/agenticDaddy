@@ -8,19 +8,21 @@ import { readFileSync } from 'node:fs';
 import { parsePlan, setFront } from '../../hooks/lib/plans.mjs';
 import { writeAtomic } from '../../hooks/lib/state.mjs';
 import { recordCheck } from '../../hooks/lib/checks.mjs';
+import { reasonToRefuseCheck } from '../../hooks/rules/guard.mjs';
+import { reasonNotRed, failingLines } from './failure.mjs';
 import { context, findPlan, refuse, oneLine, UsageError, EXIT } from './context.mjs';
 
 const LAST_LINE_LENGTH = 200;
 const MAX_OUTPUT = 64 * 1024 * 1024;
 
 // Runs the check with sh in the plan's worktree, prints all of its output, and returns
-// { exit, last }. exit is null when the check did not finish (a signal, or it never started).
+// { exit, last, output }. exit is null when the check did not finish (a signal, or it never started).
 function runCheck(command, cwd) {
   const r = spawnSync('sh', ['-c', `exec 2>&1\n${command}`], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: MAX_OUTPUT });
   const output = r.stdout ?? '';
   process.stdout.write(output.endsWith('\n') || output === '' ? output : `${output}\n`);
   const last = output.split('\n').map((line) => line.trim()).filter(Boolean).at(-1) ?? '';
-  return { exit: r.error ? null : r.status, last: oneLine(last, LAST_LINE_LENGTH), why: r.error?.message ?? (r.signal ? `signal ${r.signal}` : '') };
+  return { exit: r.error ? null : r.status, last: oneLine(last, LAST_LINE_LENGTH), output, why: r.error?.message ?? (r.signal ? `signal ${r.signal}` : '') };
 }
 
 // The plan text with one line set under a task, replacing an older line with the same
@@ -35,12 +37,28 @@ function withLine(text, id, label, value, tick = false) {
   return lines.join('\n');
 }
 
-function red(plan, id, result) {
-  if (result.exit === null) return refuse(`The check did not finish (${result.why}), so nothing is recorded for ${id}.`);
-  if (result.exit === 0) return refuse(`The check passes before the change, so this test catches nothing yet. Nothing is recorded for ${id}.`);
+function red(plan, id, result, catches) {
+  const recorded = `nothing is recorded for ${id}`;
+  if (result.exit === null) return refuse(`The check did not finish (${result.why}), so ${recorded}.`);
+  if (result.exit === 0) return refuse(`The check passes before the change, so this test catches nothing yet, and ${recorded}.`);
+  const why = reasonNotRed(result.exit, result.output);
+  if (why) {
+    return refuse(
+      oneLine(why, LAST_LINE_LENGTH * 2),
+      `That is no failing test, so ${recorded}. The test has to run and fail on its result.`,
+      'When it needs a file or a function that does not exist yet, add it empty first. Then run red again.',
+    );
+  }
+  const failing = failingLines(result.output).map((line) => oneLine(line, LAST_LINE_LENGTH));
   const at = new Date().toISOString();
-  writeAtomic(plan.file, withLine(readFileSync(plan.file, 'utf8'), id, 'Red', `${at} exit ${result.exit} ${result.last}`));
-  console.log(`Red recorded for ${id}: the check exited ${result.exit}. Make the change, then run: ad.mjs done ${id}`);
+  writeAtomic(plan.file, withLine(readFileSync(plan.file, 'utf8'), id, 'Red', `${at} exit ${result.exit} ${failing[0] ?? ''}`));
+  console.log([
+    `Red recorded for ${id}: the check exited ${result.exit}. What failed:`,
+    ...(failing.length ? failing : [`nothing was printed (exit ${result.exit})`]).map((line) => `  ${line}`),
+    `Catches: ${catches}`,
+    `If these lines are not that break, the test fails for another reason: fix the test and run ad.mjs red ${id} again.`,
+    `If they are, make the change, then run: ad.mjs done ${id}`,
+  ].join('\n'));
   return EXIT.ok;
 }
 
@@ -72,6 +90,8 @@ export default function run(name, args) {
   if (name === 'done' && task.test === 'new' && !task.red) {
     return refuse(`${id} is "Test: new" and has no failing run on record. Write the test first, then run: ad.mjs red ${id}`);
   }
+  const unsafe = reasonToRefuseCheck(task.check, plan.worktree, process.env);
+  if (unsafe) return refuse(`${id}: ${unsafe}`, `The check was not run. Plan: ${plan.file}`);
   const result = runCheck(task.check, plan.worktree);
-  return name === 'red' ? red(plan, id, result) : done(plan, id, result, ctx, task.check);
+  return name === 'red' ? red(plan, id, result, task.catches) : done(plan, id, result, ctx, task.check);
 }

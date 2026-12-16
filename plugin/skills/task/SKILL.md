@@ -33,7 +33,7 @@ The plan for this worktree, read from disk just now:
 
    Starting this skill yourself approves nothing. A standard plan is approved only when a person typed `/ad:task`, and only once: the script knows, and nothing you write changes it. Never split or shrink the job so that it fits `small`.
 
-4. **Large:** write the plan with `--size large`. The job was asked for, so rule 9 of the plan skill does not hold the plan back. Then stop. Say that the job is large, where the plan is, and that `/ad:design` comes first.
+4. **Large:** write the plan with `--size large`. The job was asked for, so rule 9 of the plan skill does not hold the plan back. Then stop, also with nobody here: the plan is a draft, and only a person approves it. Say that the job is large, where the plan is, and that `/ad:design` comes first. Nobody here: also run the `ad.mjs note` line that `plan new` printed. Never call a large job standard so that it runs.
 
 5. **Run the tasks** the way rules 6 to 8 of `${CLAUDE_PLUGIN_ROOT}/skills/implement/SKILL.md` say. Read that file. In short: `ad.mjs red T1` before the change for a `Test: new` task, `ad.mjs done T1` for every task, never a box ticked by hand, rulings and not stalls, and the four things that always stop a run.
 

@@ -13,10 +13,10 @@ const EVENT_RULES = {
   SessionEnd: ['save', 'learn'],
   PreCompact: ['learn'],
   UserPromptExpansion: ['verb'],
-  UserPromptSubmit: ['tell', 'enhance'],
+  UserPromptSubmit: ['who', 'verb', 'tell', 'enhance'], // who first: the others ask who is there
 };
 
-const MINIMAL = new Set(['load', 'guard', 'save', 'verb', 'learn', 'tell']);
+const MINIMAL = new Set(['load', 'guard', 'save', 'verb', 'learn', 'tell', 'who']);
 const PROFILES = new Set(['minimal', 'standard', 'observe']);
 const OFF_VALUES = new Set(['off', 'false', '0', 'no']);
 

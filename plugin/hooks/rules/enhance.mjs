@@ -13,9 +13,9 @@
 // the line beside the answers. As added context it was passed over (plan 2026-12-15-prompt-enhancer.md).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { read, update, kind, observe } from '../lib/state.mjs';
+import { read, update, sessionKind, observe } from '../lib/state.mjs';
 import { isObserve } from '../lib/flags.mjs';
-import { typedByPerson } from '../lib/prompt.mjs';
+import { typedByPerson, NOT_TYPED } from '../lib/prompt.mjs';
 
 const ENHANCER = join(import.meta.dirname, '..', '..', 'enhancer', 'claude.md');
 const REMINDER = 'The agenticDaddy prompt enhancer is still on: a vague or incomplete request is enhanced first, as described earlier in this session. Everything else gets the normal reply.';
@@ -25,8 +25,6 @@ const ANSWERED = 'No problem, only the next step: the next message is the enhanc
 const CARRY_ON = 'The enhanced prompt is shown. The work it describes starts now, no approval needed.';
 // How a message that ends with the enhanced prompt looks (enhancer/claude.md).
 const ENDS_ENHANCED = /\bEnhanced prompt\b[\s\S]*\bStarting on it now\W*$/;
-// Turns Claude Code starts by itself. Any other value, or none, says nothing about who typed.
-const NOT_TYPED = new Set(['system', 'loop_wakeup', 'schedule_wakeup', 'poll_event']);
 const SLASH_COMMAND = /^\/[\w:.-]+(?:\s|$)/;
 // A prompt of a few of these words, or a number or a letter, only answers. Claude would leave it
 // as it is, so nothing is added.
@@ -46,7 +44,8 @@ const context = (event, additionalContext) => ({ hookSpecificOutput: { hookEvent
 
 // What goes beside this prompt, or null when it stays as it is.
 function besidePrompt(input, state, env) {
-  if ((state.kind ?? kind(env)) !== 'attended') return null;
+  // A brainstorm asks its own questions, and "starting on it now" is what it must not do.
+  if (sessionKind(state, env) !== 'attended' || state.isBrainstorming) return null;
   const text = typedByPerson(input.prompt);
   if (text === '' || SLASH_COMMAND.test(text) || isAnswer(text)) return null;
   return state.isEnhancerSent ? REMINDER : instructions();

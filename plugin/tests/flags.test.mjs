@@ -12,35 +12,35 @@ test('AGENTICDADDY=off turns every rule off', () => {
 
 // Catches: the list read as one name, so neither rule is turned off.
 test('DISABLED=guard,verify turns off exactly those two', () => {
-  assert.deepEqual(on({ AGENTICDADDY_DISABLED: 'guard,verify' }), ['edits', 'enhance', 'learn', 'load', 'save', 'tell', 'verb']);
-  assert.deepEqual(on({ AGENTICDADDY_DISABLED: ' guard , verify ' }), ['edits', 'enhance', 'learn', 'load', 'save', 'tell', 'verb']);
+  assert.deepEqual(on({ AGENTICDADDY_DISABLED: 'guard,verify' }), ['edits', 'enhance', 'learn', 'load', 'save', 'tell', 'verb', 'who']);
+  assert.deepEqual(on({ AGENTICDADDY_DISABLED: ' guard , verify ' }), ['edits', 'enhance', 'learn', 'load', 'save', 'tell', 'verb', 'who']);
 });
 
 // Catches: minimal still blocking at Stop, or dropping a safety rule.
-test('minimal turns off edits, enhance and verify and keeps load, guard, save, verb, learn and tell', () => {
-  assert.deepEqual(on({ AGENTICDADDY_PROFILE: 'minimal' }), ['guard', 'learn', 'load', 'save', 'tell', 'verb']);
+test('minimal turns off edits, enhance and verify and keeps load, guard, save, verb, learn, tell and who', () => {
+  assert.deepEqual(on({ AGENTICDADDY_PROFILE: 'minimal' }), ['guard', 'learn', 'load', 'save', 'tell', 'verb', 'who']);
 });
 
-test('the default profile runs all nine rules', () => {
-  assert.deepEqual(on({}), ['edits', 'enhance', 'guard', 'learn', 'load', 'save', 'tell', 'verb', 'verify']);
+test('the default profile runs all ten rules', () => {
+  assert.deepEqual(on({}), ['edits', 'enhance', 'guard', 'learn', 'load', 'save', 'tell', 'verb', 'verify', 'who']);
 });
 
 // Catches: a typo in the profile silently disabling the safety rules.
 test('an unknown profile falls back to standard', () => {
-  assert.deepEqual(on({ AGENTICDADDY_PROFILE: 'strictest' }), ['edits', 'enhance', 'guard', 'learn', 'load', 'save', 'tell', 'verb', 'verify']);
+  assert.deepEqual(on({ AGENTICDADDY_PROFILE: 'strictest' }), ['edits', 'enhance', 'guard', 'learn', 'load', 'save', 'tell', 'verb', 'verify', 'who']);
 });
 
 // Catches: a plugin option being ignored, or beating the environment variable.
 test('plugin options are used when the environment variable is absent', () => {
-  assert.deepEqual(on({ CLAUDE_PLUGIN_OPTION_PROFILE: 'minimal' }), ['guard', 'learn', 'load', 'save', 'tell', 'verb']);
-  assert.deepEqual(on({ CLAUDE_PLUGIN_OPTION_PROFILE: 'minimal', AGENTICDADDY_PROFILE: 'standard' }).length, 9);
+  assert.deepEqual(on({ CLAUDE_PLUGIN_OPTION_PROFILE: 'minimal' }), ['guard', 'learn', 'load', 'save', 'tell', 'verb', 'who']);
+  assert.deepEqual(on({ CLAUDE_PLUGIN_OPTION_PROFILE: 'minimal', AGENTICDADDY_PROFILE: 'standard' }).length, 10);
   assert.deepEqual(on({ CLAUDE_PLUGIN_OPTION_ENABLED: 'false' }), []);
-  assert.deepEqual(on({ CLAUDE_PLUGIN_OPTION_DISABLED: 'load' }), ['edits', 'enhance', 'guard', 'learn', 'save', 'tell', 'verb', 'verify']);
+  assert.deepEqual(on({ CLAUDE_PLUGIN_OPTION_DISABLED: 'load' }), ['edits', 'enhance', 'guard', 'learn', 'save', 'tell', 'verb', 'verify', 'who']);
 });
 
 // Catches: observe dropping a rule, so the pilot week logs less than standard would do.
 test('observe runs the standard rules and reports observe mode', () => {
-  assert.deepEqual(on({ AGENTICDADDY_PROFILE: 'observe' }), ['edits', 'enhance', 'guard', 'learn', 'load', 'save', 'tell', 'verb', 'verify']);
+  assert.deepEqual(on({ AGENTICDADDY_PROFILE: 'observe' }), ['edits', 'enhance', 'guard', 'learn', 'load', 'save', 'tell', 'verb', 'verify', 'who']);
   assert.equal(isObserve({ AGENTICDADDY_PROFILE: 'observe' }), true);
   assert.equal(isObserve({}), false);
 });

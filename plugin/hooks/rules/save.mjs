@@ -4,7 +4,7 @@
 // session's end, so the record names what was learned.
 import { existsSync, readdirSync, readFileSync, unlinkSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { read, update, root, gitInfo, project, kind, writeAtomic } from '../lib/state.mjs';
+import { read, update, root, gitInfo, project, sessionKind, writeAtomic } from '../lib/state.mjs';
 import { readTranscript } from '../lib/transcript.mjs';
 import { readPlan } from '../lib/plans.mjs';
 import { buildRecord } from '../lib/record.mjs';
@@ -52,7 +52,7 @@ export default function save(input, { env, event }) {
 
   writeAtomic(join(dir, name), buildRecord({
     session,
-    kind: state.kind ?? kind(env),
+    kind: sessionKind(state, env),
     project: project(cwd),
     worktree: git?.root ?? cwd,
     branch: git?.branch ?? '',

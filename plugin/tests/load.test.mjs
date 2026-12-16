@@ -125,7 +125,7 @@ test('output is never over 6,000 characters', () => {
   const home = tmp();
   const own = gitRepo();
   record(home, { worktree: own, proj: basename(own), lastMessage: 'm'.repeat(1000), prompts: Array.from({ length: 30 }, (_, i) => `${i} ${'p'.repeat(198)}`) });
-  write(join(own, '.serena', 'memories', 'ad', 'handoff.md'), 'h'.repeat(3000));
+  write(join(own, '.serena', 'memories', 'ad', 'handoff', 'main.md'), 'h'.repeat(3000));
   for (let i = 0; i < 80; i++) write(join(own, '.serena', 'memories', `memory-with-a-long-name-number-${i}.md`), 'x');
   const out = load(home, { cwd: own, extra: { CLAUDE_PLUGIN_ROOT: pluginRootWithSkills() } });
   assert.ok(out.includes('mmmm') && out.includes('hhhh'), 'the record and the handoff are both there');
@@ -142,13 +142,13 @@ test('malformed input exits 0', () => {
 
 function repoWithHandoff(text) {
   const own = gitRepo();
-  write(join(own, '.serena', 'memories', 'ad', 'handoff.md'), text);
+  write(join(own, '.serena', 'memories', 'ad', 'handoff', 'main.md'), text);
   write(join(own, '.serena', 'memories', 'MASTER_CONTEXT.md'), 'BODY-OF-MASTER-CONTEXT must not be printed');
   return own;
 }
 
 // The unit form of the phase 1 done-when check.
-test('a handoff written by hand at .serena/memories/ad/handoff.md is printed', () => {
+test('a handoff written by hand at .serena/memories/ad/handoff/main.md is printed', () => {
   const own = repoWithHandoff('SENTINEL-7391 Next: finish the cost test.\n');
   const out = load(tmp(), { cwd: own });
   assert.ok(out.includes('SENTINEL-7391 Next: finish the cost test.'));
@@ -164,7 +164,7 @@ test('a handoff over 1,200 characters is cut at 1,200', () => {
 test('memory names are printed, bodies are not', () => {
   const out = load(tmp(), { cwd: repoWithHandoff('handoff') });
   assert.ok(out.includes('MASTER_CONTEXT'));
-  assert.ok(out.includes('ad/handoff'));
+  assert.ok(out.includes('(memory ad/handoff/main)'));
   assert.equal(out.includes('BODY-OF-MASTER-CONTEXT'), false);
 });
 
@@ -199,7 +199,7 @@ test('a failing backend still prints rules and record', () => {
 
 test('load uses the files backend when the setting says so', () => {
   const home = tmp();
-  write(join(home, '.claude', 'agenticdaddy', 'memory', 'projects', project, 'ad', 'handoff.md'), 'FILES-BACKEND-HANDOFF');
+  write(join(home, '.claude', 'agenticdaddy', 'memory', 'projects', project, 'ad', 'handoff', 'main.md'), 'FILES-BACKEND-HANDOFF');
   assert.ok(load(home, { extra: { AGENTICDADDY_MEMORY: 'files' } }).includes('FILES-BACKEND-HANDOFF'));
 });
 
@@ -374,11 +374,11 @@ test('with a 1,000-character handoff, ten skill folders and an open plan, startu
   assert.ok(out.includes('## Last message\nLAST-MESSAGE-SENTINEL'), out.slice(out.indexOf('<last-session-record'), out.indexOf('</last-session-record>')));
 });
 
-// The handoff is one per project. Another worktree's /ad:save replaces it, and this worktree's record keeps its own summary.
+// The handoff is one per branch. A later /ad:save on the branch replaces it, and this worktree's record keeps its own summary.
 test('a record whose summary differs from the handoff is printed with its own summary', async () => {
   const home = tmp();
   saved(home, 'Done: SUMMARY-OF-THIS-WORKTREE.');
-  await (await memory({ cwd: repo, env: { HOME: home, ...FILES } })).save({ scope: 'project', key: 'ad/handoff', text: 'Saved later. Branch feat/x. Worktree /other. Session s2.\nDone: HANDOFF-OF-ANOTHER-WORKTREE.\n' });
+  await (await memory({ cwd: repo, env: { HOME: home, ...FILES } })).save({ scope: 'project', key: 'ad/handoff/main', text: 'Saved later. Branch feat/x. Worktree /other. Session s2.\nDone: HANDOFF-OF-ANOTHER-WORKTREE.\n' });
   const out = load(home, { extra: FILES });
   assert.ok(out.includes('## Summary\nDone: SUMMARY-OF-THIS-WORKTREE.\n## Notes'));
   assert.ok(out.includes('Done: HANDOFF-OF-ANOTHER-WORKTREE.'));

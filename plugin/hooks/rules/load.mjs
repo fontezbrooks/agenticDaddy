@@ -5,16 +5,19 @@
 // prints the plan line too, when a plan is open for this worktree.
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { read, update, root, gitInfo, project, kind } from '../lib/state.mjs';
+import { read, update, root, gitInfo, project, kind, sessionKind } from '../lib/state.mjs';
 import { parseHeader } from '../lib/record.mjs';
 import { activePlan, planLine, isOpen } from '../lib/plans.mjs';
 import { memory } from '../../memory/index.mjs';
+import { handoffKey, isHandoff } from '../../memory/handoff.mjs';
 import { STACK_RULES, bunLine } from '../lib/stack.mjs';
 import { listLearned, logPath, readLog, spentThisMonth, monthLimit, isVisibleFrom, RUN_USD, ORIGIN } from '../lib/learned.mjs';
 
 const CAP = 6000;
 const HANDOFF_CAP = 1200;
 const NAMES_CAP = 600;
+const OTHER_HANDOFFS = 5;
+const OTHERS_CAP = 400;
 const TRIMMED = '\n[record trimmed]';
 // Learned skills: five lines in at most 700 characters, and one line when learning failed
 // three times in a row or spent the month's limit. When the start text is full, the five
@@ -92,21 +95,35 @@ export function lastRecord(projectName, worktree) {
   return '';
 }
 
-// The handoff (up to 1,200 characters) and the names of this project's memories.
+// The names of the newest, each with its date, and how many more there are.
+function otherHandoffs(entries) {
+  const newest = [...entries].sort((a, b) => b.updated.localeCompare(a.updated)).map((entry) => `${entry.key} (${entry.updated.slice(0, 10)})`);
+  const shown = newest.slice(0, OTHER_HANDOFFS).filter((name, i, all) => all.slice(0, i + 1).join(', ').length <= OTHERS_CAP);
+  const more = newest.length - shown.length;
+  return [...shown, ...(more > 0 ? [`and ${more} more`] : [])].join(', ');
+}
+
+// The handoff of this branch (up to 1,200 characters), the names of the newest ones of other
+// branches, and the names of this project's other memories.
 export async function fromMemory(cwd, env) {
   try {
     const store = await memory({ cwd, env });
-    const handoff = (await store.load({ scope: 'project', key: 'ad/handoff' }))?.trim().slice(0, HANDOFF_CAP) ?? '';
-    const names = (await store.list({ scope: 'project' })).map((entry) => entry.key).sort().join(', ').slice(0, NAMES_CAP);
-    return { handoff, names };
+    const key = handoffKey(cwd);
+    const handoff = (await store.load({ scope: 'project', key }))?.trim().slice(0, HANDOFF_CAP) ?? '';
+    const entries = await store.list({ scope: 'project' });
+    const others = otherHandoffs(entries.filter((entry) => isHandoff(entry.key) && entry.key !== key));
+    // Both lists share one cap, so the handoffs of many branches take no room from the last record.
+    const names = entries.map((entry) => entry.key).filter((name) => !isHandoff(name)).sort().join(', ').slice(0, NAMES_CAP - others.length);
+    return { key, handoff, names, others };
   } catch {
-    return { handoff: '', names: '' }; // a failing backend never stops the rest from printing
+    return { key: '', handoff: '', names: '', others: '' }; // a failing backend never stops the rest from printing
   }
 }
 
-export function memoryText({ handoff, names }) {
+export function memoryText({ key, handoff, names, others }) {
   return [
-    handoff && `Handoff from the last /ad:save (memory ad/handoff):\n${handoff}`,
+    handoff && `Handoff from the last /ad:save here (memory ${key}):\n${handoff}`,
+    others && `Handoffs of other branches (\`ad.mjs memory load <name>\` prints one): ${others}`,
     names && `This project's memories (names only; read one when it matches the task): ${names}`,
   ].filter(Boolean).join('\n');
 }
@@ -191,17 +208,16 @@ export default async function load(input, { env }) {
   const worktree = git?.root ?? cwd;
   const projectDir = git ? join(git.root, '.claude', 'skills') : undefined;
   const projectName = project(cwd);
-  const sessionKind = kind(env);
   let state = read('none');
   try {
-    state = input.source === 'compact' ? read(input.session_id) : update(input.session_id, (s) => ({ ...s, kind: sessionKind, ended: false }));
+    state = input.source === 'compact' ? read(input.session_id) : update(input.session_id, (s) => ({ ...s, kind: kind(env), ended: false }));
   } catch {
     // no usable session id: print without state
   }
   if (input.source === 'compact') return afterCompaction(state, projectName, worktree);
 
   const pluginRoot = env.CLAUDE_PLUGIN_ROOT || join(import.meta.dirname, '..', '..');
-  const head = [rules(sessionKind === 'attended', env), verbs(pluginRoot)].filter(Boolean).join('\n\n');
+  const head = [rules(sessionKind(state, env) === 'attended', env), verbs(pluginRoot)].filter(Boolean).join('\n\n');
   // One folder listing and one read per plan file. No process is started.
   const plan = activePlan(state, projectName, worktree);
   const kept = await fromMemory(cwd, env);

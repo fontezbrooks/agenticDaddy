@@ -18,10 +18,10 @@ const output = (r) => {
   assert.deepEqual([r.status, r.stderr], [0, '']);
   return r.stdout === '' ? null : JSON.parse(r.stdout);
 };
-// What the rule added for Claude: 'full', 'reminder' or null.
+// What the rule added for Claude: 'full', 'reminder' or null. The who rule's line is not from this rule.
 const added = (r) => {
   const text = output(r)?.hookSpecificOutput?.additionalContext;
-  if (text === undefined) return null;
+  if (text === undefined || text.startsWith('agenticDaddy: an automation started this turn')) return null;
   return text.includes('\n') ? 'full' : 'reminder';
 };
 const start = (home, source, extra) => dispatch('SessionStart', { ...fixture('SessionStart/startup.json'), session_id: SESSION, cwd: home, source }, home, extra);

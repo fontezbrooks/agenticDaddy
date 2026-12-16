@@ -10,7 +10,7 @@
 import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { read, update, kind } from '../lib/state.mjs';
+import { read, update, sessionKind } from '../lib/state.mjs';
 import { lockPath, takeLock, releaseLock, readLearn, reasonNotToRun } from '../lib/learned.mjs';
 import { readFrom } from '../lib/transcript.mjs';
 import { signals } from '../lib/signals.mjs';
@@ -30,7 +30,7 @@ export default function learn(input, { event, env }) {
     const lock = lockPath(session, env); // throws on a session id that is not one
     // A headless one-shot is learned from only when it compacts: there are thousands, and each
     // run is a paid call.
-    const isHeadless = (read(session).kind ?? kind(env)) === 'headless';
+    const isHeadless = sessionKind(read(session), env) === 'headless';
     if (isHeadless && event !== 'PreCompact') return null;
     // What this session learned and did not tell is told in the next one (rules/tell.mjs).
     if (event === 'SessionEnd') update(session, (s) => ({ ...s, ended: true }));

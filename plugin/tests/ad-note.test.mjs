@@ -182,13 +182,13 @@ function typed(home, verb, { cwd = repo, session = SESSION } = {}) {
   assert.deepEqual([r.status, r.stdout], [0, '']);
 }
 const save = (home, text, { cwd = repo, extra = FILES, args = [] } = {}) => ad(['note', '--save', ...args], { home, cwd, input: text, extra });
-const handoff = async (home, cwd = repo) => (await memory({ cwd, env: { HOME: home, ...FILES } })).load({ scope: 'project', key: 'ad/handoff' });
+const handoff = async (home, cwd = repo) => (await memory({ cwd, env: { HOME: home, ...FILES } })).load({ scope: 'project', key: 'ad/handoff/main' });
 
 test('after a typed /ad:save, note --save writes the summary to the state and the handoff to memory', async () => {
   const home = tmp();
   typed(home, 'save');
   const r = save(home, `${SUMMARY}\n`);
-  assert.deepEqual([r.status, r.stdout], [0, 'Saved. ad/handoff (files)\n'], r.stderr);
+  assert.deepEqual([r.status, r.stdout], [0, 'Saved. ad/handoff/main (files)\n'], r.stderr);
   assert.equal(readState(home).summary, SUMMARY);
   const lines = (await handoff(home)).split('\n');
   assert.equal(lines.slice(1).join('\n'), `${SUMMARY}\n`);
@@ -311,13 +311,13 @@ test('--save with words after it, with another flag, or with no text exits 2 and
   assert.deepEqual([readState(home).summary, await handoff(home)], ['', null]);
 });
 
-test('Serena: in a repo with .serena the handoff is the file .serena/memories/ad/handoff.md', () => {
+test('Serena: in a repo with .serena the handoff is the file .serena/memories/ad/handoff/<branch>.md', () => {
   const home = tmp();
   const own = gitRepo();
   mkdirSync(join(own, '.serena'));
   typed(home, 'save', { cwd: own });
   const r = save(home, SUMMARY, { cwd: own, extra: {} });
-  assert.deepEqual([r.status, r.stdout], [0, 'Saved. ad/handoff (serena)\n'], r.stderr);
-  assert.ok(readFileSync(join(own, '.serena', 'memories', 'ad', 'handoff.md'), 'utf8').endsWith(`\n${SUMMARY}\n`));
+  assert.deepEqual([r.status, r.stdout], [0, 'Saved. ad/handoff/main (serena)\n'], r.stderr);
+  assert.ok(readFileSync(join(own, '.serena', 'memories', 'ad', 'handoff', 'main.md'), 'utf8').endsWith(`\n${SUMMARY}\n`));
   assert.equal(existsSync(join(home, '.serena')), false);
 });

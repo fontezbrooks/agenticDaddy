@@ -1,25 +1,44 @@
-// verb (UserPromptExpansion): log each typed /ad: command, stamp plan approval when the
-// person types /ad:implement (plugin spec 11), and set the grant when they type /ad:task. The event fires only for a typed
-// command, never when the model starts a skill (phase 1 spike S2), so the model can't
-// approve its own plan.
+// verb (UserPromptExpansion, UserPromptSubmit): log each typed /ad: command, stamp plan approval
+// when the person types /ad:implement (plugin spec 11), and set the grant when they type /ad:task.
+// UserPromptExpansion fires only for a typed command, never when the model starts a skill
+// (phase 1 spike S2), so the model can't approve its own plan.
 // Only the bare command approves. With words after it, /ad:implement names a new job, and
-// the waiting plan is left alone. A draft that has waited more than 7 days is not approved.
+// the waiting plan is left alone. A draft that has waited more than 7 days is not approved, and a
+// large one only in a session a person is in: an agent or a cron job can send the command too.
+// UserPromptSubmit: a typed /ad:brainstorm goes on after the first answer, but Claude Code gives the
+// edit tools back with it. So each answer gets one line, until another command or the first edit.
+// It is a line and not a block: whether a message asks for the change is for the model to read,
+// and a person who has moved on is never stopped.
 import { readFileSync } from 'node:fs';
-import { update, gitInfo, project, writeAtomic } from '../lib/state.mjs';
+import { read, update, gitInfo, project, kind, writeAtomic } from '../lib/state.mjs';
 import { plansFor, isStale, setFront } from '../lib/plans.mjs';
 import { mask } from '../lib/mask.mjs';
+import { typedByPerson, writerOf } from '../lib/prompt.mjs';
 
 const PREFIX = 'ad:';
 const ARGS_LENGTH = 200;
+const BRAINSTORM = 'brainstorm';
+const SLASH_COMMAND = /^\/([\w:.-]+)(?:\s|$)/;
+const HELD = 'agenticDaddy: the /ad:brainstorm goes on. An answer, a fact or a wish is input for the thinking and no order to build, however small the change is. Take it in, change no file with any tool or shell command, and end with the Landed, Open and Next block. Only when this message itself says to make the change now, or turns to other work, is the brainstorm over: then do what it says.';
 
-// The draft a bare /ad:implement approves: the newest for this worktree, unless it is stale.
-function waitingDraft(cwd) {
+// The draft a bare /ad:implement approves: the newest for this worktree, unless it is stale, or
+// large with nobody here.
+function waitingDraft(cwd, isAttended) {
   const worktree = gitInfo(cwd)?.root ?? cwd;
   const draft = plansFor(project(cwd), worktree).find((plan) => plan.status === 'draft');
-  return draft && !isStale(draft) ? draft : null;
+  return draft && !isStale(draft) && (isAttended || draft.size !== 'large') ? draft : null;
 }
 
-export default function verb(input) {
+function onPrompt(input, event) {
+  if (!read(input.session_id).isBrainstorming || writerOf(input) !== 'person') return null;
+  const command = typedByPerson(input.prompt).match(SLASH_COMMAND)?.[1];
+  if (command === undefined) return { hookSpecificOutput: { hookEventName: event, additionalContext: HELD } };
+  if (command !== PREFIX + BRAINSTORM) update(input.session_id, (s) => ({ ...s, isBrainstorming: false }));
+  return null;
+}
+
+export default function verb(input, { event, env }) {
+  if (event === 'UserPromptSubmit') return onPrompt(input, event);
   const name = input.command_name;
   if (typeof name !== 'string' || !name.startsWith(PREFIX)) return null;
   const at = new Date().toISOString();
@@ -28,7 +47,10 @@ export default function verb(input) {
   const entry = { verb: name.slice(PREFIX.length), args: mask(args).slice(0, ARGS_LENGTH), at };
 
   let approved = null;
-  const draft = entry.verb === 'implement' && args.trim() === '' ? waitingDraft(input.cwd) : null;
+  // What the environment says, not sessionKind(): this can run before the who rule sees the prompt,
+  // and a command typed in an automation's chat is the first sign of a person there.
+  const isAttended = (read(input.session_id).kind ?? kind(env)) === 'attended';
+  const draft = entry.verb === 'implement' && args.trim() === '' ? waitingDraft(input.cwd, isAttended) : null;
   if (draft) {
     // Changes the status and approved lines of the front matter, and nothing else.
     writeAtomic(draft.file, setFront(readFileSync(draft.file, 'utf8'), { status: 'approved', approved: `${at}, by: typed` }));
@@ -37,6 +59,6 @@ export default function verb(input) {
   // A typed /ad:task is the approval for one standard plan (plugin spec 6.9): plan new uses
   // the grant up, any other typed verb removes it, and so does the end of the turn (save).
   const taskGrant = entry.verb === 'task' ? at : null;
-  update(input.session_id, (s) => ({ ...s, verbs: [...s.verbs, entry], activePlan: approved ?? s.activePlan, taskGrant }));
+  update(input.session_id, (s) => ({ ...s, verbs: [...s.verbs, entry], activePlan: approved ?? s.activePlan, taskGrant, isBrainstorming: entry.verb === BRAINSTORM }));
   return null;
 }
