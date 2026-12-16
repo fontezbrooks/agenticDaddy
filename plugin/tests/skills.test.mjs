@@ -181,6 +181,12 @@ test('every /ad: command a skill names is a skill the plugin ships', () => {
   for (const [file, text] of everyText) for (const [, verb] of text.matchAll(/\/ad:([a-z]+)/g)) assert.ok(names.includes(verb), `${file}: /ad:${verb}`);
 });
 
+// The page the owner reads first. Catches: a new verb nobody hears of, and one that is gone and still named.
+test('the README names every skill the plugin ships, and no other', () => {
+  const named = new Set([...readFileSync(join(PLUGIN, '..', 'README.md'), 'utf8').matchAll(/\/ad:([a-z]+)/g)].map((m) => m[1]));
+  assert.deepEqual([...named].sort(), names);
+});
+
 // Catches: large work going from its design doc to a plan with the review never offered (plugin spec 6.2).
 test('design names the panel and the plan as next steps', () => {
   const stop = readFileSync(join(SKILLS, 'design', 'SKILL.md'), 'utf8').split('## Stop')[1];

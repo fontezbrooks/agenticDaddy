@@ -17,6 +17,18 @@ Adapted files:
   in part from skills/brainstorming/SKILL.md
 - plugin/skills/troubleshoot/SKILL.md
   in part from skills/systematic-debugging/SKILL.md
+- plugin/skills/plan/SKILL.md
+  in part from skills/writing-plans/SKILL.md: the format of a plan
+- plugin/skills/implement/SKILL.md
+  in part from skills/subagent-driven-development/SKILL.md: rulings instead of stalls
+- plugin/skills/verify/SKILL.md
+  in part from skills/verification-before-completion/SKILL.md: run it fresh, read it,
+  then claim
+No file is copied for these: plugin/bin/commands/run.mjs runs a task's check and
+writes the record, as skills/executing-plans/scripts/task-done does.
+plugin/hooks/rules/load.mjs names the verbs at a session's start, as
+hooks/session-start does. plugin/tests/live/ tests the skills by what an agent does,
+as skills/writing-skills/SKILL.md and tests/explicit-skill-requests/ do.
 
 --------------------------------------------------------------------------------
 ecc (https://github.com/affaan-m/ECC)
@@ -62,7 +74,16 @@ Adapted files:
   in part from commands/learn-eval.md: what a new pattern is compared with
 The layout of plugin/rules/ (a common pack, language packs that extend it, paths
 front matter) follows rules/README.md.
-No file is copied for these: plugin/hooks/rules/learn.mjs and
+The size tiers in plugin/skills/plan/SKILL.md and plugin/skills/task/SKILL.md follow
+skills/orch-pipeline/SKILL.md. The recorded failing run (plugin/bin/commands/run.mjs)
+follows skills/tdd-workflow/SKILL.md.
+No file is copied for these, and each follows an idea of the file after it:
+- plugin/hooks/rules/guard.mjs, after scripts/hooks/block-no-verify.js and
+  scripts/hooks/gateguard-fact-force.js
+- plugin/hooks/lib/flags.mjs, after scripts/lib/hook-flags.js
+- plugin/hooks/dispatch.mjs, after scripts/hooks/posttooluse-dispatcher.js
+- plugin/hooks/rules/load.mjs, after scripts/hooks/session-start.js
+No file is copied for these either: plugin/hooks/rules/learn.mjs and
 plugin/hooks/learn-worker.mjs make model calls at a compaction, as
 scripts/hooks/pre-compact.js does, and after a turn that held something to
 learn. Theirs waits for it. Ours runs after the hook has returned.
@@ -77,16 +98,21 @@ Adapted files:
   agents/business-panel-experts.md: the lenses, and whose question each one puts
 - plugin/skills/panel/SKILL.md
   in part from commands/spec-panel.md: the three modes
+- plugin/skills/verify/SKILL.md
+  in part from agents/self-review.md: the four questions before a claim
 
 No other file is copied. These skills keep the command names and the argument habits
 (execute, --fix, --smart-commit) of the SuperClaude commands they replace. For
 save and load it is the command name only:
+- plugin/skills/brainstorm/SKILL.md, after commands/brainstorm.md
+- plugin/skills/implement/SKILL.md, after commands/implement.md
 - plugin/skills/design/SKILL.md, after commands/design.md
 - plugin/skills/task/SKILL.md, after commands/task.md
 - plugin/skills/git/SKILL.md, after commands/git.md
 - plugin/skills/troubleshoot/SKILL.md, after commands/troubleshoot.md
 - plugin/skills/save/SKILL.md, after commands/save.md
 - plugin/skills/load/SKILL.md, after commands/load.md
+plugin/bin/commands/doctor.mjs follows the idea of src/superclaude/cli/diagnostics/.
 
 --------------------------------------------------------------------------------
 Lyra (by Anand Tyagi, https://github.com/ananddtyagi, in the cc-marketplace repo)

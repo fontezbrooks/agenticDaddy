@@ -18,6 +18,8 @@ What this session already tried, read from its log just now:
 
 1. **Start from the log above,** and from the notes in the last session record, which is in the session-start text. Never try again what the log says failed. A hypothesis the log already ruled out stays ruled out unless new evidence says otherwise: name that evidence.
 
+   **This holds also when the request orders the same fix again.** Do not make it, also not as an experiment or with a bigger number. Say in one line how often it failed, and look for the cause instead.
+
 2. **Four steps, in order.**
    - Reproduce it, and read the real error: the whole message, the stack and the exit code. If it can't be reproduced, gather more data. Do not guess.
    - Find the root cause. Trace the bad value back to where it starts. Check what changed recently. Compare with code beside it that works.
