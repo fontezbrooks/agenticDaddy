@@ -196,7 +196,7 @@ On 17 December 2026 `node --test` ran 971 tests: 971 passed, none skipped. Each 
 
 [Ultracite](https://www.ultracite.ai) 8 does both, with Oxfmt and Oxlint. It needs [bun](https://bun.sh), and Node 22.22.2 or newer, or 24.15 or newer. Both hooks need one `bun install` in every clone and every worktree.
 
-In a new Orca worktree, `orca.yaml` runs it. Orca skips that script until a person has approved it once for this repository, and after each change to it; `--setup run` runs it without the approval. Everywhere else, run it yourself: git says nothing when its hook is missing.
+In a new Orca worktree, `orca.yaml` runs it. One exception: for a worker started with `orca orchestration worker-start`, Orca skips it until a person has approved the script in Orca, unless `--setup run` is passed. The start receipt says so. Everywhere else, run it yourself: git says nothing when its hook is missing.
 
 ```sh
 bun run fix      # fixes what it can, and lists the rest
