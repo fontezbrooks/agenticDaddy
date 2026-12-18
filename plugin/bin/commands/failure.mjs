@@ -15,7 +15,7 @@ const STOPPED = new Map([[130, 'INT'], [137, 'KILL'], [143, 'TERM']]);
 // The texts are from real runs (tests/ad-run.test.mjs), but for pnpm and go.
 const NEVER_RAN = [
   /^(?:\/bin\/)?(?:ba|z|da)?sh: .*(?:not found|Permission denied|syntax error|can(?:no|')t open).*$/im,
-  /^SyntaxError: .*(?=\n\s+at .*\(node:internal\/modules\/)/m, // node: a file doesn't parse, or an import names no export. Thrown by code that ran, it starts elsewhere
+  /^SyntaxError: .*(?=(?:\n\s+at internalCompileFunction .*)?\n\s+at .*\(node:internal\/modules\/)/m, // node (20.11 with one frame more): a file doesn't parse, or an import names no export. Thrown by code that ran, it starts elsewhere
   /^\s+Tests\s+no tests$/m, // vitest: the file didn't load
   /^Could not find '.*$/m, // node --test
   /^No test(?: file)?s found, exiting with code .*$/m, // jest, vitest
@@ -35,7 +35,7 @@ const NEVER_RAN = [
 
 // The line of a module that was missing when a file was loaded (node, bun, vitest, playwright).
 // Node's stack tells that from a module the code under test looked for when it ran: loading goes
-// through ModuleJob, the entry point or a CommonJS file's top level. Without a stack it is loading.
+// through esm/module_job, the entry point or a CommonJS file's top level. Without a stack it is loading.
 const NO_MODULE = /^error(?: \[\w+\])?: Cannot find (?:module|package) .*$(?![\s\S]*^\s+Tests\s+\d)/im;
 function moduleMissingAtLoad(output) {
   const found = output.match(NO_MODULE);
@@ -47,7 +47,7 @@ function moduleMissingAtLoad(output) {
   const end = after.findIndex((line, i) => i > first && !/^\s+at /.test(line));
   const frames = after.slice(first, end < 0 ? undefined : end);
   const own = frames.find((line) => !line.includes('node:'));
-  const isLoading = own ? own.includes('at Object.<anonymous> ') : frames.some((line) => /\bModuleJob\.|executeUserEntryPoint/.test(line));
+  const isLoading = own ? own.includes('at Object.<anonymous> ') : frames.some((line) => /\besm\/module_job:|executeUserEntryPoint/.test(line));
   return isLoading ? found[0] : undefined;
 }
 
@@ -63,8 +63,14 @@ function pythonFailedToLoad(output) {
   return calls.length && calls.every(([, , name]) => name === undefined || name === '<module>') ? found[0] : undefined;
 }
 
+// Node 20 and 22 print TAP when nobody watches. What a test file wrote itself, the error of a file
+// that didn't load too, then stands behind "# ". Without that it reads like every other run.
+const IS_TAP = /^TAP version \d+$/m;
+const withoutTap = (output) => (IS_TAP.test(output) ? output.replace(/^# /gm, '') : output);
+
 // Why a failing run is no failing test, or null when it is one.
-export function reasonNotRed(exit, output) {
+export function reasonNotRed(exit, printed) {
+  const output = withoutTap(printed);
   const lines = output.split('\n').map((line) => line.trim()).filter(Boolean);
   if (exit === 127) return `The check's command was not found (exit 127): ${lines.at(-1) ?? ''}`;
   if (exit === 126) return `The check's command can't be run (exit 126): ${lines.at(-1) ?? ''}`;
