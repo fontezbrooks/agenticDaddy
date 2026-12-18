@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { basename, join } from 'node:path';
-import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
+import { chmodSync, cpSync, readFileSync, readdirSync, rmSync, existsSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { PLUGIN, dispatch, env, fixture, git, gitRepo, snapshot, tmp, write, SESSION } from './helpers.mjs';
 
@@ -201,14 +201,15 @@ const skillText = (path) => {
   return existsSync(file) ? readFileSync(file, 'utf8') : '';
 };
 const fenced = (text, language) => text.match(new RegExp(`^\`\`\`${language}\\n([\\s\\S]*?)^\`\`\`$`, 'm'))?.[1] ?? '';
-// Claude Code puts the words of the request in place of $0, $1 and so on, also inside a command in the text.
-const typedWith = (text, ...args) => text.replace(/\$(\d)/g, (placeholder, n) => args[n] ?? placeholder);
-const LOOK = typedWith(fenced(skillText('index/SKILL.md'), 'sh'), 'the', 'request', 'has', 'words');
+// Claude Code puts the plugin's folder in place of its variable when it loads the text.
+const lookLine = (plugin) => fenced(skillText('index/SKILL.md'), 'sh').replaceAll('${CLAUDE_PLUGIN_ROOT}', plugin);
+const LOOK = lookLine(PLUGIN);
+const SHELLS = ['sh', 'bash', 'zsh', 'dash'].filter((shell) => spawnSync(shell, ['-c', 'true']).status === 0);
 const TEMPLATE = fenced(skillText('index/SKILL.md'), 'markdown');
 
 // What the look prints: the path of the index, its state, and the lines under the state.
-function look(cwd, home, shell = 'sh') {
-  const r = spawnSync(shell, ['-c', LOOK], { cwd, env: env(home), encoding: 'utf8' });
+function look(cwd, home, shell = 'sh', args = ['-c', LOOK]) {
+  const r = spawnSync(shell, args, { cwd, env: env(home), encoding: 'utf8' });
   const lines = r.stdout.trimEnd().split('\n');
   const value = (label) => lines.find((line) => line.startsWith(`${label}: `))?.slice(label.length + 2) ?? null;
   return { status: r.status, stderr: r.stderr, path: value('Index'), state: value('State'), rest: lines.slice(lines.findIndex((line) => line.startsWith('State: ')) + 1) };
@@ -231,6 +232,24 @@ function commitAll(cwd) {
   git(cwd, 'add', '-A');
   git(cwd, 'commit', '-qm', 'more');
 }
+
+// In a paid run the model typed a shorter version of the block that stood here, and lost three of its checks.
+// Catches: a block to shorten, and a call that needs an executable bit, a path with no space in it, or the plugin's
+// folder as the working folder.
+test('index: the look is one line, and it runs from an installed copy, in each shell a person may have', () => {
+  assert.equal(LOOK.trimEnd().split('\n').length, 1, LOOK);
+  const { cwd, home, path } = indexed();
+  const installed = join(tmp(), 'plug ins', 'ad', '0.9.0');
+  cpSync(PLUGIN, installed, { recursive: true, filter: (from) => !from.startsWith(join(PLUGIN, 'tests')) });
+  const script = join(installed, 'skills', 'index', 'look.sh');
+  chmodSync(script, 0o444);
+  for (const shell of SHELLS) {
+    const seen = look(join(cwd, 'src'), home, shell, ['-c', lookLine(installed)]);
+    assert.deepEqual(seen, { status: 0, stderr: '', path, state: 'fresh', rest: [] }, shell);
+  }
+  rmSync(script);
+  assert.equal(look(cwd, home, 'sh', ['-c', lookLine(installed)]).state, null, 'the copy ran, and not the one here');
+});
 
 // Catches: an index an agent commits by accident, because the look or its path is inside the repo.
 test('index: with none made yet the look says so, names a file outside the repo and changes nothing', () => {
@@ -352,15 +371,14 @@ test('index: outside a git repository, and in one with no commit, the look says 
   }
 });
 
-// Catches: a line that only one shell reads. The Bash tool runs the person's own shell, zsh on a Mac.
-test('index: every shell on this machine prints the same', () => {
+// Catches: a line that only one shell reads. `sh` is bash on a Mac and dash on many Linux systems.
+test('index: every shell on this machine that can stand in for sh prints the same', () => {
   const { cwd, home } = indexed();
   write(join(cwd, 'src', 'b.ts'), '');
   commitAll(cwd);
-  const shells = ['sh', 'bash', 'zsh', 'dash'].filter((shell) => spawnSync(shell, ['-c', 'true']).status === 0);
   const want = look(cwd, home);
   assert.deepEqual(want.rest.slice(1), ['A\tsrc/b.ts']);
-  for (const shell of shells) assert.deepEqual(look(cwd, home, shell), want, shell);
+  for (const shell of SHELLS) assert.deepEqual(look(cwd, home, shell, [join(SKILLS, 'index', 'look.sh')]), want, shell);
 });
 
 // A tool a skill switches off stays off for the rest of the turn, and an unattended job is one turn.
