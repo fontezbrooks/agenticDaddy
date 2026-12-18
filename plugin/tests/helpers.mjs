@@ -98,11 +98,14 @@ export function plansDir(home, project) {
 
 // --- phase 4: what is on disk ---
 
+// The folder of an entry that readdirSync lists. Node has parentPath from 20.12 on, and the plugin runs on 20.11.
+export const folderOf = (entry) => entry.parentPath ?? entry.path;
+
 // Every folder and file under `dir`: a folder as "dir", a file as a hash of its bytes. Two
 // snapshots are equal only when nothing was added, removed or changed.
 export function snapshot(dir) {
   if (!existsSync(dir)) return {};
   return Object.fromEntries(readdirSync(dir, { recursive: true, withFileTypes: true })
-    .map((entry) => [join(entry.parentPath, entry.name), entry.isDirectory() ? 'dir' : createHash('sha256').update(readFileSync(join(entry.parentPath, entry.name))).digest('hex')])
+    .map((entry) => [join(folderOf(entry), entry.name), entry.isDirectory() ? 'dir' : createHash('sha256').update(readFileSync(join(folderOf(entry), entry.name))).digest('hex')])
     .sort(([a], [b]) => (a < b ? -1 : 1)));
 }

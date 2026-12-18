@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { join, basename } from 'node:path';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { memory } from '../memory/index.mjs';
-import { ad, gitRepo, tmp, write } from './helpers.mjs';
+import { ad, folderOf, gitRepo, tmp, write } from './helpers.mjs';
 
 const FILES = { AGENTICDADDY_MEMORY: 'files' };
 const TOKEN = 'ghp_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789';
@@ -15,7 +15,7 @@ const store = (home, cwd, name = 'files') => memory({ cwd, env: { HOME: home, AG
 const keys = async (home, cwd, scope) => (await (await store(home, cwd)).list({ scope })).map((entry) => entry.key).sort();
 
 // Every file under a folder, as relative paths.
-const files = (dir) => (existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name).slice(dir.length + 1)).sort() : []);
+const files = (dir) => (existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(folderOf(e), e.name).slice(dir.length + 1)).sort() : []);
 
 test('remember writes ad/notes/<slug> in the project scope, and the text reads back', async () => {
   const [home, repo] = [tmp(), gitRepo()];

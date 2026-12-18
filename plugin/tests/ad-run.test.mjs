@@ -306,6 +306,10 @@ test('red refuses a node test that never ran: no such file, a module or an expor
     ['no module', `node --test ${t}`, { [t]: test1("import { slug } from '../src/slug.mjs';", ASSERTS) }],
     ['no export', `node --test ${t}`, { [t]: test1("import { slug } from '../src/slug.mjs';", ASSERTS), 'src/slug.mjs': 'export const other = 1;\n' }],
     ['does not parse', `node --test ${t}`, { [t]: test1("import { slug } from '../src/slug.mjs';", 'test("slug", () => {'), 'src/slug.mjs': SLUG }],
+    // Node 20 and 22 print TAP when nobody watches: what the test file itself wrote stands behind "# ".
+    ['no module, in TAP', `node --test --test-reporter=tap ${t}`, { [t]: test1("import { slug } from '../src/slug.mjs';", ASSERTS) }],
+    ['no export, in TAP', `node --test --test-reporter=tap ${t}`, { [t]: test1("import { slug } from '../src/slug.mjs';", ASSERTS), 'src/slug.mjs': 'export const other = 1;\n' }],
+    ['does not parse, in TAP', `node --test --test-reporter=tap ${t}`, { [t]: test1("import { slug } from '../src/slug.mjs';", 'test("slug", () => {'), 'src/slug.mjs': SLUG }],
     ['a package that is not there', 'node check.mjs', { 'check.mjs': "import 'package-that-is-gone';\n" }],
     ['a CommonJS module that is not there', 'node check.cjs', { 'check.cjs': "const { slug } = require('./src/slug.cjs');\nslug();\n" }],
     ['a script that does not parse', 'node check.mjs', { 'check.mjs': 'const a = ;\n' }],
@@ -328,9 +332,11 @@ test('red records a test that ran and failed, also when the code it tests could 
     ['a module the code loads late', { 'src/slug.mjs': "export const slug = async () => { await import('./plugin-that-is-gone.mjs'); };\n", [t]: test1(imports, "test('slug loads its plugin', async () => { await slug('a'); });") }],
     ['a JSON text', { 'src/slug.mjs': 'export const slug = (text) => JSON.parse(text);\n' }],
   ]) {
-    const r = redOn(`node --test ${t}`, { [t]: test1(imports, ASSERTS), ...files });
-    assert.equal(r.status, 0, `${what}: ${r.stderr}`);
-    assert.match(r.after, /^  Red: \S+ exit 1 ✖ slug /m, what);
+    for (const check of [`node --test ${t}`, `node --test --test-reporter=tap ${t}`]) {
+      const r = redOn(check, { [t]: test1(imports, ASSERTS), ...files });
+      assert.equal(r.status, 0, `${what}: ${r.stderr}`);
+      assert.match(r.after, /^  Red: \S+ exit 1 (?:✖|not ok 1 -) slug /m, what);
+    }
   }
   // A script with no runner: an uncaught SyntaxError from the code under test is the failure it was written to show.
   const parser = "export function parse(text) {\n  throw new SyntaxError(`Unexpected ${text}`);\n}\n";
@@ -339,6 +345,7 @@ test('red records a test that ran and failed, also when the code it tests could 
     ['a parser of their own', "import { parse } from './src/parse.mjs';\nparse('valid input');\n"],
     ['new RegExp', "new RegExp('(');\n"],
     ['new Function', "new Function('}');\n"],
+    ['vm.compileFunction', "import vm from 'node:vm';\nvm.compileFunction('}');\n"],
   ]) {
     const r = redOn('node check.mjs', { 'check.mjs': script, 'src/parse.mjs': parser });
     assert.equal(r.status, 0, `${what}: ${r.stderr}`);
