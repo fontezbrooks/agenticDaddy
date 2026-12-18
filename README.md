@@ -2,7 +2,7 @@
   <img src="docs/banner.svg" alt="agenticDaddy" width="560">
 </h1>
 
-<h4 align="center">My agentic framework and harness: a Claude Code plugin with the same rules in every session, and 13 /ad: commands.</h4>
+<h4 align="center">My agentic framework and harness: a Claude Code plugin with the same rules in every session, and 14 /ad: commands.</h4>
 
 <p align="center">
   <img src="https://img.shields.io/badge/licence-MIT-blue?style=flat-square" alt="Licence: MIT">
@@ -66,6 +66,7 @@ On 17 December 2026 it runs on my Mac in the `observe` profile, `ad.mjs doctor` 
 | Have one whole job done, start to finish | `/ad:task add a discount to the cart, with tests` |
 | See a plan first, then approve it | `/ad:plan add a discount to the cart`, then `/ad:implement` |
 | Build something big | `/ad:design accounts`, then `/ad:panel`, `/ad:plan`, `/ad:implement` |
+| Find your way in a repo you don't know | `/ad:index` |
 | Know why something fails | `/ad:troubleshoot the sync test fails` |
 | Have it fixed too | `/ad:troubleshoot --fix the sync test fails` |
 | Have proof that it works | `/ad:verify` |
@@ -94,7 +95,7 @@ On 17 December 2026 it runs on my Mac in the `observe` profile, `ad.mjs doctor` 
 
 The parts are `load`, `guard`, `edits`, `verify`, `save`, `verb`, `learn`, `tell`, `enhance` and `who`. In every profile a plan's own checks go through the `guard` rules.
 
-After removing it, your files are still there: `~/.claude/agenticdaddy/` (records, plans, logs), the learned skills in `~/.claude/skills/learned-*`, and the memories in `.serena/memories/ad/` or `~/.serena/memories/global/ad/`.
+After removing it, your files are still there: `~/.claude/agenticdaddy/` (records, plans, repo maps, logs), the learned skills in `~/.claude/skills/learned-*`, and the memories in `.serena/memories/ad/` or `~/.serena/memories/global/ad/`.
 
 ### When something is wrong
 
@@ -116,7 +117,8 @@ It changes nothing and calls no model.
 | `/ad:plan <change>` | Writes a plan with tasks, tests and checks | No |
 | `/ad:implement` | Approves the waiting plan and runs it, task by task | Yes |
 | `/ad:implement <job>` | Does this job now. A waiting plan is left alone | Yes |
-| `/ad:task <job>` | One job from start to finish: plan, change, test, proof | Yes |
+| `/ad:task <job>` | One job from start to finish: five questions first, then plan, change, test, proof | Yes |
+| `/ad:index` | Reads a short map of the repo, and makes one when there is none or it is stale. The map is kept outside the repo | No |
 | `/ad:troubleshoot <problem>` | Finds the cause. With `--fix` it repairs it | Only with `--fix` |
 | `/ad:verify` | Runs the checks now and shows the result. `--review` adds a reviewer | To fix what fails |
 | `/ad:git` | Commits this session's files, and nothing else. Pushes only when you say so | No |
@@ -148,6 +150,8 @@ Only you can start `git`, `save` and `rules`. Claude may start the others when t
 | Standard | Waits for your `/ad:implement`. A typed `/ad:task` approves one, for its own turn only |
 | Large | Always waits for your `/ad:implement` |
 
+Before a described job gets its size, `/ad:task` and `/ad:plan` answer [five questions](plugin/skills/task/before-you-build.md): is the result clear, is it still missing, where does it belong, is the request right about the repo, and how do the things from outside behave. When an answer is open, Claude asks you, or takes the safe option and reports it when nobody is there.
+
 A task is ticked by a script, after the script ran its check. A new test must fail first. Plans are in `~/.claude/agenticdaddy/plans/`, not in your repo.
 
 ## Limits
@@ -155,6 +159,7 @@ A task is ticked by a script, after the script ran its check. A new test must fa
 - It runs in Claude Code only. claude.ai refuses a plugin with a `bin/` folder (`claude plugin validate`, 17 December 2026).
 - Learning is paid: each run is a `claude -p` call on your login, capped at $0.50.
 - Nothing runs the tests on a push: there is no CI. The live tests are started by hand, and cost money.
+- The map of `/ad:index` is written by Claude. A command checks its commit, its size, the files it was read from and the shape of known keys, and nothing checks that each line is right. What it saves is not measured.
 - A scheduled Orca automation counts as a person unless its prompt starts with one sentence ([Who is there](docs/who-is-there.md)).
 - `plugin/enhancer/chatgpt.md` is there and unused.
 
@@ -164,7 +169,7 @@ Node 20.11 or newer, with no packages. The commands are skills in Markdown; the 
 
 - **One dispatcher.** Claude Code calls `hooks/dispatch.mjs` for nine events. It runs the parts for that event in order, as the profile and the switches allow (`hooks/lib/flags.mjs`).
 - **A script keeps the state, not the model.** `ad.mjs plan new` writes a plan and checks its format and size. `ad.mjs red` records that a new test failed first, and `ad.mjs done` ticks a task only when its check exits 0.
-- **Your repo stays clean.** State, plans, session records and logs are in `~/.claude/agenticdaddy/`. Memories are Markdown files in Serena's memory folders.
+- **Your repo stays clean.** State, plans, session records, repo maps and logs are in `~/.claude/agenticdaddy/`. Memories are Markdown files in Serena's memory folders.
 - **Learning is fenced.** A run starts after the hook has returned, as `claude -p` with no tools, no MCP servers and none of your settings. Keys, tokens and passwords are masked first (`hooks/lib/mask.mjs`), and Node refuses a skill that is not safe.
 
 ```
@@ -172,7 +177,7 @@ plugin/
   .claude-plugin/plugin.json   version and options: profile, disabled, memory, learn_*
   hooks/                       hooks.json, dispatch.mjs, rules/ (one file per part), lib/
   bin/ad.mjs, bin/commands/    the command line that the skills and you call
-  skills/<name>/SKILL.md       the thirteen commands
+  skills/<name>/SKILL.md       the fourteen commands
   memory/, enhancer/, rules/   memory backends, the enhancer's text, coding-rule packs
   tests/                       node --test; tests/live/ runs real sessions, by hand
 ```
@@ -184,7 +189,7 @@ For whoever changes it. From the `plugin/` folder:
 ```
 node --test                          every test that needs no model
 node tests/cost.mjs                  how long each hook takes
-node tests/live/run.mjs triggers     does a plain request start the right command? 13 paid runs, about $1
+node tests/live/run.mjs triggers     does a plain request start the right command? 14 paid runs, about $1
 node tests/live/run.mjs pressure     do the commands hold under pressure, beside a control without the plugin? 50 paid runs, about $3.50
 ```
 

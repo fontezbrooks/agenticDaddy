@@ -100,6 +100,12 @@ Adapted files:
   in part from commands/spec-panel.md: the three modes
 - plugin/skills/verify/SKILL.md
   in part from agents/self-review.md: the four questions before a claim
+- plugin/skills/task/before-you-build.md
+  in part from skills/confidence-check/SKILL.md: five questions before a build. The
+  questions are our own but for two: is it there already, and what do the docs say
+- plugin/skills/index/SKILL.md
+  in part from commands/index-repo.md and agents/repo-index.md: a short map of a
+  repository that is made again when it is stale, and some of its headings
 
 No other file is copied. These skills keep the command names and the argument habits
 (execute, --fix, --smart-commit) of the SuperClaude commands they replace. For
