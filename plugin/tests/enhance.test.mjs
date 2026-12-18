@@ -7,7 +7,7 @@ import { existsSync, readFileSync, readdirSync, cpSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { saveLearned } from '../hooks/lib/learned.mjs';
 import { typedByPerson } from '../hooks/lib/prompt.mjs';
-import { PLUGIN, SESSION, tmp, dispatch, env, readState, writeState, fixture } from './helpers.mjs';
+import { PLUGIN, SESSION, tmp, dispatch, env, folderOf, readState, writeState, fixture } from './helpers.mjs';
 
 const CLAUDE = join(PLUGIN, 'enhancer', 'claude.md');
 const CHATGPT = join(PLUGIN, 'enhancer', 'chatgpt.md');
@@ -316,7 +316,7 @@ test('neither file offers a style, a target, a greeting or another platform', ()
 // The ChatGPT version is kept and not used. Catches: something in the plugin that starts to load it.
 test('nothing in the plugin names the ChatGPT file, and no hook prints its text', () => {
   const shipped = readdirSync(PLUGIN, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name))
+    .filter((entry) => entry.isFile()).map((entry) => join(folderOf(entry), entry.name))
     .filter((path) => path !== CHATGPT && !path.startsWith(join(PLUGIN, 'tests')));
   assert.ok(shipped.includes(CLAUDE));
   for (const path of shipped) assert.equal(/chatgpt/i.test(readFileSync(path, 'utf8')), false, path);

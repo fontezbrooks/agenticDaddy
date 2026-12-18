@@ -170,10 +170,11 @@ test('a stub that exits 1 leaves the skills folder unchanged, logs it, removes t
 
 test('a stub that sleeps past the timer is killed, and the same four things hold', () => {
   const home = tmp();
-  const s = stub({ sleep: 5000 });
+  const s = stub({ sleep: 30_000 });
   const started = Date.now();
-  assert.equal(run(home, event('PreCompact', transcript()), { ...s.extra, AGENTICDADDY_LEARN_TIMEOUT_MS: '300' }).status, 0);
-  assert.ok(Date.now() - started < 3000, 'the worker waited for the stub');
+  // Long enough for the stub to start and write down its call on a busy machine: 300 ms was not.
+  assert.equal(run(home, event('PreCompact', transcript()), { ...s.extra, AGENTICDADDY_LEARN_TIMEOUT_MS: '3000' }).status, 0);
+  assert.ok(Date.now() - started < 20_000, 'the worker waited for the stub');
   failedRun(home, s, /^timed out$/);
   assert.equal(log(home)[0].cost, 0.5); // nobody can say what it cost, so the month's limit counts its cap
 });
