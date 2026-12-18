@@ -194,7 +194,9 @@ On 17 December 2026 `node --test` ran 971 tests: 971 passed, none skipped. Each 
 
 ### Formatting and linting
 
-[Ultracite](https://www.ultracite.ai) 8 does both, with Oxfmt and Oxlint. It needs [bun](https://bun.sh), and Node 22.22.2 or newer, or 24.15 or newer. Run `bun install` once in every clone and every worktree: without it neither hook works.
+[Ultracite](https://www.ultracite.ai) 8 does both, with Oxfmt and Oxlint. It needs [bun](https://bun.sh), and Node 22.22.2 or newer, or 24.15 or newer. Both hooks need one `bun install` in every clone and every worktree.
+
+In a new Orca worktree, `orca.yaml` runs it. Orca skips that script until a person has approved it once for this repository, and after each change to it; `--setup run` runs it without the approval. Everywhere else, run it yourself: git says nothing when its hook is missing.
 
 ```sh
 bun run fix      # fixes what it can, and lists the rest
