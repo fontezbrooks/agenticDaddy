@@ -197,6 +197,8 @@ The live tests run in scratch repos with a temporary home. Run them before a ver
 
 On 18 December 2026 `node --test` ran 987 tests: 987 passed, none skipped. Each test gets its own temporary `HOME`, so nothing of yours is touched.
 
+On every pull request and every push to `main`, [CI](.github/workflows/check.yml) runs `bun run check` on Node 22.22.2 and `node --test` on Node 20.11.0, the oldest each supports, and never the live tests.
+
 ### Formatting and linting
 
 [Ultracite](https://www.ultracite.ai) 8 does both, with Oxfmt and Oxlint. It needs [bun](https://bun.sh), and Node 22.22.2 or newer, or 24.15 or newer. Both hooks need one `bun install` in every clone and every worktree.
