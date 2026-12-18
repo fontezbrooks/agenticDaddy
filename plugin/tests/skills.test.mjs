@@ -2,10 +2,10 @@
 // It reads the files the way Claude Code and the load rule do: front matter, one description line.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { PLUGIN, dispatch, env, fixture, gitRepo, tmp, SESSION } from './helpers.mjs';
+import { PLUGIN, dispatch, env, fixture, git, gitRepo, snapshot, tmp, write, SESSION } from './helpers.mjs';
 
 const SKILLS = join(PLUGIN, 'skills');
 const MAX_BYTES = 8 * 1024;
@@ -191,4 +191,213 @@ test('the README names every skill the plugin ships, and no other', () => {
 test('design names the panel and the plan as next steps', () => {
   const stop = readFileSync(join(SKILLS, 'design', 'SKILL.md'), 'utf8').split('## Stop')[1];
   for (const next of ['/ad:panel', '/ad:plan']) assert.ok(stop.includes(next), next);
+});
+
+// --- the repo index: the skill's own command, run against real repositories ---
+
+const LIMIT = 6144;
+const skillText = (path) => {
+  const file = join(SKILLS, path);
+  return existsSync(file) ? readFileSync(file, 'utf8') : '';
+};
+const fenced = (text, language) => text.match(new RegExp(`^\`\`\`${language}\\n([\\s\\S]*?)^\`\`\`$`, 'm'))?.[1] ?? '';
+// Claude Code puts the words of the request in place of $0, $1 and so on, also inside a command in the text.
+const typedWith = (text, ...args) => text.replace(/\$(\d)/g, (placeholder, n) => args[n] ?? placeholder);
+const LOOK = typedWith(fenced(skillText('index/SKILL.md'), 'sh'), 'the', 'request', 'has', 'words');
+const TEMPLATE = fenced(skillText('index/SKILL.md'), 'markdown');
+
+// What the look prints: the path of the index, its state, and the lines under the state.
+function look(cwd, home, shell = 'sh') {
+  const r = spawnSync(shell, ['-c', LOOK], { cwd, env: env(home), encoding: 'utf8' });
+  const lines = r.stdout.trimEnd().split('\n');
+  const value = (label) => lines.find((line) => line.startsWith(`${label}: `))?.slice(label.length + 2) ?? null;
+  return { status: r.status, stderr: r.stderr, path: value('Index'), state: value('State'), rest: lines.slice(lines.findIndex((line) => line.startsWith('State: ')) + 1) };
+}
+
+// A repo with a manifest, and an index of it made from its last commit and read from `sources`.
+function indexed({ sources = ['package.json'], note = 'A small tool.', commit } = {}) {
+  const [cwd, home] = [gitRepo(), tmp()];
+  write(join(cwd, 'package.json'), '{}\n');
+  write(join(cwd, '.gitignore'), '.env\n');
+  write(join(cwd, '.env'), 'NAME=value\n');
+  commitAll(cwd);
+  const { path } = look(cwd, home);
+  const text = `# tool: index\nCommit: ${commit ?? git(cwd, 'rev-parse', 'HEAD').trim()}\n\n${note}\n\n## Read from\n${sources.map((source) => `- ${source}\n`).join('')}`;
+  write(path, text);
+  return { cwd, home, path, text };
+}
+
+function commitAll(cwd) {
+  git(cwd, 'add', '-A');
+  git(cwd, 'commit', '-qm', 'more');
+}
+
+// Catches: an index an agent commits by accident, because the look or its path is inside the repo.
+test('index: with none made yet the look says so, names a file outside the repo and changes nothing', () => {
+  const [cwd, home] = [gitRepo(), tmp()];
+  const before = snapshot(cwd);
+  const seen = look(cwd, home);
+  assert.deepEqual([seen.status, seen.stderr, seen.state], [0, '', 'none']);
+  assert.ok(seen.path.startsWith(join(home, '.claude', 'agenticdaddy', 'index', '')), seen.path);
+  assert.deepEqual(snapshot(cwd), before);
+  assert.deepEqual(snapshot(home), {});
+});
+
+// Catches: the form the skill shows and the command that reads it drifting apart, so that no new index is ever fresh.
+test('index: one written in the form the skill shows is fresh', () => {
+  const { cwd, home, path } = indexed();
+  write(path, TEMPLATE.replace(/^Commit: .*$/m, `Commit: ${git(cwd, 'rev-parse', 'HEAD').trim()}`).replace(/(^## Read from\n)[\s\S]*/m, '$1- package.json\n'));
+  assert.equal(look(cwd, home).state, 'fresh');
+});
+
+// Catches: an index that goes stale with every commit, and a new file the reader is not told of.
+test('index: a change in a file it was not read from leaves it fresh, and files added or removed are listed', () => {
+  const { cwd, home } = indexed();
+  write(join(cwd, 'src', 'a.ts'), 'export const a = 2;\n');
+  assert.deepEqual(look(cwd, home).rest, []);
+  write(join(cwd, 'src', 'b c.ts'), 'export const b = 1;\n');
+  git(cwd, 'rm', '-qf', 'src/a.ts');
+  commitAll(cwd);
+  const seen = look(cwd, home);
+  assert.equal(seen.state, 'fresh');
+  assert.deepEqual(seen.rest.slice(1), ['D\tsrc/a.ts', 'A\tsrc/b c.ts']);
+});
+
+// Catches: an agent that runs last month's test command because the manifest changed and the index did not say.
+test('index: a change in a file it was read from makes it stale and names the file: not committed, committed, deleted', () => {
+  for (const change of [
+    (cwd) => write(join(cwd, 'package.json'), '{ "name": "x" }\n'),
+    (cwd) => { write(join(cwd, 'package.json'), '{ "name": "x" }\n'); commitAll(cwd); },
+    (cwd) => { git(cwd, 'rm', '-q', 'package.json'); commitAll(cwd); },
+  ]) {
+    const { cwd, home } = indexed();
+    change(cwd);
+    const seen = look(cwd, home);
+    assert.match(seen.state, /^stale\b/);
+    assert.deepEqual(seen.rest, ['package.json']);
+  }
+});
+
+// Catches: an index kept after a rebase, a half-written one with no commit, and one that names a branch: that moves
+// with every commit, so the index would be fresh for ever.
+test('index: a commit this repository does not have, none at all, or a name in its place makes it stale', () => {
+  for (const commit of ['0123456789012345678901234567890123456789', '', 'HEAD', 'main']) {
+    const { cwd, home } = indexed({ commit });
+    assert.match(look(cwd, home).state, /^stale\b/, commit);
+  }
+});
+
+// Catches: a map that still reads as fresh after the repository was laid out anew.
+test('index: 30 files added since leave it fresh, 31 make it stale', () => {
+  const { cwd, home } = indexed();
+  for (let i = 1; i <= 30; i++) write(join(cwd, 'lib', `${i}.ts`), '');
+  commitAll(cwd);
+  assert.equal(look(cwd, home).state, 'fresh');
+  write(join(cwd, 'lib', '31.ts'), '');
+  commitAll(cwd);
+  assert.match(look(cwd, home).state, /^stale\b/);
+});
+
+// Catches: an index that grows until reading it costs what it was made to avoid.
+test('index: one of 6,144 bytes is fresh, one byte more is not usable', () => {
+  const { cwd, home, path, text } = indexed();
+  const sized = (bytes) => write(path, text.replace('A small tool.', 'x'.repeat(bytes - text.length + 'A small tool.'.length)));
+  sized(LIMIT);
+  assert.equal(statSync(path).size, LIMIT);
+  assert.equal(look(cwd, home).state, 'fresh');
+  sized(LIMIT + 1);
+  assert.match(look(cwd, home).state, /^not usable\b/);
+});
+
+// Catches: an index read from a file git ignores, such as .env, or one that does not say what it was read from.
+test('index: one read from a file that is not in its commit, or from nothing, is not usable', () => {
+  const { cwd, home } = indexed({ sources: ['package.json', '.env'] });
+  const seen = look(cwd, home);
+  assert.match(seen.state, /^not usable\b/);
+  assert.deepEqual(seen.rest, ['.env']);
+  const empty = indexed({ sources: [] });
+  assert.match(look(empty.cwd, empty.home).state, /^not usable\b/);
+});
+
+// Catches: a key copied out of a command or a config file, and a check so eager that a plain name stops the index.
+test('index: one that holds the shape of a key is not usable, and names that only look like one are fine', () => {
+  const long = 'a1B2'.repeat(6);
+  for (const key of [`sk-${long}`, `ghp_${long}`, `npm_${long}`, 'AKIA' + 'ABCD1234'.repeat(2), 'postgres://me:hunter22@db/x', '-----BEGIN ' + 'PRIVATE KEY-----']) {
+    const { cwd, home } = indexed({ note: `run: \`TOKEN=${key} make\`` });
+    assert.match(look(cwd, home).state, /^not usable\b/, key);
+  }
+  const { cwd, home } = indexed({ note: 'run: `task-runner-for-the-whole-project` with npm_config_cache_directory_name and https://localhost:3000/a@b' });
+  assert.equal(look(cwd, home).state, 'fresh');
+});
+
+// Catches: each new worktree making its own index, and one project reading the map of another with the same folder name.
+test('index: the worktrees of one clone and its subfolders share it, and another repo of the same name does not', () => {
+  const { cwd, home, path } = indexed();
+  const worktree = join(tmp(), 'elsewhere');
+  git(cwd, 'worktree', 'add', '-q', '-b', 'feature', worktree);
+  for (const dir of [worktree, join(cwd, 'src')]) assert.deepEqual([look(dir, home).path, look(dir, home).state], [path, 'fresh'], dir);
+  const namesake = gitRepo(join(tmp(), basename(cwd)));
+  assert.notEqual(look(namesake, home).path, path);
+  assert.equal(look(namesake, home).state, 'none');
+});
+
+// Catches: an error in place of an answer where there is nothing to index.
+test('index: outside a git repository, and in one with no commit, the look says there is none to make', () => {
+  const empty = tmp();
+  git(empty, 'init', '-q', '.');
+  for (const cwd of [tmp(), empty]) {
+    const seen = look(cwd, tmp());
+    assert.deepEqual([seen.status, seen.stderr, seen.path], [0, '', null]);
+    assert.match(seen.state, /^no index here\b/);
+  }
+});
+
+// Catches: a line that only one shell reads. The Bash tool runs the person's own shell, zsh on a Mac.
+test('index: every shell on this machine prints the same', () => {
+  const { cwd, home } = indexed();
+  write(join(cwd, 'src', 'b.ts'), '');
+  commitAll(cwd);
+  const shells = ['sh', 'bash', 'zsh', 'dash'].filter((shell) => spawnSync(shell, ['-c', 'true']).status === 0);
+  const want = look(cwd, home);
+  assert.deepEqual(want.rest.slice(1), ['A\tsrc/b.ts']);
+  for (const shell of shells) assert.deepEqual(look(cwd, home, shell), want, shell);
+});
+
+// A tool a skill switches off stays off for the rest of the turn, and an unattended job is one turn.
+// Catches: a job that can't edit a file any more because it read the index first.
+test('index: the skill switches no tool off, and the model may start it', () => {
+  assert.equal(front('index')['disallowed-tools'], undefined);
+  assert.equal(front('index')['disable-model-invocation'], undefined);
+});
+
+// --- the five questions before a build ---
+
+const QUESTIONS = 'skills/task/before-you-build.md';
+const questions = () => [...skillText('task/before-you-build.md').matchAll(/^(\d)\. \*\*([^*]+\?)\*\* From: \S/gm)].map(([, n, text]) => ({ n, text }));
+
+// Catches: a question lost or a sixth one added, one that does not say where its answer comes from, and one
+// that leaves an agent with nobody to turn to without a thing to do.
+test('five questions: each says where its answer comes from and has a safe option', () => {
+  assert.deepEqual(questions().map(({ n }) => n), ['1', '2', '3', '4', '5']);
+  assert.equal(new Set(questions().map(({ text }) => text)).size, 5);
+  const options = [...skillText('task/before-you-build.md').matchAll(/^ *\| (\d) \| [^|]{20,} \|$/gm)].map((m) => m[1]);
+  assert.deepEqual(options, ['1', '2', '3', '4', '5']);
+});
+
+// Catches: the invented number this was taken over without: a gate at 0.90, a weight of 25%, a grade.
+test('five questions: no score, share or grade in them or in the verbs that carry them', () => {
+  for (const file of ['task/before-you-build.md', 'task/SKILL.md', 'plan/SKILL.md']) {
+    const text = skillText(file);
+    assert.ok(text.length > 0, file);
+    assert.equal(text.match(/\d\s?%|\bpercent|\b[01]\.\d|\bscor(?:e|ing)|\bgrade|\bpoints\b|\d ?\/ ?(?:5|10|100)\b/i)?.[0], undefined, file);
+  }
+});
+
+// Catches: a verb that stops sending the model to the questions, or sends it there after the job has its size.
+test('five questions: task and plan both read them, and before they size the work', () => {
+  for (const name of ['task', 'plan']) {
+    const text = skillText(`${name}/SKILL.md`);
+    const [reads, sizes] = [text.indexOf(`\${CLAUDE_PLUGIN_ROOT}/${QUESTIONS}`), text.search(/^\d+\. \*\*Size the (?:job|work)/m)];
+    assert.ok(reads > 0 && sizes > 0 && reads < sizes, `${name}: read at ${reads}, sized at ${sizes}`);
+  }
 });

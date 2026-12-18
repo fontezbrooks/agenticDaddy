@@ -15,6 +15,8 @@ Request: $ARGUMENTS
 
 1. **Read the code first.** Open the files the change touches and the tests beside them before sizing or writing anything. Run `ad.mjs plan status` to see whether a plan is already open for this worktree.
 
+   When the request describes a job, also answer the five questions in `${CLAUDE_PLUGIN_ROOT}/skills/task/before-you-build.md` before sizing, one line each. Not again when this run answered them already, as `/ad:task` does, and not for what this conversation decided.
+
 2. **Size the work.**
 
    | Size | Test | What happens |
