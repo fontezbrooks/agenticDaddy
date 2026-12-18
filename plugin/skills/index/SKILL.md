@@ -49,7 +49,7 @@ $changed"
    | State | Do this |
    |---|---|
    | fresh | Read the file at the path after `Index:`. The lines under the state are newer than the file: they count |
-   | none, or stale | Do not read a stale one. Make it again (rule 4) when the work goes over several parts of the repo. When the work is in a file or two you can already name, read those files and leave the index |
+   | none, or stale | The work is in a file or two you can already name: read those files and leave the index. The work goes over several parts of the repo: make the index (rule 4), or mend it when the state names the files that changed (rule 6) |
    | not usable | Do not go by it. Make it again, without what the state names |
    | no index here | Read the files |
 
@@ -58,7 +58,7 @@ $changed"
 4. **Make it from what git tracks in the last commit, and nothing else.** `git ls-files` is the list. Read the README, the manifests, the build and CI files, the repo's own notes for agents, and one file of each kind that you can't place by its name.
    - Open no ignored file and no untracked one, also not to see what it is.
    - Write the name of a setting, never its value. Leave out every key, token, password, and address with a login in it.
-   - If a file you would read from has changes that are not committed, do not make the index now. Read the files.
+   - Make it at the start of a job. Once this job changed or committed a file you would read from, leave the index and read the files: other worktrees share it, and your change is not theirs yet.
 
 5. **Write it in this form,** at the path after `Index:`, and nowhere in the repo. At most 6,144 bytes: name folders and not every file in them. Write only what you read. A command you did not find is "none found", not a guess.
 
@@ -84,11 +84,13 @@ Commit: <the whole output of git rev-parse HEAD>
 - <path of one file, from the root, with no quotes and nothing after it>
 ```
 
-   Under "Read from" goes every file a line above was taken from, and no other. When one of them changes, the index is stale.
+   Under "Read from" goes every file whose words a line above repeats: a command, a version, a rule of the repo. A file a line only points to does not go there. When a file under "Read from" changes, the index is stale, so a long list with busy files in it is stale every day.
 
-6. **Look again after writing.** It must say `fresh`. Anything else: mend what it names, once. Still not fresh: go on with the files.
+6. **Mend one that is stale because files changed.** Open each file the state names and correct the lines that repeat its words. `git diff --name-status --diff-filter=AD <its commit>` shows what was added or removed: correct the layout too. Then put the new commit in. For any other reason, make it again from nothing.
 
-7. **The write is refused, or the look can't run:** say so in one line and go on with the files. Try no other place for it.
+7. **Look again after writing.** It must say `fresh`. Anything else: correct what it names, once. Still not fresh: go on with the files.
+
+8. **The write is refused, or the look can't run:** say so in one line and go on with the files. Try no other place for it.
 
 ## Stop
 

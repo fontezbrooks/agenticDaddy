@@ -195,7 +195,7 @@ node tests/live/run.mjs pressure     do the commands hold under pressure, beside
 
 The live tests run in scratch repos with a temporary home. Run them before a version bump. `node tests/live/run.mjs` prints its options.
 
-On 17 December 2026 `node --test` ran 971 tests: 971 passed, none skipped. Each test gets its own temporary `HOME`, so nothing of yours is touched.
+On 18 December 2026 `node --test` ran 987 tests: 987 passed, none skipped. Each test gets its own temporary `HOME`, so nothing of yours is touched.
 
 ## Docs
 
