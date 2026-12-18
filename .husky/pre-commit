@@ -16,6 +16,10 @@ else
     FULLY_STAGED=$(printf '%s\n' "$STAGED_FILES" | grep -Fxv -- "$PARTIALLY_STAGED" || true)
   fi
 
+  # Added to Ultracite's script: the unstaged changes before the fix, to see
+  # below whether the fix touched a partly staged file
+  UNSTAGED_BEFORE=$(git diff --no-ext-diff | git hash-object --stdin)
+
   # Run the fixer on the staged files, capturing the exit code so we can
   # still re-stage and report
   FORMAT_EXIT_CODE=0
@@ -32,6 +36,11 @@ else
   if [ -n "$PARTIALLY_STAGED" ]; then
     echo "These files also have unstaged changes, so Ultracite's fixes to them were left unstaged. Review and stage them:"
     printf '%s\n' "$PARTIALLY_STAGED" | sed 's/^/  /'
+    # Added to Ultracite's script: without this the unfixed text is committed
+    if [ "$UNSTAGED_BEFORE" != "$(git diff --no-ext-diff | git hash-object --stdin)" ]; then
+      echo "Ultracite changed a partly staged file. Stage its fixes and commit again."
+      exit 1
+    fi
   fi
 
   if [ $FORMAT_EXIT_CODE -ne 0 ]; then
