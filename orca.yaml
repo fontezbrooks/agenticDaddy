@@ -1,0 +1,4 @@
+# Orca runs this once in every new worktree. It installs the git hook with the
+# packages. https://orca.dev/docs/model/orca-yaml
+scripts:
+  setup: bun install --frozen-lockfile
