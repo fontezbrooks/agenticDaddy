@@ -60,7 +60,7 @@ On 17 December 2026 it runs on my Mac in the `observe` profile, `ad.mjs doctor` 
 **Before you stop,** type `/ad:save` and then `/clear`. The next session on that branch starts with what you saved.
 
 | You want to | Type |
-|---|---|
+| --- | --- |
 | Think something through, with no change | `/ad:brainstorm should slugs keep accents?` |
 | Have a small job done now | `/ad:implement trim the dashes in slugify` |
 | Have one whole job done, start to finish | `/ad:task add a discount to the cart, with tests` |
@@ -78,13 +78,13 @@ On 17 December 2026 it runs on my Mac in the `observe` profile, `ad.mjs doctor` 
 ### Profiles, and how to switch it off
 
 | Profile | What runs |
-|---|---|
+| --- | --- |
 | `standard` | Everything |
 | `observe` | Everything, but nothing is stopped and no request is rewritten. What it would have done is in `~/.claude/agenticdaddy/observe.jsonl`. Learning runs for real, and costs |
 | `minimal` | No check at the end of a turn, and no enhancer. Dangerous commands are still stopped |
 
 | To | Do this |
-|---|---|
+| --- | --- |
 | Change the profile for good | `/plugin configure ad@agenticdaddy`, then start a new session |
 | Change it for one session | `AGENTICDADDY_PROFILE=minimal claude` |
 | Switch one part off for one session | `AGENTICDADDY_DISABLED=enhance,learn claude` |
@@ -109,7 +109,7 @@ It changes nothing and calls no model.
 ## Features
 
 | Command | What it does | Changes code |
-|---|---|---|
+| --- | --- | --- |
 | `/ad:brainstorm <question>` | Thinks with you. Ends with what was decided, what is open and what to type next | No |
 | `/ad:design <topic>` | Writes a design doc for large work, in `docs/design/` | Only the doc |
 | `/ad:panel [path]` | Reviews a doc through four or five expert lenses | No |
@@ -130,7 +130,7 @@ Only you can start `git`, `save` and `rules`. Claude may start the others when t
 **Without being asked:**
 
 | Part | What it does |
-|---|---|
+| --- | --- |
 | **Session start** | Shows the last session, the handoff of this branch and an open plan. |
 | **Guard** | Stops dangerous commands: a forced push to `main`, `git reset --hard` with unsaved work, `rm -rf` outside the project, skipping commit hooks, AI attribution in a commit. |
 | **End of a turn** | Asks Claude once to run the checks, when code changed and nothing was checked. |
@@ -142,7 +142,7 @@ Only you can start `git`, `save` and `rules`. Claude may start the others when t
 **Plans and approval:**
 
 | Size | What happens |
-|---|---|
+| --- | --- |
 | A few lines | No plan |
 | Small: up to 3 tasks and 5 files | The plan is approved by itself |
 | Standard | Waits for your `/ad:implement`. A typed `/ad:task` approves one, for its own turn only |

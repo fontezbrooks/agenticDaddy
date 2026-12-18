@@ -1,7 +1,6 @@
 # Superpowers: profile
 
-Source: `docs/framework_inspiration/superpowers-repomix.xml` (1,553,675 bytes, 232 files), repo `obra/superpowers`, version 7.0.2 dated 2026-11-03 (`.claude-plugin/plugin.json`, `RELEASE-NOTES.md`).
-Profile written 2026-12-03. All paths below are paths inside that repomix.
+Source: `docs/framework_inspiration/superpowers-repomix.xml` (1,553,675 bytes, 232 files), repo `obra/superpowers`, version 7.0.2 dated 2026-11-03 (`.claude-plugin/plugin.json`, `RELEASE-NOTES.md`). Profile written 2026-12-03. All paths below are paths inside that repomix.
 
 How to read the numbers: sizes are UTF-8 bytes of the file content in the repomix, and tokens are bytes / 4. Counts come from a script over the `<file path>` blocks. Nothing was installed, no test was run, no live session was driven. The repomix carries no commit hash. Two things the project relies on are outside it: the `evals/` harness (separate repo, gitignored) and the marketplace repos. No translated documentation was found.
 
@@ -12,16 +11,16 @@ Superpowers is a zero-dependency plugin of 15 process skills plus one session-st
 ## Counts
 
 | Thing | Measured | How counted |
-|---|---|---|
+| --- | --- | --- |
 | Skills | 15 | `skills/*/SKILL.md` |
 | Slash commands | 0 | No `commands/` folder. Removed in v5.1.0 (`RELEASE-NOTES.md`). |
 | Named agents | 0 | No `agents/` folder. The only one, `code-reviewer`, was removed in v5.1.0 (`RELEASE-NOTES.md`). Subagents are `general-purpose` with prompt templates. |
 | Subagent prompt templates | 16 | implementer, task-reviewer, re-review (`skills/subagent-driven-development/`), code-reviewer (`skills/requesting-code-review/`), builder-check (`skills/brainstorming/`), 11 files in `skills/diagnosing-superpowers/prompts/` (one is shared preamble) |
-| Modes | 0 | |
+| Modes | 0 |  |
 | Hooks | 1 event | `hooks/hooks.json`: SessionStart, matcher `startup\|clear\|compact`. `hooks/hooks-cursor.json` is the Cursor equivalent. |
 | MCP servers | 0 | No MCP config; "zero-dependency plugin by design" (`AGENTS.md`) |
 | Helper scripts inside skills | 8 executables plus the brainstorm server | `sdd-workspace`, `sdd-repo`, `task-brief`, `review-package` (`skills/subagent-driven-development/scripts/`), `task-start`, `task-done` (`skills/executing-plans/scripts/`), `find-polluter.sh` (`skills/systematic-debugging/`), `render-graphs.js` (`skills/writing-skills/`); server in `skills/brainstorming/scripts/` (5 files) |
-| Files under `skills/` | 79 files, 429,159 bytes | |
+| Files under `skills/` | 79 files, 429,159 bytes |  |
 | Harnesses in install docs | 16 | `###` headings between Installation and The Basic Workflow in `README.md` |
 | Version-synced manifests | 12 | `.version-bump.json` |
 | Test files | 78 files, 424,109 bytes in 20 folders | `tests/**` (includes prompts, helpers, fixtures) |
@@ -44,7 +43,7 @@ Skill sizes (SKILL.md bytes): subagent-driven-development 19,739; executing-plan
 `/plugin install superpowers@claude-plugins-official` (or the project's own marketplace). Nothing is copied into `~/.claude/commands`, `agents` or `CLAUDE.md`; the plugin folder is the install (`README.md`, `.claude-plugin/plugin.json`). At run time it writes:
 
 | Path | Content | Evidence |
-|---|---|---|
+| --- | --- | --- |
 | `docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md` (committed) | Design docs | `skills/brainstorming/SKILL.md` |
 | `docs/superpowers/plans/YYYY-MM-DD-<feature>.md` | Plans | `skills/writing-plans/SKILL.md` |
 | `.superpowers/sdd/<plan>/` (self-ignoring `.gitignore`) | Ledger `progress.md`, task briefs, reports, test logs, review diffs | `skills/subagent-driven-development/scripts/sdd-workspace` |
@@ -69,7 +68,7 @@ The project's acceptance test for any harness: in a clean session, "Let's make a
 Enforcement is mostly persuasion in prompts, plus a few scripts that check facts. There is no PreToolUse hook that blocks anything.
 
 | Stage | Rule | Mechanism |
-|---|---|---|
+| --- | --- | --- |
 | Brainstorm | Nothing is built until the design doc is approved. Small, fully specified requests skip straight to doing. One question at a time, only if the answer changes what is built; lay out two or three approaches; size the work; write a short or full doc; a fresh "builder" subagent lists what it would still have to ask. | `<HARD-GATE>` text (`skills/brainstorming/SKILL.md`, `builder-check-prompt.md`) |
 | Plan | Records decisions, not code: files, signatures, test assertions, exact spec values, `Expected:` output per command, Global Constraints, Review Focus (five untested failure modes), per-task Interfaces. Self-review includes a proportion check. User reviews the plan, then picks an executor. | `skills/writing-plans/SKILL.md` |
 | Isolate | Detect existing worktree, ask consent, prefer native tool, then git; baseline tests must pass. | `skills/using-git-worktrees/SKILL.md` |
@@ -135,26 +134,26 @@ Skills call skills by name (`superpowers:writing-plans` and so on), with "REQUIR
 ## Parts worth taking
 
 | Part | Evidence | Note |
-|---|---|---|
+| --- | --- | --- |
 | Session-start bootstrap with a fork-free hook | `hooks/session-start`, `hooks/hooks.json` | Small, robust, includes compact |
 | "When to use" descriptions, no workflow summary | `skills/writing-skills/references/discovery.md` | Testable rule for every skill |
 | verification-before-completion | `skills/verification-before-completion/SKILL.md` | 3.6 KB, self-contained |
 | `task-done` style scripts: a script runs the test and writes the record | `skills/executing-plans/scripts/task-done` | The strongest enforcement in the repo |
 | Plan format: Interfaces, Global Constraints, Review Focus, Expected lines | `skills/writing-plans/SKILL.md` | Review Focus suits QA work |
-| Plan-scoped ledger, trusted over memory after compaction | `skills/subagent-driven-development/scripts/sdd-workspace`, `SKILL.md` | |
-| Fix loop with cap, escalation, recorded rulings | `skills/subagent-driven-development/references/fix-loop.md` | |
-| Reviewer prompts (distrust the report, read-only, declined-to-judge) | `skills/subagent-driven-development/task-reviewer-prompt.md`, `skills/requesting-code-review/code-reviewer.md` | |
-| Good-test rules | `skills/test-driven-development/writing-good-tests.md` | |
+| Plan-scoped ledger, trusted over memory after compaction | `skills/subagent-driven-development/scripts/sdd-workspace`, `SKILL.md` |  |
+| Fix loop with cap, escalation, recorded rulings | `skills/subagent-driven-development/references/fix-loop.md` |  |
+| Reviewer prompts (distrust the report, read-only, declined-to-judge) | `skills/subagent-driven-development/task-reviewer-prompt.md`, `skills/requesting-code-review/code-reviewer.md` |  |
+| Good-test rules | `skills/test-driven-development/writing-good-tests.md` |  |
 | Four-phase debugging with the three-fix stop, plus condition-based waiting and test-polluter finder | `skills/systematic-debugging/` | Flaky-test tools included |
 | Skill testing: pressure scenarios, control arm, 5+ reps, form-to-failure table | `skills/writing-skills/` | Applies to anything the owner writes |
 | SKILL.md size guard | `tests/skill-size/test-skill-size.sh` | One small script |
 | Trigger test via `claude -p` and stream-json | `tests/explicit-skill-requests/run-test.sh` | Cheap regression check |
-| Explicit model per dispatch | `skills/subagent-driven-development/SKILL.md` (Model Selection) | |
+| Explicit model per dispatch | `skills/subagent-driven-development/SKILL.md` (Model Selection) |  |
 
 ## Parts worth leaving
 
 | Part | Evidence | Why |
-|---|---|---|
+| --- | --- | --- |
 | 1% rule wording at full strength | `skills/using-superpowers/SKILL.md` | Conflicts with quick tasks; would compete with other frameworks' skills for priority |
 | Design doc for every non-trivial change | `skills/brainstorming/SKILL.md` | Heavy for a solo developer; needs a size threshold the owner picks |
 | Per-task subagent reviews as default | `skills/subagent-driven-development/` | The native executor is far cheaper; keep SDD for risky plans |
@@ -170,16 +169,16 @@ Skills call skills by name (`superpowers:writing-plans` and so on), with "REQUIR
 SuperClaude paths refer to `SuperClaude_Framework-repomix.xml`.
 
 | Concern | superpowers | SuperClaude | Difference |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Discovery | `skills/brainstorming/` | `src/superclaude/commands/brainstorm.md` | Auto-triggered with approval gate vs user-invoked prompt |
 | Planning | `skills/writing-plans/` | `src/superclaude/commands/workflow.md` | Machine-read plan vs free-form |
 | Debugging | `skills/systematic-debugging/` | `src/superclaude/commands/troubleshoot.md`, plugin skill `troubleshoot` | Same root-cause rule |
 | Evidence before claims | `skills/verification-before-completion/`, `task-done` | `src/superclaude/pm_agent/self_check.py`, `agents/self-review.md` | Runs the command vs scores a dict |
 | Pre-work gate | Approved design doc | Confidence check score | Human approval vs self-score |
-| Subagents | General-purpose plus templates | 20 named personas | |
-| Session start | Skill bootstrap | Status lines in the plugin | |
-| State | Ledger, plan, git | Serena memories, `docs/memory` | |
-| Only here | TDD, review loops, worktrees, finishing, skill testing, transcript diagnosis | | |
+| Subagents | General-purpose plus templates | 20 named personas |  |
+| Session start | Skill bootstrap | Status lines in the plugin |  |
+| State | Ledger, plan, git | Serena memories, `docs/memory` |  |
+| Only here | TDD, review loops, worktrees, finishing, skill testing, transcript diagnosis |  |  |
 
 ## License
 
