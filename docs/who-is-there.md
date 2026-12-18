@@ -13,6 +13,7 @@ Without it the run counts as you: it asks questions nobody answers, and its stan
 **Who started the turn decides.** When you start it, you are there until it ends. An event that arrives while Claude works on your request changes nothing, so a standard plan still waits for you. When an event starts the turn, nobody is there, until you write in it.
 
 Two cases look like your own turn, so there the plan waits:
+
 - In a terminal, an event that arrives during your turn, too late for Claude to read it, starts the next turn unseen. That turn counts as yours.
 - An older Claude Code sends its hooks no `prompt_id`. Once you have written in a chat there, every later turn in it counts as yours.
 

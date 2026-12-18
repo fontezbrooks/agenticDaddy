@@ -1,7 +1,6 @@
 # Usage history: ecc, SuperClaude, superpowers
 
-How one person actually used the three frameworks on one machine, from local Claude Code data.
-Analysis date: 2026-12-03. Aggregates only. Project directories are named by category.
+How one person actually used the three frameworks on one machine, from local Claude Code data. Analysis date: 2026-12-03. Aggregates only. Project directories are named by category.
 
 Labels: **[M]** measured (counted from a log), **[I]** inferred (a reading of the counts).
 
@@ -10,7 +9,7 @@ Labels: **[M]** measured (counted from a log), **[I]** inferred (a reading of th
 ### Sources
 
 | Source | Covers | Used for |
-|---|---|---|
+| --- | --- | --- |
 | `~/.claude/history.jsonl` (prompts typed in the CLI) | 2026-01-23 to 2026-12-03; 2,609 entries, 194 sessions, 174 active days | Typed commands, sequences, arguments, trends |
 | `~/.claude/projects/**/*.jsonl` (511 transcript files analyzed, 20,540 user/assistant/system records) | Mostly 2026-11-03 onward, plus older parts of long resumed sessions (bulk from 2026-08; 15 stray records in May) | Model tool, Skill, Agent and MCP calls; hook blocks; compaction; interruptions |
 | ecc observation log (`~/.local/share/ecc-homunculus`) | 2026-07-07 to 2026-12-03; 9,394 tool starts | Longer view of Skill, Agent and MCP calls |
@@ -39,7 +38,7 @@ Labels: **[M]** measured (counted from a log), **[I]** inferred (a reading of th
 ### Cross-checks (independent grep vs script)
 
 | Count | Script | grep | Difference |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `/sc:brainstorm` in history | 702 | 702 | none |
 | `/sc:save` in history | 289 | 289 | none |
 | `/sc:troubleshoot` in history | 217 | 217 | none |
@@ -72,8 +71,8 @@ A naive transcript count would be wrong: 72 headless sessions outside the backgr
 
 ### By framework and month (history)
 
-| | Jan* | Feb | Mar | Apr | May | Jun | Jul | Aug | Sep | Oct | Nov | Dec* | Total |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+|  | Jan* | Feb | Mar | Apr | May | Jun | Jul | Aug | Sep | Oct | Nov | Dec* | Total |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | SuperClaude | 160 | 243 | 216 | 123 | 187 | 425 | 159 | 121 | 118 | 105 | 174 | 11 | **2,042** |
 | ecc | 0 | 0 | 3 | 0 | 5 | 5 | 0 | 0 | 0 | 0 | 1 | 0 | **14** |
 | superpowers | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 2 | 0 | 0 | **2** |
@@ -87,7 +86,7 @@ A naive transcript count would be wrong: 72 headless sessions outside the backgr
 ### By command
 
 | Command | Total | Days used | Weeks used | Last used | Jan | Feb | Mar | Apr | May | Jun | Jul | Aug | Sep | Oct | Nov | Dec |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | sc:brainstorm | 702 | 143 | 44 | 12-01 | 17 | 25 | 76 | 63 | 76 | 101 | 70 | 55 | 59 | 61 | 90 | 9 |
 | sc:save | 289 | 116 | 44 | 12-01 | 37 | 41 | 34 | 7 | 19 | 60 | 25 | 13 | 20 | 10 | 22 | 1 |
 | sc:implement | 232 | 96 | 42 | 11-30 | 19 | 9 | 36 | 15 | 37 | 57 | 15 | 15 | 14 | 6 | 9 | 0 |
@@ -100,11 +99,11 @@ A naive transcript count would be wrong: 72 headless sessions outside the backgr
 | sc:workflow | 22 | 14 | 10 | 11-10 | 6 | 3 | 1 | 0 | 4 | 5 | 2 | 0 | 0 | 0 | 1 | 0 |
 | sc:document | 14 | 10 | 8 | 08-18 | 6 | 2 | 3 | 0 | 1 | 1 | 0 | 1 | 0 | 0 | 0 | 0 |
 | sc:analyze | 11 | 8 | 5 | 06-29 | 1 | 1 | 0 | 2 | 0 | 7 | 0 | 0 | 0 | 0 | 0 | 0 |
-| sc:index-repo / research / sc / reflect / index / test | 4 / 3 / 2 / 1 / 1 / 1 | | | by 06-27 | | | | | | | | | | | | |
+| sc:index-repo / research / sc / reflect / index / test | 4 / 3 / 2 / 1 / 1 / 1 |  |  | by 06-27 |  |  |  |  |  |  |  |  |  |  |  |  |
 | everything-claude-code:learn | 12 | 12 | 8 | 06-28 | 0 | 0 | 3 | 0 | 5 | 4 | 0 | 0 | 0 | 0 | 0 | 0 |
-| everything-claude-code:code-review | 1 | 1 | 1 | 06-03 | | | | | | 1 | | | | | | |
-| ecc:auto-update | 1 | 1 | 1 | 11-11 | | | | | | | | | | | 1 | |
-| superpowers:using-superpowers / brainstorming | 1 / 1 | 1 | 1 | 10-13 | | | | | | | | | | 2 | | |
+| everything-claude-code:code-review | 1 | 1 | 1 | 06-03 |  |  |  |  |  | 1 |  |  |  |  |  |  |
+| ecc:auto-update | 1 | 1 | 1 | 11-11 |  |  |  |  |  |  |  |  |  |  | 1 |  |
+| superpowers:using-superpowers / brainstorming | 1 / 1 | 1 | 1 | 10-13 |  |  |  |  |  |  |  |  |  | 2 |  |  |
 
 Current cadence, 1 Sep to 3 Dec (14 calendar weeks): brainstorm 13 weeks, save 13, load 12, implement 12, task 11, design 5, explain 4, troubleshoot 2, git 2.
 
@@ -112,8 +111,8 @@ Built-in commands worth noting: plugin/plugins 119, clear 52, compact 46, mcp 33
 
 ### By project category
 
-| | Work | Personal projects | Career | Personal finance | Sandbox | QA data tooling | Tooling |
-|---|---|---|---|---|---|---|---|
+|  | Work | Personal projects | Career | Personal finance | Sandbox | QA data tooling | Tooling |
+| --- | --- | --- | --- | --- | --- | --- | --- |
 | All history entries | 2,191 | 220 | 145 | 24 | 14 | 12 | 3 |
 | SuperClaude | 1,724 | 183 | 109 | 14 | 0 | 12 | 0 |
 | ecc | 13 | 1 | 0 | 0 | 0 | 0 | 0 |
@@ -131,8 +130,8 @@ Most work sessions start from one umbrella directory that holds many repos, so d
 
 ## 4. What the model invoked
 
-| | Transcripts (about Aug-Dec, mostly Nov) | ecc observation log (Jul-Dec) |
-|---|---|---|
+|  | Transcripts (about Aug-Dec, mostly Nov) | ecc observation log (Jul-Dec) |
+| --- | --- | --- |
 | Skill calls | 11 | 15 |
 | of which ecc | 0 | 0 |
 | of which SuperClaude | 1 (brainstorm) | 2 (brainstorm) |
@@ -148,7 +147,7 @@ The installed always-on ecc rules tell the model to use review, planning and TDD
 ## 5. Installed and never used
 
 | Framework | Installed | Recorded use | Never used |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | SuperClaude commands | 30 | 18 typed (6 of them 4 times or fewer) | 12: agent, build, business-panel, cleanup, estimate, help, improve, pm, recommend, select-tool, spawn, spec-panel |
 | SuperClaude agents | 20 | 2 (deep-research, deep-research-agent), once each | 18, including quality-engineer, root-cause-analyst, requirements-analyst, pm-agent, system-architect |
 | ecc commands (v2.2.3) | 98 | 3 (learn, code-review, auto-update), 14 uses | 95 |
@@ -175,7 +174,7 @@ Agent and skill "never used" claims rest on data since July only; command claims
 ### What follows what (next framework command, same session) [M]
 
 | After | n | Most common next |
-|---|---|---|
+| --- | --- | --- |
 | load | 189 | brainstorm 57%, load 8%, implement 8%, troubleshoot 7% |
 | brainstorm | 689 | brainstorm 53%, implement 15%, save 10%, task 8%, design 7% |
 | design | 65 | implement 62%, save 11%, workflow 11% |
@@ -195,7 +194,7 @@ Most frequent three-step chains (repeats collapsed): brainstorm-implement-brains
 ### Arguments and flags [M]
 
 | Pattern | Count |
-|---|---|
+| --- | --- |
 | `sc:load` with no arguments | 173 of 197 |
 | `sc:implement` with no arguments | 96 of 232 (preceded by brainstorm 53, design 19) |
 | `sc:save` with no arguments | 96 of 289; otherwise a median 84 characters in total, often notes for next session |
@@ -217,7 +216,7 @@ SuperClaude's mode and MCP flags (`--think`, `--uc`, `--seq`, `--c7` and similar
 ### Session use [M]
 
 | Measure | Value |
-|---|---|
+| --- | --- |
 | Typed entries per session (history, 194 sessions) | median 10, mean 13.4, 90th percentile 28, max 86; 24 sessions have one entry |
 | First-to-last span | median 5.4 hours, 90th percentile 139 hours; 61 of 194 sessions stay open over 24 hours |
 | Compactions in transcripts | 44 (24 manual, 20 automatic) in 13 of 35 interactive sessions; one session compacted 15 times |
@@ -232,16 +231,16 @@ Context continuity is hand-built: SuperClaude load/save, an ecc session-start su
 
 ### Recurring corrections (regex over typed prompts; approximate; general wording)
 
-| Theme | Prompts | Sessions |
-|---|---|---|
-| Keep this in memory; remember this next time | 90 | 55 |
-| Person reports that they committed or pushed | 54 | 25 |
-| Show evidence or screenshots | 49 | 32 |
-| No AI attribution in commits or PRs | 26 (4 months) | 18 |
-| Still failing, same error, after a fix | 20 | 12 |
-| Do not overstep on other people's work or repos | 20 | 15 |
-| Too verbose; shorten comments and docs | 15 (6 months) | 11 |
-| Explore only, no code yet, or read-only | 15 | 10 |
+| Theme                                           | Prompts       | Sessions |
+| ----------------------------------------------- | ------------- | -------- |
+| Keep this in memory; remember this next time    | 90            | 55       |
+| Person reports that they committed or pushed    | 54            | 25       |
+| Show evidence or screenshots                    | 49            | 32       |
+| No AI attribution in commits or PRs             | 26 (4 months) | 18       |
+| Still failing, same error, after a fix          | 20            | 12       |
+| Do not overstep on other people's work or repos | 20            | 15       |
+| Too verbose; shorten comments and docs          | 15 (6 months) | 11       |
+| Explore only, no code yet, or read-only         | 15            | 10       |
 
 Broad correction-style wording matched 56 of 1,856 prompts with text (3%). A sample showed many of these report a failing test and do not correct the model, so treat 3% as an upper bound. The attribution and verbosity themes are the clearest cases of one rule stated again across sessions **[I]**.
 
@@ -250,7 +249,7 @@ Broad correction-style wording matched 56 of 1,856 prompts with text (3%). A sam
 ### Hook blocks (transcripts) [M]
 
 | Hook | Session kind | Blocks | Next attempt passed the hook |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | GateGuard, first Bash/Write/Edit | interactive | 197 (Bash 83, Write 69, Edit 45), in 26 of 35 sessions | 197 (100%) |
 | GateGuard, first Bash/Write/Edit | headless | 381, in 375 sessions | 378; 3 with no retry |
 | GateGuard, first Bash/Write/Edit | bot app | 18, in all 15 sessions | 17; 1 blocked again |
@@ -269,7 +268,7 @@ Broad correction-style wording matched 56 of 1,856 prompts with text (3%). A sam
 ### Hook load per call [M]
 
 | Event | Hook runs recorded per call (median) | Slowest hook, median | 95th percentile |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | PreToolUse Bash | 6 | 207 ms | 977 ms |
 | PreToolUse Edit / Write | 7 / 7 | 220 / 236 ms | 321 / 291 ms |
 | PostToolUse Bash | 2 | 90 ms | 266 ms |
@@ -280,7 +279,7 @@ PreToolUse hook runs by owner: ecc 14,974; a domain-specific skills pack 7,598; 
 ### MCP use by server
 
 | Server | Transcripts | ecc log since July |
-|---|---|---|
+| --- | --- | --- |
 | Google Sheets | 388 | 374 |
 | Playwright | 319 | 364 |
 | Claude in Chrome | 292 | 294 |
@@ -301,7 +300,7 @@ Personal-account servers are omitted. Three Linear connectors and two Notion con
 ## 9. Which framework for which work
 
 | Work type | SuperClaude | ecc | superpowers |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Work: QA, testing, tickets, release checks, CI | Daily; nearly all typed commands | Hooks on every session; `learn` 11 times | Never |
 | Personal app projects (coding) | Regular, implement- and design-heavy | Hooks; `learn` once; about 0 commands | Never |
 | Career and writing | Regular; brainstorm, implement, design | Hooks only | Never |
@@ -316,7 +315,7 @@ Personal-account servers are omitted. Three Linear connectors and two Notion con
 Statements of evidence only; no design.
 
 | Evidence | Status | Strength |
-|---|---|---|
+| --- | --- | --- |
 | load, brainstorm, implement, save | Used weekly, 42 to 44 of 46 weeks | Measured |
 | task (with `execute "..."`) | Used weekly or close, 35 weeks, 11 of the last 14 | Measured |
 | design between brainstorm and implement | Used in bursts; 62% followed by implement | Measured |

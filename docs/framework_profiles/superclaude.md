@@ -1,7 +1,6 @@
 # SuperClaude Framework: profile
 
-Source: `docs/framework_inspiration/SuperClaude_Framework-repomix.xml` (3,043,490 bytes, 426 files), repo `superclaude-org/superclaude_framework`, version 4.3.1 dated 2026-11-27 (`VERSION`, `CHANGELOG.md`).
-Profile written 2026-12-03. All paths below are paths inside that repomix unless marked otherwise.
+Source: `docs/framework_inspiration/SuperClaude_Framework-repomix.xml` (3,043,490 bytes, 426 files), repo `superclaude-org/superclaude_framework`, version 4.3.1 dated 2026-11-27 (`VERSION`, `CHANGELOG.md`). Profile written 2026-12-03. All paths below are paths inside that repomix unless marked otherwise.
 
 How to read the numbers: sizes are UTF-8 bytes of the file content in the repomix, and tokens are bytes / 4. Counts come from a script over the `<file path>` blocks, not from the project's own docs. Nothing was installed or executed except `session-init.sh` (read first, then run once to measure its output) and syntax checks. The repomix carries no commit hash, and gitignored or binary files are absent from it.
 
@@ -14,7 +13,7 @@ SuperClaude is a pack of Markdown prompts for Claude Code (30 slash commands, 20
 ## Counts
 
 | Thing | Measured | How counted | What the project says |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Slash commands | 30 | `src/superclaude/commands/*.md` excluding `README.md` | 30 (`README.md`) |
 | Files the installer actually copies as commands | 31 | `install_commands()` globs `*.md` with no README filter, unlike `install_agents()` (`src/superclaude/cli/install_commands.py`) | 30 |
 | Agents | 20 | `src/superclaude/agents/*.md` excluding `README.md` | 20 (`README.md`) |
@@ -26,11 +25,11 @@ SuperClaude is a pack of Markdown prompts for Claude Code (30 slash commands, 20
 | Hooks, plugin channel | 3 events | `plugins/superclaude/hooks/hooks.json`: SessionStart, Stop, PostToolUse | 3 (`plugins/superclaude/README.md`) |
 | MCP servers, CLI registry | 9 plus the AIRIS gateway | keys of `MCP_SERVERS` in `src/superclaude/cli/install_mcp.py` | "8" in the README stats table, which then lists 9 (`README.md`); "10 servers" (`CLAUDE.md`) |
 | MCP servers, plugin channel | 2 (context7, sequential-thinking) | `plugins/superclaude/.mcp.json` | 2 (`plugins/superclaude/README.md`) |
-| MCP JSON configs | 10 in `src`, 8 in `plugins` | `*/mcp/configs/*.json`; two of the ten are marked DEPRECATED (`src/superclaude/mcp/configs/airis-agent.json`, `mindbase.json`) | |
-| CLI subcommands | 6 | `install`, `mcp`, `update`, `install-skill`, `doctor`, `version` (`src/superclaude/cli/main.py`). No `uninstall`. | |
+| MCP JSON configs | 10 in `src`, 8 in `plugins` | `*/mcp/configs/*.json`; two of the ten are marked DEPRECATED (`src/superclaude/mcp/configs/airis-agent.json`, `mindbase.json`) |  |
+| CLI subcommands | 6 | `install`, `mcp`, `update`, `install-skill`, `doctor`, `version` (`src/superclaude/cli/main.py`). No `uninstall`. |  |
 | pytest fixtures | 5 | `src/superclaude/pytest_plugin.py` | 5 (`CLAUDE.md`) |
 | Test functions | 215 in 19 files | AST count of `test*` functions under `tests/` | 136 (`CLAUDE.md`) |
-| CI workflows | 5 | `.github/workflows/*.yml` | |
+| CI workflows | 5 | `.github/workflows/*.yml` |  |
 
 ## Tech stack
 
@@ -46,7 +45,7 @@ SuperClaude is a pack of Markdown prompts for Claude Code (30 slash commands, 20
 ### Install flow and what gets written where
 
 | Step | Writes | Evidence |
-|---|---|---|
+| --- | --- | --- |
 | `superclaude install` | 31 files to `~/.claude/commands/sc/`, 20 files to `~/.claude/agents/`. Existing files are skipped unless `--force`. | `src/superclaude/cli/install_commands.py` |
 | `superclaude update` | Same, with `force=True` for both, so same-named files in `~/.claude/agents/` are overwritten. Nothing stale is removed. | `src/superclaude/cli/main.py` |
 | `superclaude install-skill <name>` | Copies one skill to `~/.claude/skills/`. Only looks in the package's `skills/` and the repo-root `skills/`, so only `confidence-check` resolves. The docstring example `pm-agent` is not a skill in the repo. | `src/superclaude/cli/install_skill.py`, `src/superclaude/cli/main.py` |
@@ -94,7 +93,7 @@ By ordinary Claude Code mechanisms only. Command and agent names and description
 ### State
 
 | State | Location | Writer |
-|---|---|---|
+| --- | --- | --- |
 | PM session memory | Serena MCP memories (`pm_context`, `last_session`, `next_actions`) | Instructed in `pm.md`, `load.md`, `save.md`; no code |
 | PDCA notes | `docs/temp/`, `docs/patterns/`, `docs/mistakes/`, also `docs/pdca/` | Instructed in `pm.md` |
 | Reflexion (pytest side) | `docs/memory/solutions_learned.jsonl`, `docs/mistakes/*.md`, optional `curl` to `localhost:18003` | `src/superclaude/pm_agent/reflexion.py` |
@@ -126,7 +125,7 @@ The two reflexion stores use different files and formats and never read each oth
 **Documented vs implemented.** This is the main finding.
 
 | Claim | Reality |
-|---|---|
+| --- | --- |
 | PM agent runs at every session start (`commands/pm.md`) | No hook or bootstrap invokes it. Status doc says pending (`docs/pm-agent-implementation-status.md`). |
 | `/sc:agent` auto-launches (`commands/agent.md`) | No mechanism. |
 | 7 adaptive modes (`README.md`) | Not installed or loaded by any channel. |
@@ -156,22 +155,22 @@ The two reflexion stores use different files and formats and never read each oth
 ## Parts worth taking
 
 | Part | Evidence | Note |
-|---|---|---|
+| --- | --- | --- |
 | Five-question confidence checklist (prompt only) | `plugins/superclaude/skills/confidence-check/SKILL.md` | Drop the invented metrics and the code |
 | Stop-here boundaries with named next step | `src/superclaude/commands/brainstorm.md`, `research.md`, `estimate.md`, `spawn.md`, `task.md`, `troubleshoot.md`, `workflow.md`, `business-panel.md` (the 8 with CRITICAL BOUNDARIES) | Use the `src` text, not the plugin text |
 | MCP availability fallback line | `src/superclaude/commands/implement.md` and 9 others | One sentence, removes a class of failures |
 | Spec review panel, especially the testing experts | `src/superclaude/commands/spec-panel.md` | Fits a QA owner; trim from 18.6 KB |
 | Post-implementation four questions | `src/superclaude/agents/self-review.md` | Short, evidence-first |
-| Root-cause-first protocol | `plugins/superclaude/skills/troubleshoot/SKILL.md`, `src/superclaude/commands/pm.md` (Self-Correcting Execution) | |
+| Root-cause-first protocol | `plugins/superclaude/skills/troubleshoot/SKILL.md`, `src/superclaude/commands/pm.md` (Self-Correcting Execution) |  |
 | Repo index with a freshness rule | `src/superclaude/agents/repo-index.md`, `src/superclaude/commands/index-repo.md` | The 94% saving is a claim, not a measurement |
-| Infrastructure rule: read official docs before config changes | `src/superclaude/modes/MODE_Orchestration.md` | |
+| Infrastructure rule: read official docs before config changes | `src/superclaude/modes/MODE_Orchestration.md` |  |
 | `doctor` structure: categories, skipped vs fail, JSON, redaction | `src/superclaude/cli/diagnostics/` | Pattern, if an installer is ever needed |
-| Selected rules | `src/superclaude/core/RULES.md` (Scope Discipline, Failure Investigation, Professional Honesty, Temporal Awareness) | |
+| Selected rules | `src/superclaude/core/RULES.md` (Scope Discipline, Failure Investigation, Professional Honesty, Temporal Awareness) |  |
 
 ## Parts worth leaving
 
 | Part | Evidence | Why |
-|---|---|---|
+| --- | --- | --- |
 | PM agent and `/sc:pm` as written | `src/superclaude/agents/pm-agent.md`, `src/superclaude/commands/pm.md` | 43 KB of unenforced process, Serena-bound |
 | `pm_agent/` and `execution/` Python | `src/superclaude/pm_agent/`, `src/superclaude/execution/` | Scores flags the caller sets; not connected to Claude |
 | pytest plugin | `src/superclaude/pytest_plugin.py` | Auto-registers in every environment that has the package, can skip tests on a heuristic score |
@@ -189,16 +188,16 @@ The two reflexion stores use different files and formats and never read each oth
 Superpowers paths refer to `superpowers-repomix.xml`.
 
 | Concern | SuperClaude | superpowers | Difference |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Requirements discovery | `commands/brainstorm.md`, `modes/MODE_Brainstorming.md`, plugin `skills/brainstorm` | `skills/brainstorming/SKILL.md` | superpowers gates building on an approved design doc and reports eval numbers |
 | Planning | `commands/workflow.md`, `commands/design.md` | `skills/writing-plans/SKILL.md` | superpowers specifies a plan file format consumed by scripts |
 | Debugging | `commands/troubleshoot.md`, `agents/root-cause-analyst.md`, plugin `skills/troubleshoot` | `skills/systematic-debugging/SKILL.md` | Same rule; superpowers adds phases and a three-fix stop |
 | Verification | `pm_agent/self_check.py`, `agents/self-review.md` | `skills/verification-before-completion/SKILL.md`, `skills/executing-plans/scripts/task-done` | superpowers makes a script run the test command |
 | Testing | `commands/test.md`, `agents/quality-engineer.md` | `skills/test-driven-development/` | SuperClaude tests after implementing; superpowers tests first |
 | Delegation | `commands/spawn.md`, `commands/task.md`, 20 agents | `skills/subagent-driven-development/`, `skills/dispatching-parallel-agents/` | Named personas vs general-purpose subagents with prompt templates |
-| Session start | `session-init.sh` status lines (plugin only) | `hooks/session-start` skill bootstrap | |
-| Token saving | Token Efficiency mode, PROJECT_INDEX | Reference files, artifacts handed over as files | |
-| Only here | business panel, spec panel, estimation, MCP install, teaching agents, doctor | | |
+| Session start | `session-init.sh` status lines (plugin only) | `hooks/session-start` skill bootstrap |  |
+| Token saving | Token Efficiency mode, PROJECT_INDEX | Reference files, artifacts handed over as files |  |
+| Only here | business panel, spec panel, estimation, MCP install, teaching agents, doctor |  |  |
 
 ## License
 

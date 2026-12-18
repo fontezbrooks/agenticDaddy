@@ -3,7 +3,7 @@
 Review of the three frameworks in `../framework_inspiration/` and of how they are used here. Written 2026-12-03. This is reference material; nothing in it is a design decision yet.
 
 | File | What it is |
-|---|---|
+| --- | --- |
 | [ecc.md](ecc.md) | Everything Claude Code: how it works, stack, what is unique, what to take or leave |
 | [superclaude.md](superclaude.md) | SuperClaude |
 | [superpowers.md](superpowers.md) | superpowers |
@@ -11,8 +11,8 @@ Review of the three frameworks in `../framework_inspiration/` and of how they ar
 
 ## Side by side
 
-| | ecc | SuperClaude | superpowers |
-|---|---|---|---|
+|  | ecc | SuperClaude | superpowers |
+| --- | --- | --- | --- |
 | Version reviewed | 2.2.3 plus unreleased | 4.3.1 | 7.0.2 |
 | Unit of work | hooks, plus a very large library | typed slash commands (prose templates) | skills that trigger themselves |
 | Size | 328 skills, 72 agents, 99 commands, 121 rule files, 28 hook registrations | 30 commands, 20 agents, 7 modes, 3 plugin hook events | 15 skills, 1 hook event |
@@ -39,7 +39,7 @@ Measured in `usage-history.md`:
 ## Candidate parts to combine (for the design step)
 
 | Need | Source | Why |
-|---|---|---|
+| --- | --- | --- |
 | Command names and stop-here boundaries | SuperClaude | already habit |
 | Approved design, plan, verification, disk ledger | superpowers | gives `implement` something durable to run from |
 | A small set of real hooks, with profiles | ecc | the only one that enforces anything |
