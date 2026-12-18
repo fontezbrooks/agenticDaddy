@@ -204,7 +204,7 @@ bun run check    # changes nothing, and fails when something is left
 | Hook | When | What it does |
 | --- | --- | --- |
 | Claude Code, `.claude/settings.json` | Claude edits or writes a file | Fixes that file at once, and tells Claude what it can't fix |
-| Git, `.husky/pre-commit` | You commit | Fixes the staged files and stages the fixes. Refuses the commit when something is left, or when it changed a file that is only partly staged |
+| Git, `.husky/pre-commit` | You commit | Fixes the staged files and stages the fixes. Refuses the commit when something is left, or when the staged version of a partly staged file doesn't pass |
 
 Both are for work on this repository. Someone who installs the plugin gets the `plugin/` folder, and neither hook is in it.
 
