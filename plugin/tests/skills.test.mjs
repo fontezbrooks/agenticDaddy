@@ -278,9 +278,10 @@ test('index: a change in a file it was read from makes it stale and names the fi
   }
 });
 
-// Catches: an index kept after a rebase, or a half-written one with no commit, read as if it were current.
-test('index: a commit this repository does not have, or none at all, makes it stale', () => {
-  for (const commit of ['0123456789012345678901234567890123456789', '']) {
+// Catches: an index kept after a rebase, a half-written one with no commit, and one that names a branch: that moves
+// with every commit, so the index would be fresh for ever.
+test('index: a commit this repository does not have, none at all, or a name in its place makes it stale', () => {
+  for (const commit of ['0123456789012345678901234567890123456789', '', 'HEAD', 'main']) {
     const { cwd, home } = indexed({ commit });
     assert.match(look(cwd, home).state, /^stale\b/, commit);
   }

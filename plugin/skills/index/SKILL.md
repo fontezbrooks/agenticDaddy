@@ -26,7 +26,7 @@ Request: $ARGUMENTS
   [ "$bytes" -le 6144 ] || say "not usable: $bytes bytes, and the limit is 6144"
   command grep -qE '(^|[^A-Za-z0-9])((sk-|glpat-|github_pat_)[A-Za-z0-9_-]{16}|xox[abprs]-[A-Za-z0-9-]{10}|(gh[pousr]_|npm_)[A-Za-z0-9]{20}|A[KS]IA[A-Z0-9]{16}|eyJ[A-Za-z0-9_-]{8,}[.])|PRIVATE KEY-----|://[^/ :@]+:[^/ @]+@' "$index" && say "not usable: it holds something with the shape of a key or a password"
   made=$(sed -n 's/^Commit: //p' "$index")
-  git cat-file -e "$made^{commit}" 2>/dev/null || say "stale: the commit it was made from is not in this repository"
+  [ "$(git rev-parse -q --verify "$made^{commit}" 2>/dev/null || echo none)" = "$made" ] || say "stale: it names no commit of this repository in full"
   sources=$(sed -n '/^## Read from/,$s/^- //p' "$index")
   [ -n "$sources" ] || say "not usable: it does not say which files it was read from"
   known=$(git -c core.quotePath=false ls-tree -r --name-only "$made" | command grep -Fx -e "$sources")
