@@ -1,0 +1,15 @@
+{
+  "private": true,
+  "scripts": {
+    "check": "ultracite check",
+    "fix": "ultracite fix",
+    "prepare": "husky"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "husky": "^9.1.7",
+    "oxfmt": "^0.80.0",
+    "oxlint": "^1.95.0",
+    "ultracite": "8.3.2"
+  }
+}
