@@ -16,7 +16,7 @@ ecc is a very large MIT-licensed Claude Code plugin, plus install adapters for 1
 ## 2. Counts
 
 | Thing | Count | How counted |
-|---|---:|---|
+| --- | --: | --- |
 | Agents | 72 | `agents/*.md`. Matches the claim in `.claude-plugin/plugin.json` |
 | of which reviewers / build resolvers | 27 / 12 | filename contains `review` / `resolver` |
 | of which other | 33 | remainder |
@@ -38,16 +38,16 @@ ecc is a very large MIT-licensed Claude Code plugin, plus install adapters for 1
 
 Hook registrations per event (`hooks/hooks.json`):
 
-| Event | Registrations | Async |
-|---|---:|---:|
-| PreToolUse | 10 | 1 |
-| PostToolUse | 2 (dispatchers for 8 sync and 4 async handlers) | 1 |
-| PostToolUseFailure | 2 | 0 |
-| UserPromptSubmit | 2 | 0 |
-| SessionStart | 2 | 0 |
-| PreCompact | 1 | 0 |
-| Stop | 8 | 3 |
-| SessionEnd | 1 | 1 |
+| Event              |                                   Registrations | Async |
+| ------------------ | ----------------------------------------------: | ----: |
+| PreToolUse         |                                              10 |     1 |
+| PostToolUse        | 2 (dispatchers for 8 sync and 4 async handlers) |     1 |
+| PostToolUseFailure |                                               2 |     0 |
+| UserPromptSubmit   |                                               2 |     0 |
+| SessionStart       |                                               2 |     0 |
+| PreCompact         |                                               1 |     0 |
+| Stop               |                                               8 |     3 |
+| SessionEnd         |                                               1 |     1 |
 
 ### Duplicates and translations (noted, not profiled)
 
@@ -80,13 +80,13 @@ Both paths also write `includeCoAuthoredBy: false` into settings.json unless an 
 
 Estimated skill-description load by install profile, with module dependencies resolved:
 
-| Profile | Skills | Description tokens |
-|---|---:|---:|
-| minimal, core | 54 | 4,421 |
-| security | 77 | 6,277 |
-| research | 83 | 6,608 |
-| developer | 139 | 10,208 |
-| full, and the marketplace plugin | 328 | 25,527 |
+| Profile                          | Skills | Description tokens |
+| -------------------------------- | -----: | -----------------: |
+| minimal, core                    |     54 |              4,421 |
+| security                         |     77 |              6,277 |
+| research                         |     83 |              6,608 |
+| developer                        |    139 |             10,208 |
+| full, and the marketplace plugin |    328 |             25,527 |
 
 The marketplace plugin points at the whole `./skills/` folder, so it always exposes all 328 (`.claude-plugin/plugin.json`).
 
@@ -103,13 +103,13 @@ The marketplace plugin points at the whole `./skills/` folder, so it always expo
 Profiles: m = minimal, s = standard, x = strict. Paths are under `scripts/hooks/` unless noted.
 
 | Event, matcher | ID | Profiles | Can block? | What it does |
-|---|---|---|---|---|
-| PreToolUse Bash | `pre:bash:dispatcher`, which runs: | | | `bash-hook-dispatcher.js` |
-| | `block-no-verify` | m s x | **Yes** | Blocks git `--no-verify` and `core.hooksPath` bypasses (65 KB parser) |
-| | `auto-tmux-dev` | s x | Rewrites | Tries to rewrite `npm run dev` into a detached tmux session (see 7.4) |
-| | `tmux-reminder`, `git-push-reminder` | x | No | Reminders |
-| | `commit-quality` | x | **Yes** | Checks staged files for secrets, debugger, lint and message format before commit |
-| | `gateguard-fact-force` | s x | **Yes** | See 4.4 |
+| --- | --- | --- | --- | --- |
+| PreToolUse Bash | `pre:bash:dispatcher`, which runs: |  |  | `bash-hook-dispatcher.js` |
+|  | `block-no-verify` | m s x | **Yes** | Blocks git `--no-verify` and `core.hooksPath` bypasses (65 KB parser) |
+|  | `auto-tmux-dev` | s x | Rewrites | Tries to rewrite `npm run dev` into a detached tmux session (see 7.4) |
+|  | `tmux-reminder`, `git-push-reminder` | x | No | Reminders |
+|  | `commit-quality` | x | **Yes** | Checks staged files for secrets, debugger, lint and message format before commit |
+|  | `gateguard-fact-force` | s x | **Yes** | See 4.4 |
 | PreToolUse PowerShell | `pre:powershell:gateguard-fact-force` | s x | **Yes** | Same gate for PowerShell |
 | PreToolUse Write | `pre:write:doc-file-warning` | s x | No | Warns on ad-hoc names such as `NOTES.md` or `TODO.md` outside structured folders |
 | PreToolUse Edit, Write | `pre:edit-write:suggest-compact` | s x | No | Suggests `/compact` at 50 tool calls then every 25, or at 160k tokens on a 200k window (250k on 1M) |
@@ -168,7 +168,7 @@ It does not inject a workflow or a "use your skills" instruction. ecc relies on 
 ### 4.7 State on disk
 
 | Location | Written by | Contents |
-|---|---|---|
+| --- | --- | --- |
 | `~/.claude/session-data/*-session.tmp` | `scripts/hooks/session-end.js`, `/save-session` | Per-session summary. Pruned after 30 days |
 | `~/.claude/skills/learned/` | `/learn` | Saved skills |
 | `~/.local/share/ecc-homunculus/` | `skills/continuous-learning-v2/hooks/observe.sh` | Per-project observations, instincts, evolved output. Project ID is a 12-character hash of the git remote |
@@ -210,15 +210,15 @@ It does not inject a workflow or a "use your skills" instruction. ecc relies on 
 
 ### 7.1 Context footprint
 
-| Always-present content | Bytes | Tokens (bytes/4) |
-|---|---:|---:|
-| Skill names and descriptions (328) | 107,859 | 26,964 |
-| Agent names and descriptions (72) | 16,161 | 4,040 |
-| Command names and descriptions (99) | 15,426 | 3,856 |
-| **Listing subtotal** | **139,446** | **34,861** |
-| `rules/common` (10 files, no `paths:`) | 19,904 | 4,976 |
-| SessionStart injection, maximum | 8,000 | 2,000 |
-| **Total upper bound** | **167,350** | **41,837** |
+| Always-present content                 |       Bytes | Tokens (bytes/4) |
+| -------------------------------------- | ----------: | ---------------: |
+| Skill names and descriptions (328)     |     107,859 |           26,964 |
+| Agent names and descriptions (72)      |      16,161 |            4,040 |
+| Command names and descriptions (99)    |      15,426 |            3,856 |
+| **Listing subtotal**                   | **139,446** |       **34,861** |
+| `rules/common` (10 files, no `paths:`) |      19,904 |            4,976 |
+| SessionStart injection, maximum        |       8,000 |            2,000 |
+| **Total upper bound**                  | **167,350** |       **41,837** |
 
 That is about a fifth of a 200k window before any work. It leaves out the `ecc:` prefixes (about 500 tokens). Claude Code may shorten long listings; the repo does not say by how much, so treat this as an upper bound. Only 2 commands opt out with `disable-model-invocation`; no skill does. `.claude-plugin/plugin.json` gives a plugin user no way to pick a subset.
 
@@ -229,7 +229,7 @@ Full bodies, if everything were read: skills 809k tokens, agents 123k, commands 
 Standard profile, warm medians. Bare sandboxed `node -e 0` took 43 ms. Async hooks do not hold up the call.
 
 | Tool | Node processes (pre + post) | Sync pre, sum / slowest | Sync post | Async |
-|---|---:|---:|---:|---:|
+| --- | --: | --: | --: | --: |
 | Read | 2 + 2 | 62 / 62 ms | 155 ms | about 300 to 500 ms each for pre and post |
 | Bash | 4 + 2 | 243 / 108 ms | 77 ms | same |
 | Edit | 6 + 2 | 380 / 93 ms | 177 ms | same |
@@ -272,7 +272,7 @@ If Claude Code runs matching hooks in parallel, the wait is closer to "slowest" 
 ## 8. Parts worth taking
 
 | Part | Evidence | Why |
-|---|---|---|
+| --- | --- | --- |
 | Hook profiles and per-ID disable | `scripts/lib/hook-flags.js` | Small, and makes any hook set livable |
 | PostToolUse dispatcher (many handlers, one process) | `scripts/hooks/posttooluse-dispatcher.js` | Cuts spawns; the PreToolUse side should have had it too |
 | Batched format and typecheck at Stop | `scripts/hooks/post-edit-accumulator.js`, `stop-format-typecheck.js` | One run per turn instead of one per edit |
@@ -293,7 +293,7 @@ If Claude Code runs matching hooks in parallel, the wait is closer to "slowest" 
 ## 9. Parts worth leaving
 
 | Part | Evidence | Why |
-|---|---|---|
+| --- | --- | --- |
 | The 328-skill catalog as a unit | `.claude-plugin/plugin.json` | About 27k tokens of listing, mostly off-topic for one developer |
 | First-touch edit gate as a default | `docs/gateguard/question-effectiveness.md` | 35 to 45% more cost, benefit not shown by its own trials |
 | observe.sh on every tool call | `skills/continuous-learning-v2/hooks/observe.sh` | Heaviest hook, output unused by default, stores code and output |
@@ -313,7 +313,7 @@ Names for the other two come from their own repomix files in `docs/framework_ins
 **superpowers (14 skills plus `diagnosing-superpowers`, one SessionStart hook)**
 
 | superpowers | ecc equivalent |
-|---|---|
+| --- | --- |
 | `test-driven-development` | `tdd-workflow` skill, `tdd-guide` agent, `rules/common/testing.md`, 15 language or framework test skills |
 | `writing-plans`, `executing-plans`, `brainstorming` | `/plan`, `/plan-prd`, `blueprint`, `planner`; no direct Socratic equivalent beyond `/prp-prd` |
 | `requesting-` and `receiving-code-review` | `/code-review`, `code-reviewer`, `orch-review`; ecc has nothing obvious for receiving review **[inferred]** |
@@ -328,7 +328,7 @@ Conflict to expect: superpowers makes skills mandatory through injected instruct
 **SuperClaude (30 `/sc:` commands, 20 agents, 7 modes, core files such as `RULES.md` and `FLAGS.md`)**
 
 | SuperClaude | ecc equivalent |
-|---|---|
+| --- | --- |
 | `/sc:implement`, `workflow`, `spawn`, `task`, `pm` | `orch-*`, `/feature-dev`, `loop-*` |
 | `/sc:brainstorm`, `design`, `spec-panel` | `/plan-prd`, `architect`, `council` skill |
 | `/sc:analyze`, `improve`, `cleanup` | `/code-review`, `/refactor-clean`, `refactor-cleaner` |
