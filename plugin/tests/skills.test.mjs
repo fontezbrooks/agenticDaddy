@@ -576,6 +576,8 @@ test('pr: three rounds at most, and every wait has an end', () => {
   assert.match(limit, /at most/);
   assert.match(limit, /other sessions/, 'a new session starts counting from nothing');
   assert.match(limit, /needs the person/);
+  // Catches: a reviewer who writes plain comments only, whose rounds nobody counts.
+  for (const sign of ['"found on"', 'answer in a comment', 'red check', 'conflict']) assert.ok(limit.includes(sign), sign);
   const wait = rule('Wait with an end');
   assert.match(wait, /--watch/);
   assert.match(wait, /\btimeout \d+/);

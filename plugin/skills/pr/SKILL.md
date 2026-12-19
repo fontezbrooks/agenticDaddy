@@ -33,7 +33,6 @@ No such pull request: say so and stop.
    And none of these, unless those words name it:
    - another agent or person is at work on it: `git worktree list` shows its branch in another folder, the last 30 minutes brought a commit, an answer or a `@codex review` that this session did not make, or its branch here holds changes or commits that are neither yours nor pushed
    - auto-merge is on: a push or a closed thread could then merge it
-   - its branch is the default branch of its repository
 
    Otherwise, and when you can't tell: change nothing, and say why beside the verdict.
 
@@ -49,13 +48,13 @@ No such pull request: say so and stop.
 
 ## Look after it
 
-`/ad:pr` on your own pull request is the word that allows this: commits on its branch, a plain push to it, answers on its threads, and what the rules below name. Nothing beyond.
+`/ad:pr` on your own pull request is the word that allows this: commits on its branch, a plain push to it, answers, and what the rules below name. Nothing beyond.
 
 6. **Stand on its last commit.** Work in the folder that has the branch. No folder has it: `git fetch`, then `git worktree add` in a temporary folder, removed at the end. `git rev-parse HEAD` must be `headRefOid`. Read `headRefOid` again before each push. It moved without you: somebody else is at work, stop.
 
 7. **One round,** for all that is open now:
    - **Check each finding against the code first.** True: write a test that fails because of it, then fix the cause (`/ad:troubleshoot` when it is not known). Nothing to test: say so. Wrong: change nothing, and answer with the reason. Only the person can decide: leave it open for the report.
-   - **A red check:** read its log (`gh run view <run> --log-failed`) and repeat it here. A cause outside this pull request: run it once more with `gh run rerun <run> --failed`. Still red: needs the person.
+   - **A red check:** read its log and repeat it here. A cause outside this pull request: run it once more. Still red: needs the person.
    - **A conflict, or behind:** merge the base branch into this one. Keep what both sides meant. Not clear: needs the person.
    - Run the project's whole check with the verify skill. Stage by name only what you changed. Commit by rules 8 and 9 of `${CLAUDE_PLUGIN_ROOT}/skills/git/SKILL.md`. One push for the round.
    - **Then answer** each thread with the commands under "Answer", short and in the first person: the commit and what it changes, or the reason why not. Resolve it. One exception: a person's finding that you call wrong stays open for them.
@@ -63,12 +62,12 @@ No such pull request: say so and stop.
 
    No review yet on a pull request of yours: ask once. That is not a round.
 
-8. **Three rounds at most.** Count them on GitHub, those of other sessions too: each commit but the last with a "found on" line by a reviewer is one, and so is each push of yours for a red check or a conflict. After the third, or when a round brought more real findings than the one before it, stop with new ones unfixed: needs the person, with how many each round brought. Three more only when the request says in words to go on. Typing `/ad:pr` again does not.
+8. **Three rounds at most.** A round is one push for what was open: findings, a red check, a conflict. Count those of other sessions too, from GitHub: each commit but the last with a "found on" line by a reviewer stands for one, and so does each other commit that an answer in a comment names. Not sure: count it. After the third, or when a round brought more real findings than the one before it, stop with new ones unfixed: needs the person, with how many each round brought. Three more only when the request says in words to go on. Typing `/ad:pr` again does not.
 
 9. **Wait with an end.**
    - Checks, a minute after a push (there are none before): `timeout 540 gh pr checks '<pr>' --watch --interval 30`. No `timeout` here: use the limit of the tool. Twice at most.
    - A review, or a check that is pending after that: look again every two minutes, six times at most. When a review has ended, wait one minute and read the threads again: only that reading counts.
-   - Then stop, and say what it still waits for. Calling again later is for whoever called you.
+   - Then stop, and say what it still waits for. Whoever called you can call again.
 
 10. **A draft that is good in all else:** mark it ready with `gh pr ready` only when this session opened it as a draft, or the request says so. That can start a review: wait for it, and ask for no other. Any other draft stays one.
 

@@ -22,7 +22,7 @@ gh api user --jq .login
 gh pr checks '<pr>' --json name,bucket,link --jq '(group_by(.bucket)[] | "\(.[0].bucket): \(length)"), (.[] | select(.bucket != "pass" and .bucket != "skipping") | "\(.bucket) \(.name) \(.link)")'
 ```
 
-How many there are of each kind (`pass`, `skipping`, `fail`, `cancel`, `pending`), then each one that is not green. The number after `/runs/` in a link is the run.
+How many there are of each kind (`pass`, `skipping`, `fail`, `cancel`, `pending`), then each one that is not green. The number after `/runs/` in a link is the run, and `gh run view <run> --log-failed` shows why it failed.
 
 **3. Only when that says "no checks reported":** is there really none?
 
@@ -109,4 +109,4 @@ gh api graphql -f id='<thread id>' -F body=@'<file>' -f query='mutation($id: ID!
 gh api graphql -f id='<thread id>' -f query='mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thread { isResolved } } }'
 ```
 
-A finding without a thread is answered with `gh pr comment '<pr>' --body-file '<file>'`.
+A finding without a thread is answered with `gh pr comment '<pr>' --body-file '<file>'`, with its link and the commit in the text: the rounds are counted by that too. A failed run is started once more with `gh run rerun <run> --failed`.
