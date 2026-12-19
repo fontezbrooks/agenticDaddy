@@ -419,3 +419,65 @@ test('five questions: task and plan both read them, and before they size the wor
     assert.ok(reads > 0 && sizes > 0 && reads < sizes, `${name}: read at ${reads}, sized at ${sizes}`);
   }
 });
+
+// --- the brief: an assignment for another agent, and the check of its report ---
+
+const PARTS = ['What was asked', 'Context', 'To do', 'Requirements', 'Harness', 'Limits', 'Report'];
+const briefForm = () => skillText('brief/template.md');
+// The skill's own command that shows a brief's parts and its empty places, run on a brief with this text.
+function shown(text) {
+  const file = write(join(tmp(), 'my briefs', 'b.md'), text);
+  const r = spawnSync('sh', ['-c', fenced(skillText('brief/SKILL.md'), 'sh').replace('<brief>', file)], { encoding: 'utf8' });
+  assert.equal(r.stderr, '');
+  const lines = r.stdout.split('\n').filter(Boolean).map((line) => line.replace(/^\d+:/, ''));
+  return { parts: lines.filter((line) => line.startsWith('## ')).map((line) => line.slice(3)), empty: lines.filter((line) => !line.startsWith('## ')) };
+}
+
+// Catches: a part lost from the form, so that every brief after it leaves the agent without its limits or its report.
+test('brief: the form holds the seven parts, and none of them is bare', () => {
+  const sections = briefForm().split(/^## /m).slice(1).map((section) => [section.split('\n')[0], section.split('\n').slice(1).join('').trim()]);
+  assert.deepEqual(sections.map(([name]) => name), PARTS);
+  for (const [name, text] of sections) assert.match(text, /<[^<>]+>/, `${name}: nothing to fill in`);
+});
+
+// Catches: a brief sent off with a place nobody filled in, or with a part left out, and a look that does not show it.
+test('brief: the look shows each place that was not filled in, and the parts that are there', () => {
+  const form = briefForm();
+  assert.deepEqual(shown(form).parts, PARTS);
+  assert.equal(shown(form).empty.length, form.split('\n').filter((line) => /[<>]/.test(line)).length, 'a place that runs over two lines is not seen');
+  const filled = form.replace(/<[^<>]+>/g, 'filled in');
+  assert.deepEqual(shown(filled), { parts: PARTS, empty: [] });
+  assert.deepEqual(shown(filled.replace('Done when: filled in', 'Done when: <a command>')).empty.length, 1);
+  assert.deepEqual(shown(filled.replace(/^## Limits\n[\s\S]*(?=^## Report)/m, '')).parts, PARTS.filter((part) => part !== 'Limits'));
+});
+
+// Catches: a step or a requirement that the check can't name or prove, and a context that does not say what is proven.
+test('brief: steps and requirements are numbered and say what shows them, and the context tells proven from guessed', () => {
+  const part = (name) => briefForm().split(`## ${name}\n`)[1]?.split(/^## /m)[0] ?? '';
+  assert.match(part('To do'), /^1\. .*Done when: </m);
+  assert.match(part('Requirements'), /^- R1\. .*Shown by: </m);
+  for (const mark of ['Proven', 'Guess', 'Not known']) assert.match(part('Context'), new RegExp(`^- ${mark}: <`, 'm'), mark);
+});
+
+// Catches: a fifth result nobody acts on, or one lost, such as the claim that came with nothing to show for it.
+test('brief: the check gives one of four results', () => {
+  const check = skillText('brief/SKILL.md').split(/^## Check/m)[1] ?? '';
+  assert.deepEqual([...check.matchAll(/^ *\| \*\*([a-z ]+)\*\* \| \S/gm)].map((m) => m[1]), ['done with evidence', 'claimed without evidence', 'missing', 'not possible']);
+});
+
+// A calling agent starts this verb in the middle of its own turn, with nobody there, and goes on working after it.
+// Catches: a verb only a person can start, one that leaves the caller without its edit tools, and one that commits,
+// merges, starts the agent itself, waits for an answer, or copies a key into a file that travels.
+test('brief: an agent alone can run it, and it stays with its own file', () => {
+  const f = existsSync(join(SKILLS, 'brief')) ? front('brief') : {};
+  assert.equal(f.name, 'brief');
+  assert.equal(f['disallowed-tools'], undefined);
+  assert.equal(f['disable-model-invocation'], undefined);
+  const text = skillText('brief/SKILL.md');
+  assert.equal(/!`|```!/.test(text), false, 'it runs a command when it loads');
+  assert.match(text, /\*\*Ask nobody\b/);
+  assert.match(text, /\*\*Start no agent\b/);
+  assert.match(text, /[Nn]ever commit, push, open a PR or merge/);
+  assert.match(text, /\*\*No secret\b[^\n]*\bkey\b[^\n]*\bpassword\b[^\n]*\bgit ignores\b/);
+  assert.ok(text.includes('~/.claude/agenticdaddy/briefs/'), 'a brief nobody named a place for stays out of the repository');
+});
