@@ -13,6 +13,12 @@ gh pr view '<pr>' --json number,url,title,state,isDraft,author,baseRefName,headR
 gh api user --jq .login
 ```
 
+When the last commit was made, and by whom:
+
+```sh
+gh api 'repos/<owner>/<repo>/commits/<head commit>' --jq '"\(.commit.committer.date) \(.commit.author.name)"'
+```
+
 - `mergeable` is `UNKNOWN` while GitHub works it out, and always after a merge. On an open one: read it up to three times more, ten seconds apart.
 - `mergeStateStatus`: `DIRTY` is a conflict. `BEHIND` means the base branch has to be merged in first. `UNSTABLE` means a check is not green. `BLOCKED` means a rule of the repository is not met: often an approval (`reviewDecision` is then `REVIEW_REQUIRED`).
 
@@ -45,12 +51,12 @@ query($owner: String!, $repo: String!, $number: Int!, $endCursor: String) {
       totalCount pageInfo { hasNextPage endCursor }
       nodes { id isResolved isOutdated path line
         first: comments(first: 1) { totalCount nodes { author { login } originalCommit { oid } url body } }
-        last: comments(last: 1) { nodes { author { login } } } } } } } }' --jq '
+        last: comments(last: 1) { nodes { author { login } createdAt } } } } } } }' --jq '
 .data.repository.pullRequest.reviewThreads
 | "page: \(.nodes | length) of \(.totalCount) threads, \([.nodes[] | select(.isResolved)] | length) resolved",
   ([.nodes[].first.nodes[0]] | group_by([.originalCommit.oid, .author.login])[] | "found on \(.[0].originalCommit.oid[0:10]) by \(.[0].author.login): \(length)"),
   (.nodes[] | select(.isResolved | not)
-  | "\(if .isOutdated then "outdated" else "OPEN" end) \(.id) \(.path):\(.line) by \(.first.nodes[0].author.login), comments \(.first.totalCount), last by \(.last.nodes[0].author.login), \(.first.nodes[0].url) \(.first.nodes[0].body[0:400] | @json)")'
+  | "\(if .isOutdated then "outdated" else "OPEN" end) \(.id) \(.path):\(.line) by \(.first.nodes[0].author.login), comments \(.first.totalCount), last by \(.last.nodes[0].author.login) at \(.last.nodes[0].createdAt), \(.first.nodes[0].url) \(.first.nodes[0].body[0:400] | @json)")'
 ```
 
 For each page: how much of the total it holds, then how many threads were opened on which commit, resolved ones too (the rounds are counted by this), then each thread that is not resolved. `OPEN` is not resolved and not outdated. The text is cut at 400 characters. All of one thread, by its id:
