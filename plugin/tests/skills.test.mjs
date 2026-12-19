@@ -530,6 +530,16 @@ test('pr: the threads are read page by page, and the total is there to compare w
   assert.match(prText(), /pages? add up to the total/);
 });
 
+// Rule 4 keeps its hands off when somebody was there in the last 30 minutes.
+// Catches: a look with no dates in it, so that the work of another agent is not seen.
+test('pr: the look says when the last commit and the last answer on a thread were made', () => {
+  const calls = commandsIn('Look').flatMap((command) => called(command));
+  assert.ok(calls.some((call) => call.some((part) => part.includes('/commits/')) && call.some((part) => part.includes('.commit.committer.date'))));
+  const threads = calls.find((call) => valueOf(call, 'query').includes('reviewThreads'));
+  assert.match(valueOf(threads, 'query'), /last: comments\(last: 1\) \{ nodes \{[^}]*\}? createdAt/);
+  assert.match(threads[threads.indexOf('--jq') + 1], /\.last\.nodes\[0\]\.createdAt/);
+});
+
 // Catches: a finding that stands below the first lines of a comment, and nobody is told that the text was cut.
 test('pr: the texts of reviews and comments are printed whole', () => {
   const call = commandsIn('Look').flatMap((command) => called(command)).find((one) => one.includes('reviews,comments'));
