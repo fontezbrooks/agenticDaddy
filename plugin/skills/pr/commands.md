@@ -1,6 +1,6 @@
 # The commands of /ad:pr
 
-Copy a command whole. Put in the values between `<` and `>` and change nothing else: a shorter one loses what it checks. `<pr>` is the number or the link. With a number, run it inside a clone of that repository, or add `-R <owner>/<repo>`. A line that starts with "hint:" comes from `gh` itself and is no part of the answer.
+Copy a command whole. Put in the values between `<` and `>` and change nothing else: a shorter one loses what it checks. `<pr>` is the number or the link. With a number, run it inside a clone of that repository, or add `-R <owner>/<repo>`. A "hint:" and the lines indented under it come from `gh` itself and are no part of the answer.
 
 ## Look
 
@@ -59,13 +59,17 @@ For each page: how much of the total it holds, then how many threads were opened
 gh api graphql -f id='<thread id>' -f query='query($id: ID!) { node(id: $id) { ... on PullRequestReviewThread { isResolved isOutdated path line comments(first: 100) { totalCount nodes { author { login } createdAt body } } } } }'
 ```
 
-**5. The reviews and the comments,** oldest first.
+**5. The reviews and the comments,** oldest first, and the reactions.
 
 ```sh
 gh pr view '<pr>' --json reviews,comments --jq '
 [(.reviews[] | select(.body != "" or .state != "COMMENTED")
   | "\(.submittedAt) review by \(.author.login): \(.state) on \(.commit.oid[0:10]) \(.body[0:400] | @json)"),
  (.comments[] | "\(.createdAt) comment by \(.author.login): \(.url) \(.body[0:400] | @json)")] | sort[]'
+```
+
+```sh
+gh api --paginate 'repos/<owner>/<repo>/issues/<number>/reactions' --jq '.[] | "\(.created_at) reaction by \(.user.login): \(.content)"'
 ```
 
 - The last `APPROVED` or `CHANGES_REQUESTED` of each reviewer is their word. A later `COMMENTED` does not take it back.
@@ -81,13 +85,13 @@ gh api 'repos/<owner>/<repo>/issues/comments?sort=created&direction=desc&per_pag
 
 | What you see | What it says |
 |---|---|
-| A comment with `codex-review-state` and `"status":"running"`, or 👀 on the pull request | It is at work on that `commit_sha` |
+| A comment with `codex-review-state` and `"status":"running"`, or 👀 (`eyes`) on the pull request | It is at work on that `commit_sha` |
 | The same comment with `"completed"` and `"has_any_findings":false` | It has ended on that commit and found nothing. This comment is written over each time, so its date is the first review's, not this one's |
 | The same with `"has_any_findings":true` | It has ended. Something was found, now or in an earlier round: the threads say what is still open. New ones come up to a minute later, so read them again after that |
 | The same with `"failed"` | That review did not happen. Another one that ended on the same commit still counts |
 | A comment "Didn't find any major issues" with "Reviewed commit" | It has ended on that commit and found nothing |
 | A review (`COMMENTED`) with "Reviewed commit" | It has ended on that commit. Its findings are threads |
-| Only 👍 on the pull request | It found nothing, but not on which commit. It counts when it is newer than the last commit and than the last `@codex review`: `gh api 'repos/<owner>/<repo>/issues/<number>/reactions'` shows the time |
+| Only 👍 (`+1`) on the pull request | It found nothing, but not on which commit. It counts when it is newer than the last commit and than the last `@codex review` |
 
 A review of an older commit says nothing about the last one, and neither does a `running` that names an older commit. Two comments with `codex-review-state` can be there: the one that names the last commit counts.
 

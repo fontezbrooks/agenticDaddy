@@ -37,7 +37,7 @@ No such pull request: say so and stop.
 
    Otherwise, and when you can't tell: change nothing, give the verdict, and say why you kept your hands off.
 
-5. **Look.** It changes nothing: no comment, no reaction, no file, no branch. Run the commands under "Look" in `${CLAUDE_PLUGIN_ROOT}/skills/pr/commands.md`, all of them, as they stand there. The pages add up to the total, or the threads were not all read. Then one verdict, the first row that fits, but a stop by rule 8 is always **needs the person**. Name what fits in the rows under it too.
+5. **Look.** It changes nothing: no comment, no reaction, no file, no branch. Run the commands under "Look" in `${CLAUDE_PLUGIN_ROOT}/skills/pr/commands.md` as they stand there. `check` does not wait: one look. The pages add up to the total, or the threads were not all read. Then one verdict, the first row that fits, but a stop by rule 8 is always **needs the person**. Name what fits in the rows under it too.
 
    | Verdict | When |
    |---|---|
