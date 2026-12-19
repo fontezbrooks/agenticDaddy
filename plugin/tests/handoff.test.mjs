@@ -128,3 +128,21 @@ test('with a full handoff, seven other branches, thirty notes and an open plan, 
   const lists = out.match(/prints one\): (.*)\n.*matches the task\): (.*)/);
   assert.ok(lists[1].length + lists[2].length <= 600, `${lists[1].length} + ${lists[2].length}`);
 });
+
+// Every verb adds a line to the start. Catches: the names of the memories cut in a start that has room for them, and
+// names that stay whole while the last record is cut before its last message.
+test('in a full start the memory names give way to the last record, and only then', () => {
+  const home = tmp();
+  const repo = gitRepo();
+  const notes = join(home, '.claude', 'agenticdaddy', 'memory', 'projects', repo.split('/').at(-1), 'ad', 'notes');
+  for (let i = 0; i < 30; i++) write(join(notes, `a-note-with-a-longer-name-${i}.md`), 'x');
+  const names = () => start(home, repo).match(/matches the task\): (.*)/)[1].length;
+  save(home, repo, 'Next: one line');
+  assert.equal(names(), 600, 'no record and a short handoff');
+  save(home, repo, `Next: ${'h'.repeat(990)}`);
+  dispatch(['Stop', 'save'], { ...fixture('Stop/stop.json'), session_id: 'last', cwd: repo, last_assistant_message: 'm'.repeat(900) }, home, FILES);
+  const full = start(home, repo);
+  assert.ok(full.length <= 6000);
+  assert.ok(full.match(/<last-session-record[\s\S]*<\/last-session-record>/)[0].length >= 555, 'the record is cut');
+  assert.ok(names() > 200, 'more names are gone than the record needs');
+});

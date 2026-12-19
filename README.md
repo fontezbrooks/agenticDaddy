@@ -2,7 +2,7 @@
   <img src="docs/banner.svg" alt="agenticDaddy" width="560">
 </h1>
 
-<h4 align="center">My agentic framework and harness: a Claude Code plugin with the same rules in every session, and 15 /ad: commands.</h4>
+<h4 align="center">My agentic framework and harness: a Claude Code plugin with the same rules in every session, and 16 /ad: commands.</h4>
 
 <p align="center">
   <img src="https://img.shields.io/badge/licence-MIT-blue?style=flat-square" alt="Licence: MIT">
@@ -72,6 +72,7 @@ On 17 December 2026 it runs on my Mac in the `observe` profile, `ad.mjs doctor` 
 | Have proof that it works | `/ad:verify` |
 | Hand a job to another agent | `/ad:brief add a discount to the cart`. When its report is back: `/ad:brief check <brief> <report>` |
 | Commit what this session changed | `/ad:git` |
+| Get a pull request ready to merge | `/ad:pr 12`. Only look at it: `/ad:pr check 12` |
 | Stop for today | `/ad:save`, then `/clear` |
 | Find something from an old session | `/ad:load vpn staging` |
 
@@ -125,6 +126,8 @@ It changes nothing and calls no model.
 | `/ad:troubleshoot <problem>` | Finds the cause. With `--fix` it repairs it | Only with `--fix` |
 | `/ad:verify` | Runs the checks now and shows the result. `--review` adds a reviewer | To fix what fails |
 | `/ad:git` | Commits this session's files, and nothing else. Pushes only when you say so | No |
+| `/ad:pr [number or link]` | Looks after one pull request until it is ready to merge: checks, conflicts, review findings, with an answer on each thread. Three rounds at most. It never merges, and only looks when the pull request isn't yours | Yes, and pushes to that branch |
+| `/ad:pr check <number or link>` | Reads the state and gives one of five verdicts: merged or closed, needs a fix, waits, needs the person, ready to merge | No |
 | `/ad:save [notes]` | Writes down where you are, for the next session on this branch | No |
 | `/ad:load [words]` | Shows the last session, or searches all of them | No |
 | `/ad:learn` | Keeps a lesson from this session. `list`, `disable` and `enable` manage them | No |
@@ -161,9 +164,10 @@ A task is ticked by a script, after the script ran its check. A new test must fa
 
 - It runs in Claude Code only. claude.ai refuses a plugin with a `bin/` folder (`claude plugin validate`, 17 December 2026).
 - Learning is paid: each run is a `claude -p` call on your login, capped at $0.50.
-- Nothing runs the tests on a push: there is no CI. The live tests are started by hand, and cost money.
+- CI never runs the live tests. They are started by hand, and cost money.
 - The map of `/ad:index` is written by Claude. A command checks its commit, its size, the files it was read from and the shape of known keys, and nothing checks that each line is right. What it saves is not measured.
 - A brief is as good as what Claude found. Nothing checks that a point marked as proven is right, and `/ad:brief check` looks only at what it can reach from where it runs. Whether briefs save follow-ups is not measured.
+- `/ad:pr` needs `gh`, signed in. It is text that Claude follows: no script works out the verdict or counts the rounds. It knows how Codex answers, and reads other review bots as plain reviews. In a session that asks for permission it asks before it reads the threads, because the same `gh` command can also write. In each round it waits about half an hour at most, then says what is still open, and nothing wakes it later.
 - A scheduled Orca automation counts as a person unless its prompt starts with one sentence ([Who is there](docs/who-is-there.md)).
 - `plugin/enhancer/chatgpt.md` is there and unused.
 
@@ -181,7 +185,7 @@ plugin/
   .claude-plugin/plugin.json   version and options: profile, disabled, memory, learn_*
   hooks/                       hooks.json, dispatch.mjs, rules/ (one file per part), lib/
   bin/ad.mjs, bin/commands/    the command line that the skills and you call
-  skills/<name>/SKILL.md       the fifteen commands
+  skills/<name>/SKILL.md       the sixteen commands
   memory/, enhancer/, rules/   memory backends, the enhancer's text, coding-rule packs
   tests/                       node --test; tests/live/ runs real sessions, by hand
 ```
@@ -193,13 +197,13 @@ For whoever changes it. From the `plugin/` folder:
 ```
 node --test                          every test that needs no model
 node tests/cost.mjs                  how long each hook takes
-node tests/live/run.mjs triggers     does a plain request start the right command? 15 paid runs, about $1
+node tests/live/run.mjs triggers     does a plain request start the right command? 16 paid runs, about $1
 node tests/live/run.mjs pressure     do the commands hold under pressure, beside a control without the plugin? 50 paid runs, about $3.50
 ```
 
 The live tests run in scratch repos with a temporary home. Run them before a version bump. `node tests/live/run.mjs` prints its options.
 
-On 19 December 2026 `node --test` ran 995 tests: 995 passed, none skipped. Each test gets its own temporary `HOME`, so nothing of yours is touched.
+On 19 December 2026 `node --test` ran 1,006 tests: 1,006 passed, none skipped. Each test gets its own temporary `HOME`, so nothing of yours is touched.
 
 On every pull request and every push to `main`, [CI](.github/workflows/check.yml) runs `bun run check` on Node 22.22.2 and `node --test` on Node 20.11.0, the oldest each supports, and never the live tests.
 
