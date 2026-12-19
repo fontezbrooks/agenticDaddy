@@ -28,6 +28,9 @@ const LEARNED = { shown: 5, line: 138, minLine: 60, failures: 3 };
 const NO_CALL = new Set(['quiet', 'limit', 'busy']);
 const LEARNED_HEADER = 'Learned skills (from earlier sessions). Start one with the Skill tool when it matches the task:';
 const RECORD_FLOOR = 700;
+// What a record needs to reach its last message when its summary is the handoff. When the start
+// text is full, the names of the memories are cut until the record has that much.
+const MESSAGE_FLOOR = 560;
 
 const readJson = (file, fallback) => {
   try {
@@ -223,11 +226,13 @@ export default async function load(input, { env }) {
   const plan = activePlan(state, projectName, worktree);
   const kept = await fromMemory(cwd, env);
   const last = withoutRepeat(lastRecord(projectName, worktree), kept.handoff);
-  const memories = memoryText(kept);
   const after = [isOpen(plan) && planLine(plan), projectContext(pluginRoot, cwd, env.HOME)];
+  const roomBeside = (text) => CAP - [head, text, ...after].filter(Boolean).join('\n\n').length - 6;
+  const missing = last ? Math.max(0, MESSAGE_FLOOR - roomBeside(memoryText(kept))) : 0;
+  const memories = memoryText({ ...kept, names: kept.names.slice(0, Math.max(0, kept.names.length - missing)) });
   // What is left for the learned block once everything else has its place, and what it
   // should keep to so that a record still has its first 700 characters.
-  const room = CAP - [head, memories, ...after].filter(Boolean).join('\n\n').length - 6;
+  const room = roomBeside(memories);
   const learned = learnedText({ env, projectName, projectDir, limit: room, budget: room - (last ? RECORD_FLOOR : 0) });
   const tail = [memories, learned, ...after].filter(Boolean).join('\n\n');
   // The record is the part that gives way when the cap is tight.
