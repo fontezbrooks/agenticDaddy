@@ -217,6 +217,8 @@ bun run check    # changes nothing, and fails when something is left
 
 Both are for work on this repository. Someone who installs the plugin gets the `plugin/` folder, and neither hook is in it.
 
+**In VS Code,** `.vscode/settings.json` formats a file with the same rules when you save it, which needs the Oxc extension (`oxc.oxc-vscode`).
+
 **What is left out** is in `ultracite.ignores.mts`, with the reasons. The main one is the old JavaScript: it stays as it is until it is ported. The list goes by extension, so a ported `.ts` file is checked from then on by itself.
 
 **In an emergency,** `git commit --no-verify` skips the git hook for one commit. Run `bun run fix` afterwards.
