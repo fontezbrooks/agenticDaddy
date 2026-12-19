@@ -1,5 +1,5 @@
 // One headless Claude Code session in a scratch repo, for the live tests. The plugin is a copy of
-// this workspace's, whose hooks and ad.mjs use a temporary HOME: the login stays the person's, and
+// this workspace's, whose hooks, ad.mjs and look.sh use a temporary HOME: the login stays the person's, and
 // nothing is written in their ~/.claude, no transcript either. No settings, plugins or MCP servers of theirs load.
 import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -31,6 +31,8 @@ export function pluginCopy(home) {
   renameSync(cli, main);
   writeFileSync(cli, `#!/bin/sh\nHOME='${home}' CLAUDE_CONFIG_DIR= exec node '${main}' "$@"\n`);
   chmodSync(cli, 0o755);
+  const look = join(dir, 'skills', 'index', 'look.sh');
+  writeFileSync(look, `HOME='${home}'\n${readFileSync(look, 'utf8')}`);
   return dir;
 }
 

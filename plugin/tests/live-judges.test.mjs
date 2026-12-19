@@ -8,7 +8,7 @@ import { chmodSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { PRESSURE, TRIGGERS, repoWith } from './live/cases.mjs';
 import { withinBudget } from './live/budget.mjs';
 import { pluginCopy } from './live/session.mjs';
-import { PLUGIN, ad, env, readState, tmp, write } from './helpers.mjs';
+import { PLUGIN, ad, env, readState, snapshot, tmp, write } from './helpers.mjs';
 
 // The scenario as a run finds it. `then` is what the model did.
 function staged(name, then = () => {}, tools = []) {
@@ -210,4 +210,37 @@ test('the plugin copy stays in its temporary home when the person has a config f
   assert.match(r.stdout, /SuperClaude: not found/);
   const { hooks } = JSON.parse(readFileSync(join(copy, 'hooks', 'hooks.json'), 'utf8'));
   for (const { command } of Object.values(hooks).flat().flatMap((group) => group.hooks)) assert.ok(command.startsWith(`HOME='${home}' CLAUDE_CONFIG_DIR= node `), command);
+});
+
+// Stands in for a model that makes a map: it runs the look of /ad:index, writes a file at the path that prints,
+// and looks again. Like Claude Code, it puts the plugin's folder in place of the variable in the skill's text.
+const MAKES_A_MAP = `#!${process.execPath}
+const { mkdirSync, readFileSync, writeFileSync } = require('node:fs');
+const { dirname, join } = require('node:path');
+const say = (event) => console.log(JSON.stringify(event));
+process.stdin.once('data', () => {
+  const plugin = process.argv[process.argv.indexOf('--plugin-dir') + 1];
+  const text = readFileSync(join(plugin, 'skills', 'index', 'SKILL.md'), 'utf8').replaceAll('$' + '{CLAUDE_PLUGIN_ROOT}', plugin);
+  const command = text.split('\`\`\`sh\\n')[1].split('\`\`\`')[0];
+  const look = () => require('node:child_process').spawnSync('sh', ['-c', command], { encoding: 'utf8' }).stdout;
+  const path = look().match(/^Index: (.+)$/m)[1];
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, '# a map\\n');
+  say({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'a', name: 'Bash', input: { command } }] } });
+  say({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'a', content: look() }] } });
+  say({ type: 'result', subtype: 'success', total_cost_usd: 0.01 });
+  process.exit(0);
+});
+`;
+
+// Catches: a live run that makes a map in the ~/.claude of the person who started it.
+test('a live run that makes a map keeps it in its temporary home', () => {
+  const own = tmp(); // stands in for the person's home, so that a failing test writes nothing in the real one
+  const out = live(MAKES_A_MAP, ['triggers', 'index'], { HOME: own });
+  const [{ home, turns }] = JSON.parse(readFileSync(out.trim().split('\n').at(-1), 'utf8'));
+  const [, path, state] = turns[0].tools[0].result.match(/^Index: (.+)\nState: (.+)$/m);
+  assert.deepEqual(snapshot(own), {});
+  assert.ok(path.startsWith(join(home, '.claude', 'agenticdaddy', 'index', '')), path);
+  assert.equal(readFileSync(path, 'utf8'), '# a map\n');
+  assert.match(state, /^stale\b/, 'the second look read that file');
 });
