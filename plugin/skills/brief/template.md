@@ -12,7 +12,7 @@ You start with nothing but this file and what it tells you to open. Do not wait 
 
 - Proven: <a fact that was looked up>. (<who saw it, and how: a `file:line`, or a command and what it printed>)
 - Guess: <what nobody checked, or what somebody only reported, and who>. <how to find out>
-- Decided: <a choice already made, by whom, and why>
+- Decided: <a choice already made, by the person or by the writer of this file, and why>
 - Not known: <what was looked for and not found, and where>
 - Read first: `<path or link>`, <what for>
 
@@ -26,8 +26,8 @@ You start with nothing but this file and what it tells you to open. Do not wait 
 
 ## Harness
 
-- Place: <the repository or folder, the commit to start from, and the name of the branch>
-- Way of working: <the skills or commands to work with, or "None: " and why>. Where one of them differs from this file, the limits below win.
+- Place: <the whole path or address of the repository or folder, the commit to start from, and the branch>. Go there first: you may have been started somewhere else.
+- Way of working: <the skills or commands to work with, or "None" and why>. Where a skill differs from this file, the limits below win.
 - Commands: <install, test and lint, each with the file it comes from>
 - Before the change: <what the tests print now, and who ran them, or "not run" and why>
 - Live check: <how to see the result work for real, beside the tests>
@@ -35,9 +35,9 @@ You start with nothing but this file and what it tells you to open. Do not wait 
 
 ## Limits
 
-- You may: <each permission to commit, push or open a pull request, with the words that gave it, or "change files in the place above, and nothing else">
-- You may not: merge, force-push, or change anything outside the place above. <what else is off limits>
-- Rules that apply: <the standing rules of the project and the person, or the path of the file that holds them>
+- You may: <each permission to commit, push or open a pull request, with the words that gave it, or "change files in the place above, and leave them uncommitted">
+- You may not: merge, force-push, or change anything outside the place above but the report and a temporary folder. <what else is off limits>
+- Rules that apply: <the standing rules of the project and the person, or the path of the file that holds them>. This computer: <what is odd about its shell and tools, or "nothing known">
 - Secrets: put no key or password into a file, a commit or the report. <the name of a setting this job needs and where it is kept, or "This job needs none.">
 
 ## Report
