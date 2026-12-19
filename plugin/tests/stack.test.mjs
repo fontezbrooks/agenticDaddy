@@ -41,6 +41,16 @@ test('startup prints the stack rule, to a person and to a bot', () => {
   }
 });
 
+// Catches: a new project written in JavaScript, and the rule read as one for a Python project or an old one.
+test('the stack rule names the language of what it is about, with a way out', () => {
+  for (const kind of ['attended', 'bot', 'headless']) {
+    const lines = load(tmp(), where(binWithBun(), { AGENTICDADDY_KIND: kind })).split('\n');
+    const named = lines.filter((line) => line.includes('TypeScript'));
+    assert.equal(named.length, 1, kind);
+    assert.match(named[0], /^- New web page, site or app: .*New Node project: .*TypeScript, not JavaScript, unless the person asks for JavaScript/);
+  }
+});
+
 // Catches: a repo on npm or on Vue being converted because the rule says bun and React.
 test('the rule leaves an existing project as it is', () => {
   const out = load(tmp(), where(binWithBun()));

@@ -12,7 +12,7 @@ const BUN = WINDOWS ? 'bun.exe' : 'bun';
 const INSTALL = WINDOWS ? 'powershell -c "irm bun.sh/install.ps1|iex"' : 'curl -fsSL https://bun.com/install | bash';
 
 export const STACK_RULES = [
-  '- New web page, site or app: build it with React or Next.js, never plain HTML, unless the person asks for HTML. New Node project: use bun to install, run and test, unless the person says npm.',
+  '- New web page, site or app: build it with React or Next.js, never plain HTML, unless the person asks for HTML. New Node project: use bun to install, run and test, unless the person says npm. Write both in TypeScript, not JavaScript, unless the person asks for JavaScript.',
   '- An existing project keeps its framework, lockfile and packageManager field. Never convert it.',
 ];
 
