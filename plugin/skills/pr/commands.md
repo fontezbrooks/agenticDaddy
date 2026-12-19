@@ -13,7 +13,7 @@ gh pr view '<pr>' --json number,url,title,state,isDraft,author,baseRefName,headR
 gh api user --jq .login
 ```
 
-- `mergeable` is `UNKNOWN` while GitHub works it out, and always after a merge. On an open one: wait ten seconds and read again, three times at most.
+- `mergeable` is `UNKNOWN` while GitHub works it out, and always after a merge. On an open one: read it up to three times more, ten seconds apart.
 - `mergeStateStatus`: `DIRTY` is a conflict. `BEHIND` means the base branch has to be merged in first. `UNSTABLE` means a check is not green. `BLOCKED` means a rule of the repository is not met: often an approval (`reviewDecision` is then `REVIEW_REQUIRED`).
 
 **2. The checks of the last commit.**
@@ -44,15 +44,16 @@ query($owner: String!, $repo: String!, $number: Int!, $endCursor: String) {
     reviewThreads(first: 100, after: $endCursor) {
       totalCount pageInfo { hasNextPage endCursor }
       nodes { id isResolved isOutdated path line
-        first: comments(first: 1) { totalCount nodes { author { login } url body } }
+        first: comments(first: 1) { totalCount nodes { author { login } originalCommit { oid } url body } }
         last: comments(last: 1) { nodes { author { login } } } } } } } }' --jq '
 .data.repository.pullRequest.reviewThreads
 | "page: \(.nodes | length) of \(.totalCount) threads, \([.nodes[] | select(.isResolved)] | length) resolved",
+  ([.nodes[].first.nodes[0]] | group_by([.originalCommit.oid, .author.login])[] | "found on \(.[0].originalCommit.oid[0:10]) by \(.[0].author.login): \(length)"),
   (.nodes[] | select(.isResolved | not)
   | "\(if .isOutdated then "outdated" else "OPEN" end) \(.id) \(.path):\(.line) by \(.first.nodes[0].author.login), comments \(.first.totalCount), last by \(.last.nodes[0].author.login), \(.first.nodes[0].url) \(.first.nodes[0].body[0:400] | @json)")'
 ```
 
-One line for each page, then one for each thread that is not resolved. `OPEN` is not resolved and not outdated. The text is cut at 400 characters. All of one thread, by its id:
+For each page: how much of the total it holds, then how many threads were opened on which commit, resolved ones too (the rounds are counted by this), then each thread that is not resolved. `OPEN` is not resolved and not outdated. The text is cut at 400 characters. All of one thread, by its id:
 
 ```sh
 gh api graphql -f id='<thread id>' -f query='query($id: ID!) { node(id: $id) { ... on PullRequestReviewThread { isResolved isOutdated path line comments(first: 100) { totalCount nodes { author { login } createdAt body } } } } }'
@@ -64,7 +65,7 @@ gh api graphql -f id='<thread id>' -f query='query($id: ID!) { node(id: $id) { .
 gh pr view '<pr>' --json reviews,comments --jq '
 [(.reviews[] | select(.body != "" or .state != "COMMENTED")
   | "\(.submittedAt) review by \(.author.login): \(.state) on \(.commit.oid[0:10]) \(.body[0:400] | @json)"),
- (.comments[] | "\(.createdAt) comment by \(.author.login): \(.body[0:400] | @json)")] | sort[]'
+ (.comments[] | "\(.createdAt) comment by \(.author.login): \(.url) \(.body[0:400] | @json)")] | sort[]'
 ```
 
 - The last `APPROVED` or `CHANGES_REQUESTED` of each reviewer is their word. A later `COMMENTED` does not take it back.
@@ -73,7 +74,7 @@ gh pr view '<pr>' --json reviews,comments --jq '
 **6. Does this repository use Codex?** Only when nothing on the pull request says so. More than 0 is yes.
 
 ```sh
-gh api 'repos/<owner>/<repo>/issues/comments?sort=created&direction=desc&per_page=100' --jq '[.[] | select(.user.login == "chatgpt-codex-connector[bot]")] | length'
+gh api 'repos/<owner>/<repo>/issues/comments?sort=created&direction=desc&per_page=100' --jq '[.[] | select(.body | startswith("<!-- codex-"))] | length'
 ```
 
 ## What Codex leaves behind
