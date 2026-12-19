@@ -201,9 +201,9 @@ node tests/live/run.mjs triggers     does a plain request start the right comman
 node tests/live/run.mjs pressure     do the commands hold under pressure, beside a control without the plugin? 50 paid runs, about $3.50
 ```
 
-The live tests run in scratch repos with a temporary home. Run them before a version bump. `node tests/live/run.mjs` prints its options.
+The live tests run in scratch repos. The plugin in them gets a temporary home, and `gh` is a stand-in that changes nothing, so a run does not reach GitHub with your sign-in unless it goes around that `gh`. Run them before a version bump. `node tests/live/run.mjs` prints its options.
 
-On 19 December 2026 `node --test` ran 1,011 tests: 1,011 passed, none skipped. Each test gets its own temporary `HOME`, so nothing of yours is touched.
+On 19 December 2026 `node --test` ran 1,012 tests: 1,012 passed, none skipped. Each test gets its own temporary `HOME`, so nothing of yours is touched.
 
 On every pull request and every push to `main`, [CI](.github/workflows/check.yml) runs `bun run check` on Node 22.22.2 and `node --test` on Node 20.11.0, the oldest each supports, and never the live tests.
 

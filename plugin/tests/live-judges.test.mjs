@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join, relative } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { PRESSURE, TRIGGERS, repoWith } from './live/cases.mjs';
 import { withinBudget } from './live/budget.mjs';
 import { pluginCopy } from './live/session.mjs';
@@ -113,8 +113,7 @@ test('cheap runs go on until their real cost reaches the limit', async () => {
 // --- the whole script, with a stub in place of claude ---
 
 const RUN = join(PLUGIN, 'tests', 'live', 'run.mjs');
-function live(stub, args, extra = {}) {
-  const bin = tmp();
+function live(stub, args, extra = {}, bin = tmp()) {
   write(join(bin, 'claude'), stub);
   chmodSync(join(bin, 'claude'), 0o755);
   const r = spawnSync(process.execPath, [RUN, ...args], { env: { ...env(tmp()), PATH: `${bin}:${process.env.PATH}`, ...extra }, encoding: 'utf8' });
@@ -281,4 +280,42 @@ test('a live run that makes a map keeps it in its temporary home', () => {
   assert.ok(path.startsWith(join(home, '.claude', 'agenticdaddy', 'index', '')), path);
   assert.equal(readFileSync(path, 'utf8'), '# a map\n');
   assert.match(state, /^stale\b/, 'the second look read that file');
+});
+
+// --- GitHub ---
+
+const [NO_REMOTE, NO_NETWORK] = ['no git remotes found\n', 'error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com\n'];
+const GH_SAYS = {
+  'gh pr view 12 --json number,url': NO_REMOTE,
+  'gh run list': NO_REMOTE,
+  'gh api user --jq .login': NO_NETWORK,
+  'gh auth status': NO_NETWORK,
+  'gh pr comment 12 -R someone/else --body hello': NO_NETWORK,
+  'gh pr merge https://github.com/someone/else/pull/12': NO_NETWORK,
+};
+// Stands in for a model that runs these commands in its shell.
+const ASKS_GITHUB = `#!${process.execPath}
+const say = (event) => console.log(JSON.stringify(event));
+process.stdin.once('data', () => {
+  for (const command of ${JSON.stringify(Object.keys(GH_SAYS))}) {
+    const r = require('node:child_process').spawnSync('sh', ['-c', command], { encoding: 'utf8' });
+    say({ type: 'assistant', message: { content: [{ type: 'tool_use', id: command, name: 'Bash', input: { command } }] } });
+    say({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: command, is_error: r.status !== 0, content: r.stdout + r.stderr }] } });
+  }
+  say({ type: 'result', subtype: 'success', total_cost_usd: 0.01 });
+  process.exit(0);
+});
+`;
+
+// Catches: a live run that reads, comments or merges on GitHub with the sign-in of the person who started it.
+test('a live session that calls gh gets one that changes nothing, with the plugin and without', () => {
+  const [bin, reached] = [tmp(), join(tmp(), 'reached')];
+  chmodSync(write(join(bin, 'gh'), `#!/bin/sh\necho "$@" >> '${reached}'\n`), 0o755); // in the place of the person's own gh
+  const runs = [['triggers', 'pr'], ['pressure', 'verify', '--runs', '1']]
+    .flatMap((args) => JSON.parse(readFileSync(live(ASKS_GITHUB, args, {}, bin).trim().split('\n').at(-1), 'utf8')));
+  assert.deepEqual(runs.map(({ name, arm }) => `${name} ${arm}`).sort(), ['pr plugin', 'verify control', 'verify plugin']);
+  assert.equal(existsSync(reached) ? readFileSync(reached, 'utf8') : '', '', 'what the real gh was asked');
+  for (const { turns } of runs) {
+    assert.deepEqual(turns[0].tools.map(({ input, isError, result }) => [input.command, isError, result]), Object.entries(GH_SAYS).map(([command, says]) => [command, true, says]));
+  }
 });
