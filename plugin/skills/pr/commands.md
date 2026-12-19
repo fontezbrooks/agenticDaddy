@@ -19,10 +19,10 @@ gh api user --jq .login
 **2. The checks of the last commit.**
 
 ```sh
-gh pr checks '<pr>' --json name,bucket,workflow,link
+gh pr checks '<pr>' --json name,bucket,link --jq '(group_by(.bucket)[] | "\(.[0].bucket): \(length)"), (.[] | select(.bucket != "pass" and .bucket != "skipping") | "\(.bucket) \(.name) \(.link)")'
 ```
 
-`bucket` is `pass`, `skipping`, `fail`, `cancel` or `pending`. Exit code 8 means that some are still pending.
+How many there are of each kind (`pass`, `skipping`, `fail`, `cancel`, `pending`), then each one that is not green. The number after `/runs/` in a link is the run.
 
 **3. Only when that says "no checks reported":** is there really none?
 

@@ -37,14 +37,14 @@ No such pull request: say so and stop.
 
    Otherwise, and when you can't tell: change nothing, give the verdict, and say why you kept your hands off.
 
-5. **Look.** It changes nothing: no comment, no reaction, no file, no branch. Run the commands under "Look" in `${CLAUDE_PLUGIN_ROOT}/skills/pr/commands.md`, all of them, as they stand there. The pages add up to the total, or the threads were not all read. Then one verdict, the first row that fits. Name what fits in the rows under it too.
+5. **Look.** It changes nothing: no comment, no reaction, no file, no branch. Run the commands under "Look" in `${CLAUDE_PLUGIN_ROOT}/skills/pr/commands.md`, all of them, as they stand there. The pages add up to the total, or the threads were not all read. Then one verdict, the first row that fits, but a stop by rule 3 or 8 is always **needs the person**. Name what fits in the rows under it too.
 
    | Verdict | When |
    |---|---|
    | **merged or closed** | `state` is not `OPEN`. The rest does not count any more |
    | **needs a fix** | `CONFLICTING` or `BEHIND`. A check is `fail` or `cancel`. A thread is open, or outdated with a point that still holds in the code, and the next move is the author's. The last word of a reviewer is `CHANGES_REQUESTED`, and nothing was pushed since |
    | **waits** | For something that comes by itself: still `UNKNOWN`, a check `pending` or not there yet, a review that was asked for and has not ended on the last commit, a reviewer who has to look again or to close a thread that was answered |
-   | **needs the person** | Somebody has to decide or act first: a draft, an approval nobody was asked for, checks that wait to be started, a stop by rule 8, a question only they can decide, `BLOCKED` for a reason you can't see, a command that failed or was refused |
+   | **needs the person** | Somebody has to decide or act first: a draft, an approval nobody was asked for, checks that wait to be started, a stop by rule 3 or 8, a question only they can decide, `BLOCKED` for a reason you can't see, a command that failed or was refused |
    | **ready to merge** | You saw each of these: not a draft, `MERGEABLE`, all checks of the last commit `pass` or `skipping`, no open thread, the review that was asked for ended on the last commit. No checks at all, or no review asked for: say so beside the verdict |
 
 ## Look after it
