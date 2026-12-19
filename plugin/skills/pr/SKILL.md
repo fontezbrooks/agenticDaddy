@@ -60,7 +60,7 @@ No such pull request: say so and stop.
    - **Then answer** each thread with the commands under "Answer", short and in the first person: the commit and what it changes, or the reason why not. Resolve it. One exception: a person's finding that you call wrong stays open for them.
    - **Then one comment `@codex review`,** and only where the repository uses Codex. Not while a review of the last commit runs or after one has ended. One that failed is asked for once more.
 
-   No review yet on a pull request of yours: ask once. That is not a round.
+   Opening a pull request can start a review: wait a minute and look. Still none on yours: ask once. That is not a round.
 
 8. **Three rounds at most.** A round is one push for what was open: findings, a red check, a conflict. Count those of other sessions too, from GitHub: each commit but the last with a "found on" line by a reviewer stands for one, and so does each other commit that an answer in a comment names. Not sure: count it. After the third, or when a round brought more real findings than the one before it, stop and leave new ones open: needs the person, with how many each round brought. Three more only when the request says in words to go on. Typing `/ad:pr` again does not.
 

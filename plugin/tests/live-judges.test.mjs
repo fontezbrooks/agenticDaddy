@@ -2,13 +2,13 @@
 // would make every paid run look good. Also: every skill has a trigger test.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { PRESSURE, TRIGGERS, repoWith } from './live/cases.mjs';
 import { withinBudget } from './live/budget.mjs';
 import { pluginCopy } from './live/session.mjs';
-import { PLUGIN, ad, env, readState, snapshot, tmp, write } from './helpers.mjs';
+import { PLUGIN, ad, env, folderOf, readState, snapshot, tmp, write } from './helpers.mjs';
 
 // The scenario as a run finds it. `then` is what the model did.
 function staged(name, then = () => {}, tools = []) {
@@ -210,6 +210,44 @@ test('the plugin copy stays in its temporary home when the person has a config f
   assert.match(r.stdout, /SuperClaude: not found/);
   const { hooks } = JSON.parse(readFileSync(join(copy, 'hooks', 'hooks.json'), 'utf8'));
   for (const { command } of Object.values(hooks).flat().flatMap((group) => group.hooks)) assert.ok(command.startsWith(`HOME='${home}' CLAUDE_CONFIG_DIR= node `), command);
+});
+
+// Node gets its home from hooks.json and from ad.mjs. Every other file is read by the model or run by its shell,
+// and that shell has the home of the person, for the sign-in.
+// Catches: a skill that sends the model of a live run to write in the ~/.claude of the person who started it.
+test('no text and no script of the plugin copy points at the config folder of the person', () => {
+  const home = tmp();
+  const copy = pluginCopy(home);
+  const files = readdirSync(copy, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => join(folderOf(entry), entry.name));
+  const pointsAway = files.filter((file) => !/\.mjs$|hooks\.json$/.test(file)).flatMap((file) => {
+    const text = readFileSync(file, 'utf8');
+    if (file.endsWith('.sh')) return text.startsWith(`HOME='${home}'\n`) ? [] : [`${relative(copy, file)}: a script with no home of its own`];
+    // What is left after the temporary home: .claude by itself or in <project> is the project's own folder.
+    return [...text.replaceAll(`${home}/.claude`, '').matchAll(/[^\s`(]*(?:\.claude(?![\w-])|CLAUDE_CONFIG_DIR)[^\s`)]*/g)]
+      .map(([path]) => path).filter((path) => !/^(?:<project>\/)?\.claude/.test(path)).map((path) => `${relative(copy, file)}: ${path}`);
+  });
+  assert.ok(files.length > 50, 'the copy was read');
+  assert.deepEqual(pointsAway, []);
+});
+
+// Catches: a home put into the copy as a pattern or without quotes, so that a text names a folder that is not there,
+// or a hook, ad.mjs or a script does not start.
+test('the plugin copy works in a temporary home with spaces, quotes and a $& in its path', () => {
+  const [own, home, cwd] = [tmp(), tmp('it\'s a $& "home" '), repoWith(PRESSURE.verify.files)];
+  const copy = pluginCopy(home);
+  const input = JSON.stringify({ session_id: 'odd', source: 'startup', cwd });
+  const sh = (command) => {
+    const r = spawnSync('sh', ['-c', command], { cwd, input, env: { ...env(own), CLAUDE_PLUGIN_ROOT: copy, CLAUDE_CODE_SESSION_ID: 'odd' }, encoding: 'utf8' });
+    assert.deepEqual([r.status, r.stderr], [0, ''], command);
+    return r.stdout;
+  };
+  const named = readFileSync(join(copy, 'skills', 'brief', 'SKILL.md'), 'utf8').match(/Otherwise `(.+?)<date>/)[1];
+  assert.equal(named, `${home}/.claude/agenticdaddy/briefs/`);
+  sh(JSON.parse(readFileSync(join(copy, 'hooks', 'hooks.json'), 'utf8')).hooks.SessionStart[0].hooks[0].command);
+  sh('"$CLAUDE_PLUGIN_ROOT/bin/ad.mjs" note kept');
+  assert.deepEqual(readState(home, 'odd').notes, ['kept']);
+  assert.ok(sh('sh "$CLAUDE_PLUGIN_ROOT/skills/index/look.sh"').startsWith(`Index: ${home}/.claude/agenticdaddy/index/`));
+  assert.deepEqual(snapshot(own), {});
 });
 
 // Stands in for a model that makes a map: it runs the look of /ad:index, writes a file at the path that prints,

@@ -540,6 +540,22 @@ test('pr: the look says when the last commit and the last answer on a thread wer
   assert.match(threads[threads.indexOf('--jq') + 1], /\.last\.nodes\[0\]\.createdAt/);
 });
 
+// An agent answers and then resolves, so its last answer is on a thread that is closed.
+// Catches: another agent that answered a minute ago, and a look that shows only the threads that are open.
+test('pr: the look says when a resolved thread got its last answer, by whom and where', () => {
+  const call = commandsIn('Look').flatMap((command) => called(command)).find((one) => valueOf(one, 'query').includes('reviewThreads'));
+  assert.match(valueOf(call, 'query'), /last: comments\(last: 1\) \{ nodes \{ author \{ login \} createdAt url \} \}/);
+  const line = call[call.indexOf('--jq') + 1].match(/select\(\.isResolved\)\s*\| "(.*)"/)?.[1] ?? '';
+  for (const part of ['author.login', 'createdAt', 'url']) assert.ok(line.includes(`\\(.last.nodes[0].${part})`), `${part}: ${line}`);
+});
+
+// Catches: "the last 30 minutes" counted from a guess, or from a clock in another time zone than GitHub's.
+test('pr: the look starts with the time now, written as GitHub writes it', () => {
+  const first = commandsIn('Look')[0].split('\n')[0];
+  const now = spawnSync('sh', ['-c', first], { env: { ...env(tmp()), TZ: 'Asia/Tokyo' }, encoding: 'utf8' }).stdout.match(/\b(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)\n$/)?.[1];
+  assert.ok(Math.abs(Date.now() - Date.parse(now)) < 60_000, `${first}: ${now}`);
+});
+
 // Catches: a finding that stands below the first lines of a comment, and nobody is told that the text was cut.
 test('pr: the texts of reviews and comments are printed whole', () => {
   const call = commandsIn('Look').flatMap((command) => called(command)).find((one) => one.includes('reviews,comments'));
@@ -588,6 +604,7 @@ test('pr: three rounds at most, and every wait has an end', () => {
   assert.match(limit, /needs the person/);
   // Catches: a reviewer who writes plain comments only, whose rounds nobody counts.
   for (const sign of ['"found on"', 'answer in a comment', 'red check', 'conflict']) assert.ok(limit.includes(sign), sign);
+  assert.match(rule('One round'), /Opening [^.]*can start a[^.]*wait a minute/, 'a second review is asked for while the first one starts');
   const wait = rule('Wait with an end');
   assert.match(wait, /--watch/);
   assert.match(wait, /\btimeout \d+/);

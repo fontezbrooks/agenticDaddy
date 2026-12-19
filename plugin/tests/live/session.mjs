@@ -1,8 +1,10 @@
 // One headless Claude Code session in a scratch repo, for the live tests. The plugin is a copy of
-// this workspace's, whose hooks, ad.mjs and look.sh use a temporary HOME: the login stays the person's, and
-// nothing is written in their ~/.claude, no transcript either. No settings, plugins or MCP servers of theirs load.
+// this workspace's, whose hooks, ad.mjs and scripts use a temporary HOME, and whose texts name that one, so none of
+// them sends the model to the person's ~/.claude. (`ad.mjs doctor` prints the temporary home as ~, to be read only.)
+// No transcript is kept, and no settings, plugins or MCP servers of theirs load. The model's own shell keeps their
+// HOME, for the login: a path there that the model makes up by itself is held back by Claude Code alone.
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PLUGIN, tmp } from '../helpers.mjs';
 import { MASK, mask } from '../../hooks/lib/mask.mjs';
@@ -22,17 +24,24 @@ const signInValues = () => Object.entries(process.env).filter(([name]) => SIGN_I
 // A model can print its environment, and what it printed is kept. Nothing of the sign-in may be.
 export const withoutSignIn = (text) => mask(signInValues().reduce((out, value) => out.replaceAll(value, MASK), text));
 
+const quoted = (path) => `'${path.replaceAll("'", `'\\''`)}'`; // one word for sh, whatever is in it
+const CONFIG_FOLDER = /(?:~|\$HOME|\$\{HOME\})(?=\/\.claude(?![\w-]))/g;
+
 export function pluginCopy(home) {
   const dir = join(tmp('ad-live-plugin-'), 'plugin');
   cpSync(PLUGIN, dir, { recursive: true, filter: (path) => !path.startsWith(join(PLUGIN, 'tests')) });
-  const hooks = join(dir, 'hooks', 'hooks.json');
-  writeFileSync(hooks, readFileSync(hooks, 'utf8').replaceAll('"command": "node ', `"command": "HOME='${home}' CLAUDE_CONFIG_DIR= node `));
+  const atHome = `HOME=${quoted(home)}`;
+  const change = (file, to) => writeFileSync(file, to(readFileSync(file, 'utf8')));
+  change(join(dir, 'hooks', 'hooks.json'), (text) => JSON.stringify(JSON.parse(text), (key, value) => (key === 'command' ? `${atHome} CLAUDE_CONFIG_DIR= ${value}` : value), 2));
   const [cli, main] = [join(dir, 'bin', 'ad.mjs'), join(dir, 'bin', 'ad-main.mjs')];
   renameSync(cli, main);
-  writeFileSync(cli, `#!/bin/sh\nHOME='${home}' CLAUDE_CONFIG_DIR= exec node '${main}' "$@"\n`);
+  writeFileSync(cli, `#!/bin/sh\n${atHome} CLAUDE_CONFIG_DIR= exec node ${quoted(main)} "$@"\n`);
   chmodSync(cli, 0o755);
-  const look = join(dir, 'skills', 'index', 'look.sh');
-  writeFileSync(look, `HOME='${home}'\n${readFileSync(look, 'utf8')}`);
+  // What the model reads, and what its shell runs, goes by the HOME of the person.
+  for (const name of readdirSync(dir, { recursive: true })) {
+    if (name.endsWith('.md')) change(join(dir, name), (text) => text.replace(CONFIG_FOLDER, () => home));
+    if (name.endsWith('.sh')) change(join(dir, name), (text) => `${atHome}\n${text}`);
+  }
   return dir;
 }
 
