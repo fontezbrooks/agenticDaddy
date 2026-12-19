@@ -524,9 +524,9 @@ test('pr: the threads are read page by page, and the total is there to compare w
   const query = valueOf(call, 'query');
   assert.match(query, /\$endCursor: String\b/);
   assert.match(query, /reviewThreads\(first: 100, after: \$endCursor\)/);
-  assert.match(query, /pageInfo \{ hasNextPage endCursor \}/);
+  assert.match(query, /totalCount pageInfo \{ hasNextPage endCursor \}/);
   // The commit a finding was made on is what the rounds are counted by.
-  for (const field of ['totalCount', 'isResolved', 'isOutdated', 'originalCommit']) assert.ok(query.includes(field), field);
+  for (const field of ['isResolved', 'isOutdated', 'originalCommit']) assert.ok(query.includes(field), field);
   assert.match(prText(), /pages? add up to the total/);
 });
 
