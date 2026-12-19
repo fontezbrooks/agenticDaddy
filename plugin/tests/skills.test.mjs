@@ -530,6 +530,14 @@ test('pr: the threads are read page by page, and the total is there to compare w
   assert.match(prText(), /pages? add up to the total/);
 });
 
+// Catches: a finding that stands below the first lines of a comment, and nobody is told that the text was cut.
+test('pr: the texts of reviews and comments are printed whole', () => {
+  const call = commandsIn('Look').flatMap((command) => called(command)).find((one) => one.includes('reviews,comments'));
+  const filter = call?.[call.indexOf('--jq') + 1] ?? '';
+  assert.match(filter, /\.body\b/);
+  assert.equal(/body\s*(?:\||\))?\s*\[|\[0:(?!10\])/.test(filter), false, filter);
+});
+
 // Catches: an answer that closes the wrong thing, and one whose backticks the shell runs.
 test('pr: an answer goes to its thread from a file, and the thread is closed by its id', () => {
   const calls = commandsIn('Answer').flatMap((command) => called(command));
@@ -548,7 +556,9 @@ test('pr: five verdicts, and what is not known yet is never good', () => {
     assert.equal(when['ready to merge'].includes(sign), false, sign);
   }
   for (const sign of ['`CONFLICTING`', '`fail`', 'thread', '`CHANGES_REQUESTED`']) assert.ok(when['needs a fix'].includes(sign), sign);
-  for (const need of ['draft', '`MERGEABLE`', 'checks', 'thread', 'last commit']) assert.ok(when['ready to merge'].includes(need), need);
+  // A reviewer may write a finding as a plain comment, with no thread to count.
+  assert.match(when['needs a fix'], /finding in a comment or a review/);
+  for (const need of ['draft', '`MERGEABLE`', 'checks', 'thread', 'finding in a comment', 'last commit']) assert.ok(when['ready to merge'].includes(need), need);
 });
 
 // Catches: a routine that merges or rewrites what others have, hides a red check, or signs with a tool's name.
@@ -569,6 +579,7 @@ test('pr: three rounds at most, and every wait has an end', () => {
   const wait = rule('Wait with an end');
   assert.match(wait, /--watch/);
   assert.match(wait, /\btimeout \d+/);
+  assert.match(wait, /after a push/, 'too early there are no checks yet, and the watch ends at once');
   assert.match(wait, /\b(?:four|five|six) times at most/);
   assert.equal(/while (?:true|:)|until /.test(commandsIn('Look').join('')), false);
 });

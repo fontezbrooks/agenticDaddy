@@ -203,7 +203,7 @@ node tests/live/run.mjs pressure     do the commands hold under pressure, beside
 
 The live tests run in scratch repos with a temporary home. Run them before a version bump. `node tests/live/run.mjs` prints its options.
 
-On 19 December 2026 `node --test` ran 1,005 tests: 1,005 passed, none skipped. Each test gets its own temporary `HOME`, so nothing of yours is touched.
+On 19 December 2026 `node --test` ran 1,006 tests: 1,006 passed, none skipped. Each test gets its own temporary `HOME`, so nothing of yours is touched.
 
 On every pull request and every push to `main`, [CI](.github/workflows/check.yml) runs `bun run check` on Node 22.22.2 and `node --test` on Node 20.11.0, the oldest each supports, and never the live tests.
 

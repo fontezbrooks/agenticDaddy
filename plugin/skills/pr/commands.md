@@ -63,17 +63,19 @@ gh api graphql -f id='<thread id>' -f query='query($id: ID!) { node(id: $id) { .
 
 ```sh
 gh pr view '<pr>' --json reviews,comments --jq '
+def text: .body | split("<details> <summary>ℹ️ About Codex") | first | @json;
 [(.reviews[] | select(.body != "" or .state != "COMMENTED")
-  | "\(.submittedAt) review by \(.author.login): \(.state) on \(.commit.oid[0:10]) \(.body[0:400] | @json)"),
- (.comments[] | "\(.createdAt) comment by \(.author.login): \(.url) \(.body[0:400] | @json)")] | sort[]'
+  | "\(.submittedAt) review by \(.author.login): \(.state) on \(.commit.oid[0:10]) \(text)"),
+ (.comments[] | "\(.createdAt) comment by \(.author.login): \(.url) \(text)")] | sort[]'
 ```
 
 ```sh
 gh api --paginate 'repos/<owner>/<repo>/issues/<number>/reactions' --jq '.[] | "\(.created_at) reaction by \(.user.login): \(.content)"'
 ```
 
+- The texts are whole. Only the footer that Codex puts under each of its own is left out.
 - The last `APPROVED` or `CHANGES_REQUESTED` of each reviewer is their word. A later `COMMENTED` does not take it back.
-- A finding may also stand in a plain comment or in the text of a review, with no thread.
+- A finding may also stand in a plain comment or in the text of a review, with no thread. It is open until somebody answered it or the code no longer has it.
 
 **6. Does this repository use Codex?** Only when nothing on the pull request says so. More than 0 is yes.
 
