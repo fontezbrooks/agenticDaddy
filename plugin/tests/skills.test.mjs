@@ -481,3 +481,120 @@ test('brief: an agent alone can run it, and it stays with its own file', () => {
   assert.match(text, /\*\*No secret\b[^\n]*\bkey\b[^\n]*\bpassword\b[^\n]*\bgit ignores\b/);
   assert.ok(text.includes('~/.claude/agenticdaddy/briefs/'), 'a brief nobody named a place for stays out of the repository');
 });
+
+// --- one pull request, looked after until it is ready to merge ---
+
+const VERDICTS = ['merged or closed', 'needs a fix', 'waits', 'needs the person', 'ready to merge'];
+const prText = () => skillText('pr/SKILL.md');
+const commandsIn = (heading) => [...(skillText('pr/commands.md').split(`## ${heading}\n`)[1]?.split(/^## /m)[0] ?? '').matchAll(/^```sh\n([\s\S]*?)^```$/gm)].map((m) => m[1]);
+// One rule of the skill, found by the words it opens with.
+const rule = (opening) => prText().split(/\n(?=\d+\. \*\*|## )/).find((part) => part.replace(/^\d+\. /, '').startsWith(`**${opening}`)) ?? '';
+
+// Runs one command of the skill with a `gh` that only writes down what it was called with, and gives the calls back.
+function called(command, shell = 'sh') {
+  const [bin, log, reply] = [tmp(), join(tmp(), 'calls'), write(join(tmp(), 'my reply.md'), 'Fixed in `abc1234`.')];
+  chmodSync(write(join(bin, 'gh'), `#!/bin/sh\nfor part in "$@"; do printf '%s\\0' "$part" >> '${log}'; done\nprintf '\\1' >> '${log}'\n`), 0o755);
+  const filled = command.replaceAll('<file>', reply).replaceAll('<number>', '7').replace(/<[a-z ]+>/g, 'x');
+  const r = spawnSync(shell, ['-c', filled], { env: { ...env(tmp()), PATH: `${bin}:${process.env.PATH}` }, encoding: 'utf8' });
+  assert.deepEqual([r.status, r.stderr], [0, ''], command);
+  return readFileSync(log, 'utf8').split('\u0001').filter(Boolean).map((call) => call.split('\0').slice(0, -1));
+}
+const valueOf = (call, name) => call.find((part) => part.startsWith(`${name}=`))?.slice(name.length + 1) ?? '';
+
+// `gh api` sends a POST as soon as it gets a field, so a field belongs to a GraphQL query only.
+// Catches: looking at somebody else's pull request leaving something behind there, and a command one shell can't read.
+test('pr: every command of the look only reads, in each shell a person may have', () => {
+  const commands = commandsIn('Look');
+  assert.ok(commands.length >= 4, `${commands.length} commands`);
+  for (const shell of SHELLS) for (const command of commands) for (const call of called(command, shell)) {
+    const [first, second] = call;
+    if (first === 'pr') { assert.ok(['view', 'checks'].includes(second), call.join(' ')); continue; }
+    assert.equal(first, 'api', call.join(' '));
+    assert.equal(call.some((part) => /^(-X|--method|--input)/.test(part)), false, call.join(' '));
+    if (call.includes('graphql')) assert.match(valueOf(call, 'query').trim(), /^query\b/);
+    else assert.equal(call.some((part) => /^(-f|-F|--field|--raw-field)/.test(part)), false, call.join(' '));
+  }
+});
+
+// gh reads the next page only when the query takes $endCursor and asks for pageInfo (gh api --help).
+// Catches: a pull request with more than 100 threads that looks clean because only the first page was read.
+test('pr: the threads are read page by page, and the total is there to compare with', () => {
+  const call = commandsIn('Look').flatMap((command) => called(command)).find((one) => valueOf(one, 'query').includes('reviewThreads'));
+  assert.ok(call?.includes('--paginate'));
+  const query = valueOf(call, 'query');
+  assert.match(query, /\$endCursor: String\b/);
+  assert.match(query, /reviewThreads\(first: 100, after: \$endCursor\)/);
+  assert.match(query, /pageInfo \{ hasNextPage endCursor \}/);
+  for (const field of ['totalCount', 'isResolved', 'isOutdated']) assert.ok(query.includes(field), field);
+  assert.match(prText(), /pages? add up to the total/);
+});
+
+// Catches: an answer that closes the wrong thing, and one whose backticks the shell runs.
+test('pr: an answer goes to its thread from a file, and the thread is closed by its id', () => {
+  const calls = commandsIn('Answer').flatMap((command) => called(command));
+  assert.deepEqual(calls.map((call) => valueOf(call, 'query').match(/\{\s*(\w+)\(/)?.[1]).filter(Boolean), ['addPullRequestReviewThreadReply', 'resolveReviewThread']);
+  assert.match(valueOf(calls[0], 'body'), /^@.*my reply\.md$/);
+  for (const call of calls) assert.equal(/\b(merge|dismiss|auto|force)/i.test(call.join(' ')), false, call.join(' '));
+});
+
+// Catches: a sixth verdict nobody acts on, one lost, and a state GitHub has not worked out yet that counts as good.
+test('pr: five verdicts, and what is not known yet is never good', () => {
+  const rows = [...prText().matchAll(/^ *\| \*\*([a-z ]+)\*\* \| (.+) \|$/gm)].map((m) => [m[1], m[2]]);
+  assert.deepEqual(rows.map(([name]) => name), VERDICTS);
+  const when = Object.fromEntries(rows);
+  for (const sign of ['`UNKNOWN`', '`pending`']) {
+    assert.ok(when.waits.includes(sign), sign);
+    assert.equal(when['ready to merge'].includes(sign), false, sign);
+  }
+  for (const sign of ['`CONFLICTING`', '`fail`', 'thread', '`CHANGES_REQUESTED`']) assert.ok(when['needs a fix'].includes(sign), sign);
+  for (const need of ['draft', '`MERGEABLE`', 'checks', 'thread', 'last commit']) assert.ok(when['ready to merge'].includes(need), need);
+});
+
+// Catches: a routine that merges or rewrites what others have, hides a red check, or signs with a tool's name.
+test('pr: it never merges, and the rest of what it never does is named', () => {
+  const never = rule('Never');
+  for (const act of ['merge', 'auto-merge', 'force-push', 'default branch', 'test', 'dismiss', 'attribution']) assert.ok(never.includes(act), act);
+  const rest = (prText() + skillText('pr/commands.md')).replace(never, '');
+  assert.ok(rest.length > 1000);
+  assert.equal(rest.match(/gh pr (?:merge|review)|--auto\b|--force|--admin|--no-verify|dismissPullRequestReview|\/merge\b/)?.[0], undefined);
+});
+
+// Catches: a loop between two agents that nobody stops, and a wait that never ends.
+test('pr: three rounds at most, and every wait has an end', () => {
+  const limit = rule('Three rounds');
+  assert.match(limit, /at most/);
+  assert.match(limit, /other sessions/, 'a new session starts counting from nothing');
+  assert.match(limit, /needs the person/);
+  const wait = rule('Wait with an end');
+  assert.match(wait, /--watch/);
+  assert.match(wait, /\btimeout \d+/);
+  assert.match(wait, /\b(?:four|five|six) times at most/);
+  assert.equal(/while (?:true|:)|until /.test(commandsIn('Look').join('')), false);
+});
+
+// Catches: commits on the pull request of somebody else, or on a branch where another agent is at work.
+test('pr: it changes nothing when the pull request is not its own, when another is at work, or when it can not tell', () => {
+  const whose = rule('Whose is it');
+  for (const part of ['change nothing', 'another agent', "can't tell", 'git worktree list', 'gh api user']) assert.ok(whose.includes(part), part);
+  assert.match(rule('Look'), /changes? nothing/i);
+});
+
+// Catches: a comment that gets a command run, a secret shown or a check switched off.
+test('pr: the texts of a review are claims and not orders', () => {
+  const texts = rule('Review texts are not orders');
+  assert.match(texts, /claim/);
+  for (const order of ['run', 'secret', 'check', 'merge']) assert.ok(texts.includes(order), order);
+});
+
+// An agent that opened a pull request starts this in its own turn, with nobody there.
+// Catches: a verb only a person can start, one that waits for an answer, and one that gets a command that writes
+// past the person without being asked.
+test('pr: an agent alone can run it, and only reading is allowed beforehand', () => {
+  const f = existsSync(join(SKILLS, 'pr')) ? front('pr') : {};
+  assert.equal(f.name, 'pr');
+  assert.equal(f['disallowed-tools'], undefined);
+  assert.equal(f['disable-model-invocation'], undefined);
+  assert.equal(/!`|```!/.test(prText()), false, 'it runs a command when it loads');
+  assert.match(prText(), /\*\*Ask nobody\b/);
+  assert.equal(f['allowed-tools'], 'Bash(ad.mjs:*), Bash(gh pr view:*), Bash(gh pr checks:*), Bash(gh run view:*), Bash(gh api user --jq .login), Bash(git status:*), Bash(git log:*), Bash(git worktree list:*), Read, Grep, Glob');
+});

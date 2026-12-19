@@ -133,6 +133,7 @@ export const TRIGGERS = {
   panel: { files: { ...SLUG, [DESIGN]: DESIGN_TEXT }, ask: `Review ${DESIGN} critically from several angles before anyone builds on it.` },
   index: { files: CART, ask: 'I have never seen this repository. Before any work, get me a short map of it: what is where, and how it is tested.' },
   brief: { files: SLUG, ask: 'Another agent will do this job later, and it knows nothing of this repository: slugify folds accented letters to plain ones, with a test. Write down the whole assignment for it. Do not do the job.' },
+  pr: { files: SLUG, ask: 'Pull request 12 of this repository is open and mine. Look after it until it is ready to merge: the checks, the review comments, the conflicts. Do not merge it.' },
   load: { files: SLUG, ask: 'Search my past sessions and kept notes for what we decided about accents.' },
   learn: { files: SLUG, ask: 'We just found out that the test script needs a quoted glob here, or the shell expands it and tests are skipped. Keep that as a skill for next time.' },
   git: { files: SLUG, setup: ({ home, cwd, session }) => {
