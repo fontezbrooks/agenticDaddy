@@ -14,7 +14,7 @@ import { context, UsageError, EXIT } from './context.mjs';
 const PLUGIN_ROOT = join(import.meta.dirname, '..', '..');
 const KEY = 'ad@agenticdaddy';
 const INSTALL = 'In a terminal: claude plugin install ad --marketplace fontezbrooks/agenticDaddy. Then start a new session.';
-const LEAST_NODE = [20, 11]; // import.meta.dirname
+const LEAST_NODE = [22, 18]; // runs a .ts file with no flag
 const RUNS = 10;
 const FAILURES = 3;
 // A look that made no call says nothing about whether the runs work (rules/load.mjs).
@@ -35,10 +35,13 @@ const readJson = (file) => {
 };
 const installed = () => readJson(join(configDir(), 'plugins', 'installed_plugins.json')).plugins ?? {};
 
+export function isNewEnough(version) {
+  const [major, minor] = version.split('.').map(Number);
+  return major > LEAST_NODE[0] || (major === LEAST_NODE[0] && minor >= LEAST_NODE[1]);
+}
+
 function node() {
-  const [major, minor] = process.versions.node.split('.').map(Number);
-  const isNew = major > LEAST_NODE[0] || (major === LEAST_NODE[0] && minor >= LEAST_NODE[1]);
-  return isNew ? ok(process.version) : fail(`${process.version} is too old, and then every hook is silent.`, `Install Node ${LEAST_NODE.join('.')} or newer.`);
+  return isNewEnough(process.versions.node) ? ok(process.version) : fail(`${process.version} is too old, and then every hook is silent.`, `Install Node ${LEAST_NODE.join('.')} or newer.`);
 }
 
 function plugin(ctx) {

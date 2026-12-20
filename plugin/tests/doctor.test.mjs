@@ -6,6 +6,7 @@ import { join, basename } from 'node:path';
 import { chmodSync, cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { PLUGIN, ad, dispatch, env, fixture, gitRepo, snapshot, tmp, write, writeState, SESSION } from './helpers.mjs';
+import { isNewEnough } from '../bin/commands/doctor.mjs';
 
 const repo = gitRepo();
 const VERSION = JSON.parse(readFileSync(join(PLUGIN, '.claude-plugin', 'plugin.json'), 'utf8')).version;
@@ -31,6 +32,14 @@ test('before the first session every check has one line, and a missing record is
   assert.match(line(r, 'Last session'), /^note .*none yet/);
   assert.match(line(r, 'Learning'), /^note .*no run yet/);
   assert.match(r.stdout, /\nEverything the plugin needs works\.\n$/);
+});
+
+// Spec D3: Node runs a .ts file from 22.18 on, and stops at one before it. Catches: the lowest Node
+// left at 20.11, so doctor says ok where no hook can start, or a comparison that takes 22.17 or 21.
+test('the lowest Node is 22.18, the first that runs a .ts file with no flag', () => {
+  for (const version of ['22.18.0', '22.23.5', '23.0.0', '24.12.0', '26.13.1', '100.0.0']) assert.equal(isNewEnough(version), true, version);
+  for (const version of ['22.17.1', '22.0.0', '21.99.0', '20.11.0', '18.15.0', '9.18.0']) assert.equal(isNewEnough(version), false, version);
+  assert.match(line(doctor(tmp()), 'Node'), new RegExp(`^ok +Node: ${process.version.replaceAll('.', '\\.')}$`));
 });
 
 test('not installed and not in a session: it fails, and says how to install', () => {
