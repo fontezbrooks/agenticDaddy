@@ -42,9 +42,9 @@ For everything else Claude decides. A prompt that is already clear, an answer, o
 1. `plugin/enhancer/claude.md` and `plugin/enhancer/chatgpt.md`, each complete by itself. A comment at the top holds the credit. The hook leaves it out.
 2. `plugin/hooks/rules/enhance.mjs`, the rule.
    It also runs when a question is answered (`PostToolUse`, matcher `AskUserQuestion`) and at `Stop`. See Rulings.
-3. `plugin/hooks/lib/prompt.mjs`: who wrote a prompt. Taken out of `tell`, which uses it too.
+3. `plugin/hooks/lib/prompt.ts`: who wrote a prompt. Taken out of `tell`, which uses it too.
 4. `dispatch.mjs`: on `UserPromptSubmit` the outputs of the rules are joined. `tell` writes `systemMessage` and `enhance` writes `hookSpecificOutput`, so neither replaces the other. On every other event the first output still wins: at a Stop, a notice must wait when `verify` blocks.
-5. `state.mjs`: a flag that says the session has the instructions. `enhance` also runs at `SessionStart`, where it only clears the flag after a compaction.
+5. `state.ts`: a flag that says the session has the instructions. `enhance` also runs at `SessionStart`, where it only clears the flag after a compaction.
 6. `brainstorm` does not ask again what the conversation answers, and the enhancer asks nothing when a skill with its own questions takes the request.
 7. README, `NOTICE`, `plugin.json`.
 
@@ -62,7 +62,7 @@ Recorded on 2026-12-15, on Claude Code 2.1.347 and Node 24.16.
 - **When a question is answered, the rule adds one line.** Without it Claude started on the work without the enhanced prompt, in 7 runs of 7. As `additionalContext` it helped on Opus (1 of 1), and not on Sonnet (0 of 5). As `decision: "block"`, which at `PostToolUse` stops nothing and puts the line beside the answers, it was followed 14 times out of 15, and all 12 since the line lost its "if". The terminal prints it under "hook reported a problem". That heading is Claude Code's.
 - **`verify` knows when the enhancer carried the turn on.** Claude Code then sets `stop_hook_active`, which `verify` took for its own block, so it would have let every enhanced request end with unchecked edits.
 - **`claude -p` in an Orca terminal is headless.** `kind()` took it for a person because the terminal belongs to Orca. This holds for every rule.
-- **A message from another agent is known by any line, not the first.** Orca often puts a note in front of it. `tell` missed those and could use up a notice there. Both rules now share `lib/prompt.mjs`. `signals.mjs` has the same gap and is left as it is: it belongs to learning.
+- **A message from another agent is known by any line, not the first.** Orca often puts a note in front of it. `tell` missed those and could use up a notice there. Both rules now share `lib/prompt.ts`. `signals.ts` has the same gap and is left as it is: it belongs to learning.
 - **The notes Orca puts in front of a prompt are read in one pass.** A pattern did it first, and took minutes on a paste with many blocks.
 
 **Who wrote a prompt,** checked on this Mac's Orca transcripts of the last 30 days: of 731 prompts 510 were automations and 164 from agents. Of the 57 left about 6 were written by Orca itself (a first run, the setup of an app).

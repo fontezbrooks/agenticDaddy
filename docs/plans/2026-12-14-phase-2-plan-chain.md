@@ -48,9 +48,9 @@ Read from the code on `main` at 2e98917, not from the spec.
 | `plugin/hooks/rules/load.mjs` | Prints the plan line only after compaction | Prints it at session start too, when a plan is open (plugin spec 11, first row) |
 | `plugin/hooks/rules/verify.mjs` | Blocks once with the changed files and the known checks | Same, and names `/ad:verify` |
 | `plugin/hooks/rules/edits.mjs`, `recordBash()` | Records a check and clears `unverified` when a Bash command looks like a check and exits 0 | The recording part moves to a shared function, so `ad.mjs done` records its check the same way. `edits` ignores `ad.mjs` commands (see T3) |
-| `plugin/hooks/lib/state.mjs` | `rulings`, `notes` and `activePlan` exist and are empty until something fills them | `note` fills `rulings` and `notes`. `plan new`, `red` and `done` set `activePlan` |
-| `plugin/hooks/lib/record.mjs` and `rules/save.mjs` | The record already has the plan path, its progress and a Rulings section | No change. They fill in by themselves once the state is filled |
-| `plugin/hooks/lib/mask.mjs` | Masks tokens | `red`, `done` and `note` pass every line they write through it |
+| `plugin/hooks/lib/state.ts` | `rulings`, `notes` and `activePlan` exist and are empty until something fills them | `note` fills `rulings` and `notes`. `plan new`, `red` and `done` set `activePlan` |
+| `plugin/hooks/lib/record.ts` and `rules/save.mjs` | The record already has the plan path, its progress and a Rulings section | No change. They fill in by themselves once the state is filled |
+| `plugin/hooks/lib/mask.ts` | Masks tokens | `red`, `done` and `note` pass every line they write through it |
 | `plugin/.claude-plugin/plugin.json` | Version 0.1.0, "Phase 1 ships the hooks" | Version 0.2.0, description updated |
 
 ## OUT OF PHASE 2
@@ -166,12 +166,12 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
 - [x] T3 `ad.mjs red` and `ad.mjs done`
   Goal: the two hard checks. A box is ticked only by a script that ran the check, and a new test is ticked only after a recorded failing run (plugin spec 6.5, 6.7).
   Size: small
-  Files: `plugin/bin/ad.mjs`, `plugin/bin/commands/run.mjs` (new), `plugin/hooks/lib/checks.mjs` (new), `plugin/hooks/rules/edits.mjs`, `plugin/tests/ad-run.test.mjs` (new), `plugin/tests/edits-verify.test.mjs`
+  Files: `plugin/bin/ad.mjs`, `plugin/bin/commands/run.mjs` (new), `plugin/hooks/lib/checks.ts` (new), `plugin/hooks/rules/edits.mjs`, `plugin/tests/ad-run.test.mjs` (new), `plugin/tests/edits-verify.test.mjs`
   Change:
   - Both commands find the plan and the task, refuse an unknown task, and refuse when the plan's status is not `approved`. Both run the task's `Check` with `sh -c` in the plan's worktree, print all of its output, and keep the last line that is not empty (masked, cut at 200 characters).
   - `red T1`: the check must exit non-zero. Then it writes `  Red: <time> exit <n> <last line>` under the task, replacing an older `Red:` line, and exits 0. If the check exits 0 it writes nothing, says "the check passes before the change, so this test catches nothing yet", and exits 1.
   - `done T1`: refuses a task that is already ticked. Refuses a `Test: new` task with no `Red:` line. Runs the check. On exit 0 it ticks the box, writes `  Done: <time> exit 0 <last line>` under the task, and sets `status: done` when every task is ticked. On any other exit it changes nothing in the plan and exits with the check's exit code.
-  - `done` records its check in the session state (`checks`, `lastCheck`, and `unverified` cleared on exit 0) through one function in `lib/checks.mjs`. `edits.mjs` is changed to call that same function, so there is one place that records a check.
+  - `done` records its check in the session state (`checks`, `lastCheck`, and `unverified` cleared on exit 0) through one function in `lib/checks.ts`. `edits.mjs` is changed to call that same function, so there is one place that records a check.
   - `edits` treats a command that runs `ad.mjs` as not a check. Why: `ad.mjs red` exits 0 when the check failed, and if the path to the plugin holds the word `test`, `edits` would read that as a passed check and clear the flag.
   - Every plan write goes through `writeAtomic` and changes only the lines named above.
   Test: new Catches: a box ticked when the check failed. A box ticked on a plan nobody approved. A `Test: new` task ticked with no failing run on record. `red` accepting a test that already passes.

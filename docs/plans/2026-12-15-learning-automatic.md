@@ -30,7 +30,7 @@ This replaces points 3 and 4 of that plan (the review and who decides). Points 1
 - A skill made in an open attended session is told there. One made as a session ended, or in a bot or headless session, is told at the first prompt a person types in any attended session. Not at the start itself: most Orca sessions here are automations that nobody reads, and they would use the notice up.
 
 **Triggers**
-- `lib/signals.mjs` reads the new stretch with no model and looks for three things: a check that failed three times and then passed after edits, or a fault the person reported that was then fixed; four or more lookups followed by an edit or another prompt; a prompt that corrects the assistant.
+- `lib/signals.ts` reads the new stretch with no model and looks for three things: a check that failed three times and then passed after edits, or a fault the person reported that was then fixed; four or more lookups followed by an edit or another prompt; a prompt that corrects the assistant.
 - At Stop, in the async process `save` already has, a run starts when a signal is there and the last prompt is not itself a correction. "Settled" means the person went on without correcting again.
 - **A stretch with no signal is not paid for,** at a compaction or an end either. There, a correction that nobody answered counts as settled.
 - Headless sessions start no run at Stop or at their end.

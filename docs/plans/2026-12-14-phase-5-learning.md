@@ -59,12 +59,12 @@ Read from the code on `main` at 93d68b6, not from the spec. That is `main` with 
 | Code on main | What it does today | Phase 5 |
 |---|---|---|
 | `plugin/hooks/hooks.json` | Seven events. `SessionEnd` runs the dispatcher with a 5-second timeout. No `PreCompact` | Adds `PreCompact` with matcher `manual\|auto` (T7). `SessionEnd` is not changed |
-| `plugin/hooks/lib/flags.mjs`, `EVENT_RULES` and `MINIMAL` | `SessionEnd` runs `save`. The minimal profile keeps `load`, `guard`, `save`, `verb` | `PreCompact` runs `learn`. `SessionEnd` runs `save`, then `learn`. `learn` is in the minimal set (T7) |
+| `plugin/hooks/lib/flags.ts`, `EVENT_RULES` and `MINIMAL` | `SessionEnd` runs `save`. The minimal profile keeps `load`, `guard`, `save`, `verb` | `PreCompact` runs `learn`. `SessionEnd` runs `save`, then `learn`. `learn` is in the minimal set (T7) |
 | `plugin/hooks/dispatch.mjs` | Runs each rule for the event, prints the first output, and swallows a rule that throws | No change. A `learn` that throws already exits 0 with no output. T7 holds that with tests |
-| `plugin/hooks/lib/transcript.mjs`, `readTranscript()` | Reads the whole transcript for prompts (200 characters each, up to 30), Skill calls and the last message. Its header says "Phase 5 adds reading from an offset" | Adds a reader that starts at a byte offset, and the digest (T1). `readTranscript()` is not changed |
-| `plugin/hooks/lib/mask.mjs` | Eight shapes of key and token. Its header names the learning digest | Used before the digest is sent and again before a skill is written. Four more shapes (T2, question 2 answered A) |
-| `plugin/hooks/lib/state.mjs` | One JSON file per session, read and written with no lock. No field for learning | No change. Learning keeps its marker in a file of its own (see the next section) |
-| `plugin/hooks/lib/record.mjs`, `buildRecord()` | Prints `## Learned skills used`, counted from Skill calls whose name starts with `learned-`. Prints `## Learned skills written` as `- none`, with the comment "filled in phase 5" | Fills the second from the names learning wrote (T8) |
+| `plugin/hooks/lib/transcript.ts`, `readTranscript()` | Reads the whole transcript for prompts (200 characters each, up to 30), Skill calls and the last message. Its header says "Phase 5 adds reading from an offset" | Adds a reader that starts at a byte offset, and the digest (T1). `readTranscript()` is not changed |
+| `plugin/hooks/lib/mask.ts` | Eight shapes of key and token. Its header names the learning digest | Used before the digest is sent and again before a skill is written. Four more shapes (T2, question 2 answered A) |
+| `plugin/hooks/lib/state.ts` | One JSON file per session, read and written with no lock. No field for learning | No change. Learning keeps its marker in a file of its own (see the next section) |
+| `plugin/hooks/lib/record.ts`, `buildRecord()` | Prints `## Learned skills used`, counted from Skill calls whose name starts with `learned-`. Prints `## Learned skills written` as `- none`, with the comment "filled in phase 5" | Fills the second from the names learning wrote (T8) |
 | `plugin/hooks/rules/save.mjs` | Writes the record at every Stop and at SessionEnd | Passes the written names to `buildRecord()`. The worker runs this rule once more after it writes a skill at session end (T8) |
 | `plugin/hooks/rules/load.mjs` | Rules, verbs, the last record, the handoff, the memory names, the plan line. No learned line | Up to five learned skills, each new one named once, and the failure line (T9) |
 | `plugin/hooks/rules/load.mjs`, `verbs()` | One `/ad:` line per skill folder | No change. `/ad:learn` appears by itself |
@@ -368,7 +368,7 @@ All six come before any task. They use a throwaway plugin in a scratch folder, n
 - [x] T1 Read the transcript from a marker, and build the digest
   Goal: the worker's input, made with no model (plugin spec 10.3, steps 2 and 3).
   Size: small
-  Files: `plugin/hooks/lib/transcript.mjs`, `plugin/tests/libs.test.mjs`, `plugin/tests/fixtures/transcript/compacted.jsonl` (new, made by hand from the shapes S4 captured, with no real text)
+  Files: `plugin/hooks/lib/transcript.ts`, `plugin/tests/libs.test.mjs`, `plugin/tests/fixtures/transcript/compacted.jsonl` (new, made by hand from the shapes S4 captured, with no real text)
   Change:
   - `readFrom(path, offset)` returns the records from that byte to the end of the last whole line, and the offset where it stopped. A file shorter than the offset is read from its newest compaction boundary, or from the start when it has none.
   - `digest(records)` returns the text and the number of typed prompts. Typed prompts in full, 2,000 characters each. The model's text, 500 characters a message. Each tool call as one line: tool, target, exit code, the first 300 characters of an error. No tool output. Sidechain records, meta records and the compaction summary are left out, as in `readTranscript()`.
@@ -382,7 +382,7 @@ All six come before any task. They use a throwaway plugin in a scratch folder, n
 - [x] T2 Four more shapes for the masker (question 2, answered A: built)
   Goal: a learned skill is read by every later session, so a secret in one lasts.
   Size: trivial
-  Files: `plugin/hooks/lib/mask.mjs`, `plugin/tests/libs.test.mjs`
+  Files: `plugin/hooks/lib/mask.ts`, `plugin/tests/libs.test.mjs`
   Change: mask the value, and keep the name, in four shapes: a `NAME=value` or `NAME: value` whose name holds SECRET, TOKEN, PASSWORD, PASSWD or API_KEY. The password in a URL of the form `scheme://user:password@host`. What follows `Bearer ` in a header. A private key block from its `BEGIN` line to its `END` line.
   Test: new Catches: a database password from a connection string typed into a command, written into a skill. A line such as `TOKEN_COUNT=42` or the words "the password field" masked, which would make records and digests unreadable.
   Red first: one test for each shape that it is masked and that the name before it is kept. "TOKEN_COUNT=42 is not changed", "a URL with a user and no password is not changed", "the word Bearer in a sentence is not changed", "a record built with the new masker still has every heading" (the records use the same masker).
@@ -456,9 +456,9 @@ All six come before any task. They use a throwaway plugin in a scratch folder, n
 - [x] T7 The `learn` rule, and its registration
   Goal: one process at each compaction and each session end, that starts the worker and is gone (plugin spec 10.3, hooks spec 5.6).
   Size: small
-  Files: `plugin/hooks/rules/learn.mjs` (new), `plugin/hooks/hooks.json`, `plugin/hooks/lib/flags.mjs`, `plugin/tests/learn-rule.test.mjs` (new), `plugin/tests/flags.test.mjs`, `plugin/tests/hooks-config.test.mjs`, `plugin/tests/cost.mjs`
+  Files: `plugin/hooks/rules/learn.mjs` (new), `plugin/hooks/hooks.json`, `plugin/hooks/lib/flags.ts`, `plugin/tests/learn-rule.test.mjs` (new), `plugin/tests/flags.test.mjs`, `plugin/tests/hooks-config.test.mjs`, `plugin/tests/cost.mjs`
   Change:
-  - `hooks.json` registers `PreCompact` with matcher `manual|auto` and a 5-second timeout. `flags.mjs` maps `PreCompact` to `learn`, puts `learn` after `save` on `SessionEnd`, and adds it to the minimal set.
+  - `hooks.json` registers `PreCompact` with matcher `manual|auto` and a 5-second timeout. `flags.ts` maps `PreCompact` to `learn`, puts `learn` after `save` on `SessionEnd`, and adds it to the minimal set.
   - The rule returns nothing, always. It reads `session_id`, `transcript_path` and `cwd`. With any of them missing it returns.
   - At `SessionEnd` it returns when the session kind in the state is `headless`.
   - It makes the lock file with "fail if it exists". A lock that exists and is under ten minutes old means return.
@@ -473,7 +473,7 @@ All six come before any task. They use a throwaway plugin in a scratch folder, n
 - [x] T8 The record names what was learned
   Goal: the session record's "Learned skills written" section is filled (plugin spec 9).
   Size: small
-  Files: `plugin/hooks/lib/record.mjs`, `plugin/hooks/rules/save.mjs`, `plugin/hooks/learn-worker.mjs`, `plugin/tests/verb-save.test.mjs`, `plugin/tests/learn-worker.test.mjs`
+  Files: `plugin/hooks/lib/record.ts`, `plugin/hooks/rules/save.mjs`, `plugin/hooks/learn-worker.mjs`, `plugin/tests/verb-save.test.mjs`, `plugin/tests/learn-worker.test.mjs`
   Change: `buildRecord()` prints the names it is given, each with `new` or `updated`. The `save` rule reads them from the session's learn file. After the worker writes a skill for a `SessionEnd` event, it runs the `save` rule once more with that event.
   Test: new Catches: a record that says nothing was learned in the session that learned it. A search for a learned skill's name finding no session.
   Red first: "a Stop event after a learning run lists the new skill under Learned skills written", "a session that learned nothing prints - none", "after a SessionEnd run that wrote a skill, the record on disk names it" (the record is written before the worker starts, and the test reads it after), "parseRecord returns the section".

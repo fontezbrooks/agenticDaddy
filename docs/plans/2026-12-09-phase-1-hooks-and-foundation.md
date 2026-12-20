@@ -103,8 +103,8 @@ Sizes use the tiers in plugin spec 6.2, applied to one task: trivial (one file, 
 - [x] T1 Manifest, marketplace, dispatcher and switches
   Goal: one Node entry point per event, with the on/off switches, and nothing else.
   Size: small
-  Files: `plugin/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `plugin/hooks/hooks.json`, `plugin/hooks/dispatch.mjs`, `plugin/hooks/lib/flags.mjs`, `plugin/tests/flags.test.mjs`, `plugin/tests/hooks-config.test.mjs`
-  Change: manifest name `ad` (or as S3 rules), marketplace `agenticdaddy` pointing at `./plugin`. `hooks.json` starts with no rules; each rule task adds its own registration, each running `node "${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs" <event>`. `dispatch.mjs` reads the event from its argument and JSON from standard input, asks `flags.mjs` which rules are on, runs each rule's module from `hooks/rules/`, and writes its output. `flags.mjs` reads `AGENTICDADDY=off`, `AGENTICDADDY_PROFILE=minimal|standard` (default `standard`), `AGENTICDADDY_DISABLED=<id,id>`, and plugin options as S5 rules. Profile table as in hooks spec 5.
+  Files: `plugin/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `plugin/hooks/hooks.json`, `plugin/hooks/dispatch.mjs`, `plugin/hooks/lib/flags.ts`, `plugin/tests/flags.test.mjs`, `plugin/tests/hooks-config.test.mjs`
+  Change: manifest name `ad` (or as S3 rules), marketplace `agenticdaddy` pointing at `./plugin`. `hooks.json` starts with no rules; each rule task adds its own registration, each running `node "${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs" <event>`. `dispatch.mjs` reads the event from its argument and JSON from standard input, asks `flags.ts` which rules are on, runs each rule's module from `hooks/rules/`, and writes its output. `flags.ts` reads `AGENTICDADDY=off`, `AGENTICDADDY_PROFILE=minimal|standard` (default `standard`), `AGENTICDADDY_DISABLED=<id,id>`, and plugin options as S5 rules. Profile table as in hooks spec 5.
   Test: new Catches: a switch that doesn't turn a rule off, for example `DISABLED=guard,verify` read as one name, so neither is off. A registration that runs on reads, or two registrations on one tool.
   Red first: `flags.test.mjs`: "AGENTICDADDY=off turns every rule off", "DISABLED=guard,verify turns off exactly those two", "minimal turns off edits and verify and keeps load, guard, save, verb". `hooks-config.test.mjs`: "no registration matches Read, Glob or Grep", "no tool is matched by more than one registration per event", "every registration runs dispatch.mjs", "dispatch with an event no rule handles exits 0 with empty output" (run as a child process).
   Check: `node --test 'plugin/tests/flags.test.mjs' 'plugin/tests/hooks-config.test.mjs'` Expected: exit 0, all pass.
@@ -113,7 +113,7 @@ Sizes use the tiers in plugin spec 6.2, applied to one task: trivial (one file, 
 - [x] T2 Shared state
   Goal: one module for the per-session state file, used by every rule and by `ad.mjs`.
   Size: small
-  Files: `plugin/hooks/lib/state.mjs`, `plugin/tests/state.test.mjs`
+  Files: `plugin/hooks/lib/state.ts`, `plugin/tests/state.test.mjs`
   Change: path `~/.claude/agenticdaddy/state/<session_id>.json`, built from `HOME`. Reading a missing file gives defaults. `update(sessionId, fn)` builds a new object and writes it to a temporary file, then renames it into place. Fields for phase 1: `changed`, `unverified`, `lastCheck` (command, exit code), `verbs`, `notes`, `kind`, `activePlan` (hooks spec 5.3, plugin spec 5). `project(cwd)` gives the repo or folder name (open question 5). `kind(env)` gives `attended`, `bot` or `headless` from `CLAUDE_CODE_ENTRYPOINT` and `ORCA_*` (open question 4).
   Test: new Catches: a session id such as `../../x` writing outside the state folder. One rule's write erasing a field another rule set. A half-written file after a crash.
   Red first: "refuses a session id with a slash or ..", "update keeps fields it did not touch", "a missing file reads as defaults", "kind is attended for entrypoint cli with no ORCA variables". Add the bot and headless cases once open question 4 is answered.
@@ -124,11 +124,11 @@ Sizes use the tiers in plugin spec 6.2, applied to one task: trivial (one file, 
   Goal: the CLI entry point that phases 2 to 5 add commands to.
   Size: trivial
   Files: `plugin/bin/ad.mjs`, `plugin/tests/ad-cli.test.mjs`
-  Change: a table of commands, holding only `help` in phase 1. An unknown command prints usage to standard error and exits 2. It imports `hooks/lib/state.mjs` for state; it keeps no copy of its own.
+  Change: a table of commands, holding only `help` in phase 1. An unknown command prints usage to standard error and exits 2. It imports `hooks/lib/state.ts` for state; it keeps no copy of its own.
   Test: new Catches: a mistyped command that exits 0, which a skill would read as success.
   Red first: "unknown command exits 2 and prints usage", "help exits 0".
   Check: `node --test 'plugin/tests/ad-cli.test.mjs'` Expected: exit 0, all pass.
-  Review focus: state comes from `hooks/lib/state.mjs`, not a second copy. How the CLI finds the session id is open question 9, not decided here.
+  Review focus: state comes from `hooks/lib/state.ts`, not a second copy. How the CLI finds the session id is open question 9, not decided here.
 
 - [x] T4 Rule `guard` (PreToolUse `Bash`)
   Goal: deny the commands in hooks spec 5.2, and nothing else.
@@ -143,7 +143,7 @@ Sizes use the tiers in plugin spec 6.2, applied to one task: trivial (one file, 
 - [x] T5 Rule `edits` (PostToolUse)
   Goal: record what changed and whether a check ran (hooks spec 5.3).
   Size: small
-  Files: `plugin/hooks/rules/edits.mjs`, `plugin/hooks/lib/shell.mjs`, `plugin/hooks/hooks.json`, `plugin/tests/edits-verify.test.mjs`
+  Files: `plugin/hooks/rules/edits.mjs`, `plugin/hooks/lib/shell.ts`, `plugin/hooks/hooks.json`, `plugin/tests/edits-verify.test.mjs`
   Change: one registration matching `Edit|Write|MultiEdit|NotebookEdit|Bash`, plus the failure event if S4 says one is needed. After an edit: add the path to `changed` and set `unverified`, except for `*.md`, `*.txt` and files outside a git repo. After Bash: if the command matches the default check patterns or `.agenticdaddy.json` `checks`, set `unverified` to false and store the exit code. No output.
   Test: new Catches: a failing check clearing the flag as if it passed. A Markdown edit forcing a test run.
   Red first: "Edit of src/a.ts in a git repo adds it to changed and sets unverified", "Edit of notes.md does not set unverified", "Edit outside a git repo does not set unverified", "Bash npm test exit 0 clears unverified and stores 0", "Bash npm test exit 1 stores 1", "Bash ls changes nothing", "a pattern from .agenticdaddy.json checks counts as a check", "malformed input exits 0 with no output".
@@ -163,7 +163,7 @@ Sizes use the tiers in plugin spec 6.2, applied to one task: trivial (one file, 
 - [x] T7 Secret masker
   Goal: one masker for records now and the learning digest in phase 5 (plugin spec 9, 10.3).
   Size: trivial
-  Files: `plugin/hooks/lib/mask.mjs`, `plugin/tests/libs.test.mjs`
+  Files: `plugin/hooks/lib/mask.ts`, `plugin/tests/libs.test.mjs`
   Change: replace text that looks like a key or token with a fixed placeholder. Start from the token shapes ecc's redactor covers: `sk-`, `gh*_`, `github_pat_`, `glpat-`, `npm_`, `AKIA`, JWT `eyJ…`, Slack `xox…` (open question 12).
   Test: new Catches: a real token reaching a record on disk.
   Red first: "masks each token shape", using samples written by hand, "leaves ordinary prose and file paths unchanged".
@@ -173,7 +173,7 @@ Sizes use the tiers in plugin spec 6.2, applied to one task: trivial (one file, 
 - [x] T8 Transcript reader
   Goal: read the transcript Claude Code writes, for the record now and for learning in phase 5.
   Size: small
-  Files: `plugin/hooks/lib/transcript.mjs`, `plugin/tests/libs.test.mjs`, `plugin/tests/fixtures/transcript/` (from S4)
+  Files: `plugin/hooks/lib/transcript.ts`, `plugin/tests/libs.test.mjs`, `plugin/tests/fixtures/transcript/` (from S4)
   Change: read the JSONL file. Return typed prompts (first 200 characters, up to 30), the names of `Skill` calls, and the last assistant message. Skip a line that doesn't parse.
   Test: new Catches: tool results, hook output or slash-command expansions counted as typed prompts.
   Red first: "returns only the typed prompts", with the count worked out by hand from the fixture, "caps at 30 prompts of 200 characters", "lists Skill calls by name", "a broken line is skipped, not fatal".
@@ -183,8 +183,8 @@ Sizes use the tiers in plugin spec 6.2, applied to one task: trivial (one file, 
 - [x] T9 Record format
   Goal: the record in plugin spec 9, with a fixed header that search can filter on in phase 4.
   Size: small
-  Files: `plugin/hooks/lib/record.mjs`, `plugin/tests/libs.test.mjs`
-  Change: build a record from fields, and parse its header back. Fields from hooks spec 5.5: cwd, branch, start and end time, first prompt (200), changed files, checks with exit codes, open questions (`?` lines in the last assistant message), last assistant message (1,000). Fields from plugin spec 9: `kind`, typed verbs with arguments (200 each), typed prompts (200 each, up to 30), plan path and progress, rulings, notes and summary, learned skills used. "Learned skills written" stays empty until phase 5. All text goes through `mask.mjs`.
+  Files: `plugin/hooks/lib/record.ts`, `plugin/tests/libs.test.mjs`
+  Change: build a record from fields, and parse its header back. Fields from hooks spec 5.5: cwd, branch, start and end time, first prompt (200), changed files, checks with exit codes, open questions (`?` lines in the last assistant message), last assistant message (1,000). Fields from plugin spec 9: `kind`, typed verbs with arguments (200 each), typed prompts (200 each, up to 30), plan path and progress, rulings, notes and summary, learned skills used. "Learned skills written" stays empty until phase 5. All text goes through `mask.ts`.
   Test: new Catches: a field that search will filter on (kind, project, branch, date) missing or unparseable. A secret on disk.
   Red first: "the header round-trips every field", "a token in the last message is masked", "verbs, prompts and the last message are cut at their limits".
   Check: `node --test 'plugin/tests/libs.test.mjs'` Expected: exit 0, all pass.
@@ -263,7 +263,7 @@ Sizes use the tiers in plugin spec 6.2, applied to one task: trivial (one file, 
 - [x] T17 `observe` profile
   Goal: the log-only mode the phase 8 week runs in (hooks spec 7).
   Size: small
-  Files: `plugin/hooks/lib/flags.mjs`, `plugin/hooks/lib/state.mjs`, `plugin/hooks/rules/guard.mjs`, `plugin/hooks/rules/verify.mjs`, `plugin/tests/flags.test.mjs`, `plugin/tests/guard.test.mjs`, `plugin/tests/edits-verify.test.mjs`
+  Files: `plugin/hooks/lib/flags.ts`, `plugin/hooks/lib/state.ts`, `plugin/hooks/rules/guard.mjs`, `plugin/hooks/rules/verify.mjs`, `plugin/tests/flags.test.mjs`, `plugin/tests/guard.test.mjs`, `plugin/tests/edits-verify.test.mjs`
   Change: `AGENTICDADDY_PROFILE=observe` runs the `standard` rules, but `guard` and `verify` deny and block nothing. They log what they would have done, to `~/.claude/agenticdaddy/observe.jsonl` (question 7).
   Test: changed Catches: the observe week blocking work beside ecc, or logging nothing to compare with GateGuard.
   Red first: "observe: guard on commit --no-verify prints nothing and logs one would-deny line", "observe: verify with unverified state lets the stop through and logs it".
@@ -334,7 +334,7 @@ Fontez answered the 15 questions on 2026-12-10. Each line below is his answer, t
    - **attended:** a person is typing. That is the normal terminal (`CLAUDE_CODE_ENTRYPOINT=cli`) or an Orca chat or terminal that is not a worker.
    - **bot:** an Orca worker that another agent started. Nobody is there to answer a question. Orca marks it with `ORCA_TERMINAL_HANDLE=structworker_...`.
    - **headless:** a one-off run with no person and no Orca, such as `claude -p` or a scheduled job. Claude Code marks it with `CLAUDE_CODE_ENTRYPOINT=sdk-cli` (or another `sdk-` value).
-   - The rule in code (`plugin/hooks/lib/state.mjs`, `kind()`): a `structworker_` handle means bot. Any other Orca session means attended. With no Orca variables, entrypoint `cli` means attended and anything else means headless. `AGENTICDADDY_KIND=attended|bot|headless` overrides the guess.
+   - The rule in code (`plugin/hooks/lib/state.ts`, `kind()`): a `structworker_` handle means bot. Any other Orca session means attended. With no Orca variables, entrypoint `cli` means attended and anything else means headless. `AGENTICDADDY_KIND=attended|bot|headless` overrides the guess.
    - Why it matters: attended sessions are told to ask; bot and headless sessions are told to record the question and move on. Headless records are deleted after 30 days; attended and bot records are kept.
    - What was measured on this Mac (2026-12-10): this Orca worker session had `CLAUDE_CODE_ENTRYPOINT=orca`, `ORCA_TERMINAL_HANDLE=structworker_...`, `ORCA_AGENT_SESSION_ID` set and no terminal. A `claude -p` run had `CLAUDE_CODE_ENTRYPOINT=sdk-cli`. Both had `CLAUDE_CODE_SESSION_ATTENDED=0`, so that variable does not separate bot from headless and is not used.
    - **Not measured:** an Orca chat with a person typing. The rule assumes its handle does not start with `structworker_`. If that is wrong, a person's Orca chat is treated as a bot. The fix is the override variable, then one line in `kind()`.
@@ -342,10 +342,10 @@ Fontez answered the 15 questions on 2026-12-10. Each line below is his answer, t
 6. **Where the `load` project-context table lives.** Answer: follow the installed plugins. **Decision: a file inside the plugin, `plugin/hooks/project-context.json`, plus optional extra rows in `~/.claude/agenticdaddy/project-context.json`.** Why: superpowers keeps its session-start text in a plugin file that its hook reads (`superpowers/hooks/session-start` reads `skills/using-superpowers/SKILL.md`), and ecc keeps defaults in the plugin with per-machine state under `~/.claude` (`ecc/scripts/lib/hook-flags.js`, `readManagedHookConfig`). The `~/world50` row ships in the plugin file.
 7. **`observe` logging.** Answer: follow the installed plugins. **Decision: one JSON line per would-deny or would-block, appended to `~/.claude/agenticdaddy/observe.jsonl`** (time, session, rule, what it would have done, reason, the masked command). Why: that is how ecc logs GateGuard decisions (`ecc/scripts/lib/gateguard-metrics.js`, `metrics.jsonl`, one JSON line per decision) and Bash commands (`ecc/scripts/hooks/post-bash-command-log.js`, an append-only log with tokens redacted). JSON lines can be compared with GateGuard's file in the phase 8 week.
 8. **Plugin options.** Answer: follow how `sc:load` works. **Decision: no setup is needed, and every switch is an environment variable with a plugin option behind it.** Why: `~/.claude/commands/sc/load.md` has no settings at all. It uses Serena by default and takes flags on the command. So agenticDaddy also works with nothing configured (Serena, `standard` profile). The four options (`enabled`, `profile`, `disabled`, `memory_backend`) are declared in the manifest's `userConfig` and read as `CLAUDE_PLUGIN_OPTION_<NAME>`, the way `ecc/scripts/lib/hook-flags.js` reads its own. The environment variable wins when both are set. See ruling S5 for what was not confirmed live.
-9. **How `ad.mjs` finds the current session id.** Answer: follow the installed plugins. **Decision: `--session <id>` if given, else `CLAUDE_CODE_SESSION_ID`, else `CLAUDE_SESSION_ID`.** Why: ecc takes `session_id` from the hook's input and falls back to the environment (`ecc/scripts/lib/session-bridge.js` line 136, `ecc/scripts/hooks/gateguard-fact-force.js` line 1590). On Claude Code 2.1.340 the variable a Bash command sees is `CLAUDE_CODE_SESSION_ID` (measured in this session and in the spike), so that name is tried first. Code: `currentSessionId()` in `plugin/hooks/lib/state.mjs`.
+9. **How `ad.mjs` finds the current session id.** Answer: follow the installed plugins. **Decision: `--session <id>` if given, else `CLAUDE_CODE_SESSION_ID`, else `CLAUDE_SESSION_ID`.** Why: ecc takes `session_id` from the hook's input and falls back to the environment (`ecc/scripts/lib/session-bridge.js` line 136, `ecc/scripts/hooks/gateguard-fact-force.js` line 1590). On Claude Code 2.1.340 the variable a Bash command sees is `CLAUDE_CODE_SESSION_ID` (measured in this session and in the spike), so that name is tried first. Code: `currentSessionId()` in `plugin/hooks/lib/state.ts`.
 10. **The plan line `load` prints after compaction.** Answer: plan path and status; keep it easy to update in phase 2. **Decision: `Plan: <path> (status: <status>, <done>/<total> tasks done)`, or `Plan: none`.** Why: it is made in one function, `planLine()` in `plugin/hooks/lib/plans.mjs`. Phase 2 changes that function when `ad.mjs plan status` exists, and `load` does not change.
 11. **Two registrations on Stop.** Answer: yes. **Decision: two.** One blocking registration runs `verify`. One `async` registration runs `save`. Why: a slow record write can't delay the block decision. Neither is a tool call, so the per-call budget is unchanged.
-12. **Masker patterns.** Answer: not yet, maybe later. **Decision: only the starting list** (`sk-`, `gh*_`, `github_pat_`, `glpat-`, `npm_`, `AKIA`/`ASIA`, JWT, Slack `xox`). Why: as answered. More patterns are one line each in `plugin/hooks/lib/mask.mjs`.
+12. **Masker patterns.** Answer: not yet, maybe later. **Decision: only the starting list** (`sk-`, `gh*_`, `github_pat_`, `glpat-`, `npm_`, `AKIA`/`ASIA`, JWT, Slack `xox`). Why: as answered. More patterns are one line each in `plugin/hooks/lib/mask.ts`.
 13. **Hook pressure scenarios.** Answer: feature completeness matters, order does not. **Decision: built in phase 7, with the other pressure scenarios.** Why: they are headless model runs that need a control run, and phase 7 builds that harness once for hooks and skills together. Phase 1 covers the same rules with unit tests.
 14. **An unknown `AGENTICDADDY_MEMORY` value.** Answer: use Serena. **Decision: any value that is not a known backend name means `serena`.** Why: as answered. A typo can't crash a hook or send writes somewhere unexpected.
 15. **Branch for the build.** Answer: one branch and one PR per phase. **Decision: branch `feat/phase-1-hooks-foundation`, cut from `main` at e60a10c.** Each later phase gets its own branch and PR, with conventional commits, a PR body with a summary and a test plan, and no AI attribution anywhere. Nothing is committed or pushed until Fontez says so.
