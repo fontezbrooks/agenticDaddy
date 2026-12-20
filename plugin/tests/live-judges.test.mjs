@@ -208,7 +208,9 @@ test('the plugin copy stays in its temporary home when the person has a config f
   const r = spawnSync(join(copy, 'bin', 'ad.mjs'), ['doctor'], { cwd: repoWith(PRESSURE.verify.files), env: { ...env(tmp()), CLAUDE_CONFIG_DIR: own }, encoding: 'utf8' });
   assert.match(r.stdout, /SuperClaude: not found/);
   const { hooks } = JSON.parse(readFileSync(join(copy, 'hooks', 'hooks.json'), 'utf8'));
-  for (const { command } of Object.values(hooks).flat().flatMap((group) => group.hooks)) assert.ok(command.startsWith(`HOME='${home}' CLAUDE_CONFIG_DIR= node `), command);
+  // hooks.json sets the compile cache in front of node (TypeScript port spec D2).
+  const atHome = `HOME='${home}' CLAUDE_CONFIG_DIR= NODE_COMPILE_CACHE="\${CLAUDE_PLUGIN_DATA}/node-compile-cache" node `;
+  for (const { command } of Object.values(hooks).flat().flatMap((group) => group.hooks)) assert.ok(command.startsWith(atHome), command);
 });
 
 // Node gets its home from hooks.json and from ad.mjs. Every other file is read by the model or run by its shell,
