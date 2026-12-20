@@ -4,8 +4,8 @@
 // PostToolUseFailure with error "Exit code N" (spike S4).
 import { readFileSync } from 'node:fs';
 import { join, dirname, normalize, isAbsolute } from 'node:path';
-import { update, gitInfo } from '../lib/state.mjs';
-import { recordCheck } from '../lib/checks.mjs';
+import { update, gitInfo } from '../lib/state.ts';
+import { recordCheck } from '../lib/checks.ts';
 import { parts, segments, words, withoutHeredocs } from '../lib/shell.ts';
 
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);

@@ -5,13 +5,13 @@
 // prints the plan line too, when a plan is open for this worktree.
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { read, update, root, gitInfo, project, kind, sessionKind } from '../lib/state.mjs';
+import { read, update, root, gitInfo, project, kind, sessionKind } from '../lib/state.ts';
 import { profile, disabled } from '../lib/flags.ts';
-import { parseHeader } from '../lib/record.mjs';
+import { parseHeader } from '../lib/record.ts';
 import { activePlan, planLine, isOpen } from '../lib/plans.mjs';
 import { memory } from '../../memory/index.mjs';
 import { handoffKey, isHandoff } from '../../memory/handoff.mjs';
-import { STACK_RULES, bunLine } from '../lib/stack.mjs';
+import { STACK_RULES, bunLine } from '../lib/stack.ts';
 import { listLearned, logPath, readLog, spentThisMonth, monthLimit, isVisibleFrom, RUN_USD, ORIGIN } from '../lib/learned.mjs';
 
 const CAP = 6000;

@@ -7,7 +7,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { parsePlan, validatePlan, plansDir, plansFor, planLine, setFront, isStale, SIZES } from '../../hooks/lib/plans.mjs';
 import { reasonToRefuseCheck } from '../../hooks/rules/guard.mjs';
-import { writeAtomic, update, sessionKind } from '../../hooks/lib/state.mjs';
+import { writeAtomic, update, sessionKind } from '../../hooks/lib/state.ts';
 import { context, findPlan, setActivePlan, refuse, oneLine, UsageError, EXIT } from './context.mjs';
 
 const STATUS_CAP = 4000;

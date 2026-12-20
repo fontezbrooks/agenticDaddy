@@ -10,8 +10,8 @@
 import { readFileSync, writeFileSync, appendFileSync, readdirSync, mkdirSync, rmSync, renameSync, statSync, existsSync, realpathSync } from 'node:fs';
 import { join, resolve, dirname, sep } from 'node:path';
 import { createHash } from 'node:crypto';
-import { mask } from './mask.mjs';
-import { root, isSessionId, writeAtomic } from './state.mjs';
+import { mask } from './mask.ts';
+import { root, isSessionId, writeAtomic } from './state.ts';
 
 export const ORIGIN = 'agenticdaddy-learn';
 const PREFIX = 'learned-';

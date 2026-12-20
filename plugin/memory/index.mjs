@@ -6,7 +6,7 @@
 // scope is "project" (the current repo) or "global". Adding a backend is one file in
 // backends/ and one name in BACKENDS.
 import { resolve, basename, dirname } from 'node:path';
-import { gitInfo, commonGitDir } from '../hooks/lib/state.mjs';
+import { gitInfo, commonGitDir } from '../hooks/lib/state.ts';
 
 export const BACKENDS = ['serena', 'files'];
 const DEFAULT = 'serena';

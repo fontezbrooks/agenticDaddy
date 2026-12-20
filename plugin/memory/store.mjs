@@ -6,7 +6,7 @@
 //                  key "ad/notes/x" is the file <dir>/notes/x.md
 import { readFileSync, readdirSync, rmSync, statSync, accessSync, existsSync, constants } from 'node:fs';
 import { join, resolve, dirname, sep } from 'node:path';
-import { writeAtomic } from '../hooks/lib/state.mjs';
+import { writeAtomic } from '../hooks/lib/state.ts';
 
 // Every key agenticDaddy writes starts with this.
 export const OURS = 'ad/';

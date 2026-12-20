@@ -3,7 +3,7 @@
 // only when it is called.
 // Exit codes: 0 only on success, 1 for a refusal (with the reason in one line), 2 for a
 // wrong call. A skill must never read a refusal or a typo as success.
-import { root, currentSessionId } from '../hooks/lib/state.mjs';
+import { root, currentSessionId } from '../hooks/lib/state.ts';
 
 const COMMANDS = {
   help: { summary: 'Show this text and where state lives.' },

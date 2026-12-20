@@ -4,8 +4,8 @@
 // --save is the one form that writes memory: the summary and the person's notes become the
 // session record's summary and the branch's handoff (plugin spec 6.11, 8.4).
 import { readFileSync } from 'node:fs';
-import { update, writeAtomic } from '../../hooks/lib/state.mjs';
-import { mask } from '../../hooks/lib/mask.mjs';
+import { update, writeAtomic } from '../../hooks/lib/state.ts';
+import { mask } from '../../hooks/lib/mask.ts';
 import { memory } from '../../memory/index.mjs';
 import { handoffKey } from '../../memory/handoff.mjs';
 import { context, findPlan, refuse, oneLine, stdin, UsageError, EXIT } from './context.mjs';

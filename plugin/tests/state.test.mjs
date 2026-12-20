@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { read, update, kind, gitInfo, project, currentSessionId } from '../hooks/lib/state.mjs';
+import { read, update, kind, gitInfo, project, currentSessionId } from '../hooks/lib/state.ts';
 import { tmp, gitRepo, git, write, writeState } from './helpers.mjs';
 
 function withHome(fn) {

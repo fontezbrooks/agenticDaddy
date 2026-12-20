@@ -3,9 +3,9 @@
 import { parseArgs } from 'node:util';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { read, update, gitInfo, project, currentSessionId } from '../../hooks/lib/state.mjs';
+import { read, update, gitInfo, project, currentSessionId } from '../../hooks/lib/state.ts';
 import { readPlan, activePlan } from '../../hooks/lib/plans.mjs';
-import { mask } from '../../hooks/lib/mask.mjs';
+import { mask } from '../../hooks/lib/mask.ts';
 
 export const EXIT = { ok: 0, refused: 1, usage: 2 };
 

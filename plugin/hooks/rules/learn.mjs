@@ -10,10 +10,10 @@
 import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { read, update, sessionKind } from '../lib/state.mjs';
+import { read, update, sessionKind } from '../lib/state.ts';
 import { lockPath, takeLock, releaseLock, readLearn, reasonNotToRun } from '../lib/learned.mjs';
-import { readFrom } from '../lib/transcript.mjs';
-import { signals } from '../lib/signals.mjs';
+import { readFrom } from '../lib/transcript.ts';
+import { signals } from '../lib/signals.ts';
 
 const WORKER = join(import.meta.dirname, '..', 'learn-worker.mjs');
 

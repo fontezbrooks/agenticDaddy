@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { maskCommand } from '../../hooks/lib/mask.mjs';
+import { maskCommand } from '../../hooks/lib/mask.ts';
 import { projectDesignDir } from '../../hooks/rules/edits.mjs';
 import { memory } from '../../memory/index.mjs';
 import { context, refuse, UsageError, EXIT } from './context.mjs';

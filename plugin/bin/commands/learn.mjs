@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { saveLearned, addToLearned, switchSkill, switchLine, checkFields, listLearned, uses, spentThisMonth, monthLimit, lockPath, takeLock, releaseLock, ORIGIN } from '../../hooks/lib/learned.mjs';
 import { overlap as findOverlap } from '../../hooks/lib/overlap.mjs';
 import { KIND } from '../../hooks/lib/learn-brief.mjs';
-import { sessionKind } from '../../hooks/lib/state.mjs';
+import { sessionKind } from '../../hooks/lib/state.ts';
 import { readRecords } from './records.mjs';
 import { context, refuse, stdin, UsageError, EXIT } from './context.mjs';
 

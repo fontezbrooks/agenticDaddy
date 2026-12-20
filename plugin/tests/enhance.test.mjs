@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { existsSync, readFileSync, readdirSync, cpSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { saveLearned } from '../hooks/lib/learned.mjs';
-import { typedByPerson } from '../hooks/lib/prompt.mjs';
+import { typedByPerson } from '../hooks/lib/prompt.ts';
 import { PLUGIN, SESSION, tmp, dispatch, env, folderOf, readState, writeState, fixture } from './helpers.mjs';
 
 const CLAUDE = join(PLUGIN, 'enhancer', 'claude.md');

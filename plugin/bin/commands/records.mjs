@@ -2,8 +2,8 @@
 // and memory load or list with --project. Read with Node: no index and no process.
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { root } from '../../hooks/lib/state.mjs';
-import { parseRecord } from '../../hooks/lib/record.mjs';
+import { root } from '../../hooks/lib/state.ts';
+import { parseRecord } from '../../hooks/lib/record.ts';
 
 // Every record, newest first: { file, header, body, sections, at }. A file that is not a record is skipped.
 export function readRecords() {

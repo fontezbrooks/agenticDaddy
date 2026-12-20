@@ -7,8 +7,8 @@ import { readFileSync, statSync } from 'node:fs';
 import { resolve, join, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { isObserve } from '../lib/flags.ts';
-import { gitInfo, commonGitDir, observe } from '../lib/state.mjs';
-import { maskCommand } from '../lib/mask.mjs';
+import { gitInfo, commonGitDir, observe } from '../lib/state.ts';
+import { maskCommand } from '../lib/mask.ts';
 import { parts, words } from '../lib/shell.ts';
 
 const ATTRIBUTION = [/co-authored-by:\s*claude/i, /generated with \[?claude code/i, /🤖/u];

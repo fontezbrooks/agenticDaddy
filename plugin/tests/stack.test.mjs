@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join, basename } from 'node:path';
 import { chmodSync, existsSync, readdirSync } from 'node:fs';
-import { buildRecord } from '../hooks/lib/record.mjs';
+import { buildRecord } from '../hooks/lib/record.ts';
 import { ad, dispatch, fixture, gitRepo, tmp, write, SESSION } from './helpers.mjs';
 
 const start = fixture('SessionStart/startup.json');

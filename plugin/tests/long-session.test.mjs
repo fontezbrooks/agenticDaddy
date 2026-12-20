@@ -5,7 +5,7 @@ import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { openSync, writeSync, closeSync, rmSync, statSync, readdirSync, readFileSync } from 'node:fs';
-import { readTranscript } from '../hooks/lib/transcript.mjs';
+import { readTranscript } from '../hooks/lib/transcript.ts';
 import { tmp, write, dispatch, fixture, gitRepo, SESSION } from './helpers.mjs';
 
 const MB = 1024 * 1024;

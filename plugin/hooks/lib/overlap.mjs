@@ -6,9 +6,9 @@
 // What it returns is shown to a model to compare with: it is data, never instructions.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, basename } from 'node:path';
-import { mask } from './mask.mjs';
+import { mask } from './mask.ts';
 import { parseSkill, skillsDir, changeable, listLearned, isVisibleFrom, SWITCHED_OFF, ORIGIN } from './learned.mjs';
-import { project } from './state.mjs';
+import { project } from './state.ts';
 import { memory } from '../../memory/index.mjs';
 
 const SKILLS_SHOWN = 5;

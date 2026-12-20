@@ -2,7 +2,7 @@
 // keep. The note goes to memory under ad/notes/<slug>. The slug comes from the note's first
 // words, because load prints memory names and not bodies. It needs no session.
 import { memory } from '../../memory/index.mjs';
-import { mask } from '../../hooks/lib/mask.mjs';
+import { mask } from '../../hooks/lib/mask.ts';
 import { context, refuse, stdin, UsageError, EXIT } from './context.mjs';
 
 const MAX_LENGTH = 4000;

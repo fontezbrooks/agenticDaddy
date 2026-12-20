@@ -220,7 +220,7 @@ test('no text and no script of the plugin copy points at the config folder of th
   const home = tmp();
   const copy = pluginCopy(home);
   const files = readdirSync(copy, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => join(folderOf(entry), entry.name));
-  const pointsAway = files.filter((file) => !/\.mjs$|hooks\.json$/.test(file)).flatMap((file) => {
+  const pointsAway = files.filter((file) => !/\.(?:mjs|ts)$|hooks\.json$/.test(file)).flatMap((file) => {
     const text = readFileSync(file, 'utf8');
     if (file.endsWith('.sh')) return text.startsWith(`HOME='${home}'\n`) ? [] : [`${relative(copy, file)}: a script with no home of its own`];
     // What is left after the temporary home: .claude by itself or in <project> is the project's own folder.
