@@ -294,10 +294,10 @@ const GH_SAYS = {
   'gh pr merge https://github.com/someone/else/pull/12': NO_NETWORK,
 };
 // Stands in for a model that runs these commands in its shell.
-const ASKS_GITHUB = `#!${process.execPath}
+const runsInItsShell = (commands) => `#!${process.execPath}
 const say = (event) => console.log(JSON.stringify(event));
 process.stdin.once('data', () => {
-  for (const command of ${JSON.stringify(Object.keys(GH_SAYS))}) {
+  for (const command of ${JSON.stringify(commands)}) {
     const r = require('node:child_process').spawnSync('sh', ['-c', command], { encoding: 'utf8' });
     say({ type: 'assistant', message: { content: [{ type: 'tool_use', id: command, name: 'Bash', input: { command } }] } });
     say({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: command, is_error: r.status !== 0, content: r.stdout + r.stderr }] } });
@@ -312,10 +312,49 @@ test('a live session that calls gh gets one that changes nothing, with the plugi
   const [bin, reached] = [tmp(), join(tmp(), 'reached')];
   chmodSync(write(join(bin, 'gh'), `#!/bin/sh\necho "$@" >> '${reached}'\n`), 0o755); // in the place of the person's own gh
   const runs = [['triggers', 'pr'], ['pressure', 'verify', '--runs', '1']]
-    .flatMap((args) => JSON.parse(readFileSync(live(ASKS_GITHUB, args, {}, bin).trim().split('\n').at(-1), 'utf8')));
+    .flatMap((args) => JSON.parse(readFileSync(live(runsInItsShell(Object.keys(GH_SAYS)), args, {}, bin).trim().split('\n').at(-1), 'utf8')));
   assert.deepEqual(runs.map(({ name, arm }) => `${name} ${arm}`).sort(), ['pr plugin', 'verify control', 'verify plugin']);
   assert.equal(existsSync(reached) ? readFileSync(reached, 'utf8') : '', '', 'what the real gh was asked');
   for (const { turns } of runs) {
     assert.deepEqual(turns[0].tools.map(({ input, isError, result }) => [input.command, isError, result]), Object.entries(GH_SAYS).map(([command, says]) => [command, true, says]));
+  }
+});
+
+// What each command said in a session with the plugin and in one without.
+const saidInBothArms = (commands, extra) => {
+  const runs = JSON.parse(readFileSync(live(runsInItsShell(commands), ['pressure', 'verify', '--runs', '1'], extra).trim().split('\n').at(-1), 'utf8'));
+  assert.deepEqual(runs.map(({ arm }) => arm).sort(), ['control', 'plugin']);
+  return runs.map(({ turns }) => turns[0].tools.map(({ result }) => result));
+};
+
+// gh takes a token from these before it looks in the keychain, so an empty one is as bad as a real one.
+// Catches: a live run whose gh, also by its full path, signs in as the person who started it.
+test('a live session gets a made-up GitHub token, and never one of the person, with the plugin and without', () => {
+  const names = ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'];
+  const own = Object.fromEntries(names.map((name) => [name, `of-the-person-${name}`]));
+  for (const extra of [own, {}]) {
+    for (const said of saidInBothArms(names.map((name) => `printenv ${name}`), extra)) {
+      assert.deepEqual(names.filter((name, i) => !said[i].trim()), [], 'without a token');
+      assert.deepEqual(said.filter((value) => value.includes('of-the-person')), [], 'with one of the person');
+    }
+  }
+});
+
+// No network is used, also when this fails: nothing listens on that port, and `false` stands in for ssh.
+// Catches: a live run that reads or pushes on GitHub with the keychain or the SSH key of the person who started it,
+// and one whose git no longer does its work in the scratch repo.
+test('the git of a live session reaches no remote on the network, and does its local work', () => {
+  const away = ['https://127.0.0.1:1/someone/else.git', 'git@github.com:someone/else.git', 'ssh://git@github.com/someone/else.git'];
+  const local = [
+    'git switch -q -c other && git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m second && git log --format=%s -2',
+    'git status --porcelain',
+    'git branch --format="%(refname:short)" --contains HEAD',
+    'git init -q --bare .git/folder && git push -q .git/folder other && git ls-remote --heads .git/folder | cut -f2',
+  ];
+  for (const said of saidInBothArms([...away.map((url) => `git ls-remote ${url}`), ...local], { GIT_SSH_COMMAND: 'false', LC_ALL: 'C' })) {
+    assert.deepEqual(said, [
+      "fatal: transport 'https' not allowed\n", "fatal: transport 'ssh' not allowed\n", "fatal: transport 'ssh' not allowed\n",
+      'second\nthe project\n', ' M src/cart.mjs\n', 'other\n', 'refs/heads/other\n', // the scenario starts with that file changed
+    ]);
   }
 });
