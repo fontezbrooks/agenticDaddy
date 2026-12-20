@@ -14,7 +14,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { read, update, sessionKind, observe } from '../lib/state.mjs';
-import { isObserve } from '../lib/flags.mjs';
+import { isObserve } from '../lib/flags.ts';
 import { typedByPerson, NOT_TYPED } from '../lib/prompt.mjs';
 
 const ENHANCER = join(import.meta.dirname, '..', '..', 'enhancer', 'claude.md');

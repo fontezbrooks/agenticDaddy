@@ -1,0 +1,106 @@
+// Which rules run. Three switches, each an environment variable with a plugin option
+// behind it (the option reaches a hook as CLAUDE_PLUGIN_OPTION_<NAME>, as in ecc's hook-flags.js).
+//   AGENTICDADDY=off                          everything off
+//   AGENTICDADDY_PROFILE=minimal|standard|observe   default standard
+//   AGENTICDADDY_DISABLED=<id,id>             single rules off
+
+export type Env = Readonly<Record<string, string | undefined>>;
+export type Rule =
+  | "load"
+  | "guard"
+  | "edits"
+  | "verify"
+  | "save"
+  | "verb"
+  | "learn"
+  | "tell"
+  | "enhance"
+  | "who";
+export type Profile = "minimal" | "standard" | "observe";
+
+const EVENT_RULES: Readonly<Record<string, readonly Rule[]>> = {
+  // enhance prints nothing here
+  SessionStart: ["enhance", "load"],
+  // verb prints nothing here. It is first because an output of guard ends the run
+  PreToolUse: ["verb", "guard"],
+  // one registration each: enhance runs only for an answered question
+  PostToolUse: ["edits", "enhance"],
+  PostToolUseFailure: ["edits"],
+  Stop: ["enhance", "verify", "tell", "save", "learn"],
+  SessionEnd: ["save", "learn"],
+  PreCompact: ["learn"],
+  UserPromptExpansion: ["verb"],
+  // who first: the others ask who is there
+  UserPromptSubmit: ["who", "verb", "tell", "enhance"],
+};
+
+const MINIMAL: ReadonlySet<Rule> = new Set<Rule>([
+  "load",
+  "guard",
+  "save",
+  "verb",
+  "learn",
+  "tell",
+  "who",
+]);
+const PROFILES: readonly Profile[] = ["minimal", "standard", "observe"];
+const OFF_VALUES: ReadonlySet<string> = new Set(["off", "false", "0", "no"]);
+
+const setting = (env: Env, name: string, option: string): string | undefined =>
+  env[name] ?? env[option];
+
+const isProfile = (value: string): value is Profile =>
+  PROFILES.some((name) => name === value);
+
+export const profile = (env: Env = process.env): Profile => {
+  const raw = String(
+    setting(env, "AGENTICDADDY_PROFILE", "CLAUDE_PLUGIN_OPTION_PROFILE") ?? ""
+  )
+    .trim()
+    .toLowerCase();
+  return isProfile(raw) ? raw : "standard";
+};
+
+// observe: the standard rules run, but guard, verify and enhance only log what they would have done.
+export const isObserve = (env: Env = process.env): boolean =>
+  profile(env) === "observe";
+
+const isOff = (env: Env): boolean => {
+  const raw = String(
+    setting(env, "AGENTICDADDY", "CLAUDE_PLUGIN_OPTION_ENABLED") ?? ""
+  )
+    .trim()
+    .toLowerCase();
+  return OFF_VALUES.has(raw);
+};
+
+// The rules a person switched off one by one.
+export const disabled = (env: Env = process.env): Set<string> => {
+  const raw = String(
+    setting(env, "AGENTICDADDY_DISABLED", "CLAUDE_PLUGIN_OPTION_DISABLED") ?? ""
+  );
+  return new Set(
+    raw
+      .split(",")
+      .map((id) => id.trim().toLowerCase())
+      .filter(Boolean)
+  );
+};
+
+// The rules to run for an event, in order. `only` limits a registration to some rules
+// (Stop has two registrations: one for enhance, verify and tell, one async for save and learn).
+export const rulesFor = (
+  event: string | undefined,
+  env: Env = process.env,
+  only: readonly string[] = []
+): Rule[] => {
+  if (isOff(env)) {
+    return [];
+  }
+  const off = disabled(env);
+  const minimal = profile(env) === "minimal";
+  return (EVENT_RULES[event ?? ""] ?? [])
+    .filter((rule) => only.length === 0 || only.includes(rule))
+    .filter((rule) => !off.has(rule))
+    .filter((rule) => !minimal || MINIMAL.has(rule));
+};

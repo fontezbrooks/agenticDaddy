@@ -8,7 +8,7 @@
 // ponytail: word lists and counts, English only. A correction in other words waits for the next
 // signal in the session. Ask a small model when that turns out to miss too much.
 import { typedText } from './transcript.mjs';
-import { parts, words } from './shell.mjs';
+import { parts, words } from './shell.ts';
 
 const FAILURES = 3;
 const LOOKUPS = 4;

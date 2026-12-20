@@ -6,7 +6,7 @@
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { read, update, root, gitInfo, project, kind, sessionKind } from '../lib/state.mjs';
-import { profile, disabled } from '../lib/flags.mjs';
+import { profile, disabled } from '../lib/flags.ts';
 import { parseHeader } from '../lib/record.mjs';
 import { activePlan, planLine, isOpen } from '../lib/plans.mjs';
 import { memory } from '../../memory/index.mjs';

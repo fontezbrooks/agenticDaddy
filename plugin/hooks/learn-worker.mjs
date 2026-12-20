@@ -16,7 +16,7 @@ import { appendFileSync, mkdirSync } from 'node:fs';
 import { randomInt, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { root, project, gitInfo } from './lib/state.mjs';
-import { rulesFor } from './lib/flags.mjs';
+import { rulesFor } from './lib/flags.ts';
 import { signals, around } from './lib/signals.mjs';
 import { readFrom, digest, DIGEST_TOTAL } from './lib/transcript.mjs';
 import { brief, SCHEMA, secondBrief, secondInput, improvedFields, SECOND_SCHEMA } from './lib/learn-brief.mjs';

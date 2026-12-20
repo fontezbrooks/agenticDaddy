@@ -5,7 +5,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { read, update, observe } from '../lib/state.mjs';
-import { isObserve } from '../lib/flags.mjs';
+import { isObserve } from '../lib/flags.ts';
 import { maskCommand } from '../lib/mask.mjs';
 import { projectChecks } from './edits.mjs';
 
