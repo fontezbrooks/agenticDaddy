@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { read, update, observe } from '../lib/state.mjs';
 import { isObserve } from '../lib/flags.mjs';
+import { maskCommand } from '../lib/mask.mjs';
 import { projectChecks } from './edits.mjs';
 
 const MAX_FILES = 20;
@@ -27,9 +28,10 @@ export default function verify(input, { env }) {
   }
 
   const pluginRoot = env.CLAUDE_PLUGIN_ROOT || join(import.meta.dirname, '..', '..');
-  const known = [...new Set([...projectChecks(input.cwd), ...state.checks.map((c) => c.command)])];
+  // Masked here too: the repo's own checks were never in the state, and an older state was not masked.
+  const known = [...new Set([...projectChecks(input.cwd), ...state.checks.map((c) => c.command)].map(maskCommand))];
   const why = failed
-    ? `The last check failed: \`${state.lastCheck.command}\` exited ${state.lastCheck.exit}.`
+    ? `The last check failed: \`${maskCommand(state.lastCheck.command)}\` exited ${state.lastCheck.exit}.`
     : 'Files changed and no check has passed since.';
   const reason = [
     `agenticDaddy verify: ${why} Run a check, read its output, and fix what fails before finishing.`,

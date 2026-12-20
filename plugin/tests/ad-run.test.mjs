@@ -456,3 +456,15 @@ test('with no line that looks like a failure, red prints the last lines', () => 
   assert.ok(said.includes('What failed:\n  one\n  two\n  three\nCatches: '), said);
   assert.ok(redOn('exit 3').stdout.includes('What failed:\n  nothing was printed (exit 3)\n'));
 });
+
+// Catches: the command of a task's check kept with its secret. The plan holds it as it was written, because it is run from there.
+test('done runs the check as the plan has it, and masks its secret in the state and in `changed`', () => {
+  const home = tmp();
+  plan(home, [task(1, { check: 'API_TOKEN=correcthorse sh -c \'test "$API_TOKEN" = correcthorse\'' })]);
+  const r = run(home, ['done', 'T1']);
+  assert.equal(r.status, 0, r.stderr);
+  const { command, exit } = readState(home).lastCheck;
+  assert.equal(exit, 0);
+  assert.ok(command.startsWith('API_TOKEN=[masked] sh -c '), command);
+  assert.ok(run(home, ['changed']).stdout.includes('API_TOKEN=[masked] sh -c '));
+});

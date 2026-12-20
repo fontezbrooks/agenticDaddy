@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { readFileSync, statSync, appendFileSync, writeFileSync } from 'node:fs';
-import { mask } from '../hooks/lib/mask.mjs';
+import { mask, maskCommand } from '../hooks/lib/mask.mjs';
 import { readTranscript, readFrom, digest } from '../hooks/lib/transcript.mjs';
 import { buildRecord, parseHeader, parseRecord } from '../hooks/lib/record.mjs';
 import { tmp, write } from './helpers.mjs';
@@ -607,4 +607,111 @@ test('a prompt typed while Claude works is read as a prompt, and a task\'s or an
   assert.deepEqual(readTranscript(path).prompts, ['Start.', 'No, the other file.', 'And keep the old name.']);
   const { records } = readFrom(path);
   assert.equal(digest(records).text, 'USER: Start.\nUSER: No, the other file.\nUSER: And keep the old name.\n');
+});
+
+// --- the command of a check (security faults, 19 December) ---
+// Every value below is made up.
+
+// Catches: a secret in a command that the masker for prose leaves, because prose has the same shape.
+test('maskCommand hides the value of a variable, an option, a header and an address, and keeps the rest of the command', () => {
+  const cases = [
+    // a variable before the command
+    ['API_TOKEN=abcdefgh npm test', 'API_TOKEN=[masked] npm test'],
+    ['api_token=correcthorse npm test', 'api_token=[masked] npm test'],
+    ['DB_PASSWORD=abc npm test', 'DB_PASSWORD=[masked] npm test'],
+    ['DB_PASS=correcthorse OPENAI_KEY=qwertyuiop npm test', 'DB_PASS=[masked] OPENAI_KEY=[masked] npm test'],
+    ['PASSWORD=12345678 npm test', 'PASSWORD=[masked] npm test'],
+    ['SECRET=/abc+def/ghi= npm test', 'SECRET=[masked] npm test'],
+    ['SECRET=ab,cd1234 npm test', 'SECRET=[masked] npm test'],
+    ['SECRET=ab"cd ef"gh npm test', 'SECRET=[masked] npm test'],
+    ["SECRET='pa'\\''ss word' npm test", 'SECRET=[masked] npm test'],
+    ['SECRET="say \\"hi\\" now" npm test', 'SECRET=[masked] npm test'],
+    ["SECRET='$2b$10$abcdefgh' npm test", 'SECRET=[masked] npm test'],
+    ["PASSWORD='$ecret' npm test --token '$ecret'", 'PASSWORD=[masked] npm test --token [masked]'],
+    ['SECRET=one\\ two npm test', 'SECRET=[masked] npm test'],
+    ['export API_TOKEN=abcdefgh; npm test', 'export API_TOKEN=[masked]; npm test'],
+    ['API_TOKEN=abcdefgh&&npm test', 'API_TOKEN=[masked]&&npm test'],
+    ['docker run -e API_TOKEN=abcdefgh app npm test', 'docker run -e API_TOKEN=[masked] app npm test'],
+    ['docker run --env=API_TOKEN=abcdefgh app npm test', 'docker run --env=API_TOKEN=[masked] app npm test'],
+    ["env 'API_TOKEN=ab cd' npm test", "env 'API_TOKEN=[masked]' npm test"],
+    ['curl -d "password=ab cd" localhost', 'curl -d "password=[masked]" localhost'],
+    ['npm test --//registry.example.com/:_authToken=abcdefgh', 'npm test --//registry.example.com/:_authToken=[masked]'],
+    // an option
+    ['npm test -- --token correcthorse --watch', 'npm test -- --token [masked] --watch'],
+    ['npm test --token=correcthorse', 'npm test --token=[masked]'],
+    ['npm test --token "correct horse" && npm run lint', 'npm test --token [masked] && npm run lint'],
+    ["npm test --password='correct horse'", "npm test --password='[masked]'"],
+    ['npm test --api-key \\\n  correcthorse \\\n  --ci', 'npm test --api-key \\\n  [masked] \\\n  --ci'],
+    ['curl -u dev:correcthorse localhost && npm test', 'curl -u dev:[masked] localhost && npm test'],
+    ["curl -u dev:'correct horse' localhost", 'curl -u dev:[masked] localhost'],
+    ['curl --user "dev:correct horse" localhost', 'curl --user "dev:[masked]" localhost'],
+    // a header
+    ['curl -H "Authorization: Bearer abcdefghijklmnopqrst" localhost', 'curl -H "Authorization: Bearer [masked]" localhost'],
+    ["curl -H 'Authorization: Basic ZGV2OnB3' localhost", "curl -H 'Authorization: Basic [masked]' localhost"],
+    ["curl -H 'authorization: token abcdefgh' localhost", "curl -H 'authorization: token [masked]' localhost"],
+    ['curl -H "X-API-Key: abcdefgh" localhost', 'curl -H "X-API-Key: [masked]" localhost'],
+    ['curl -H X-API-Key:abcdefgh localhost', 'curl -H X-API-Key:[masked] localhost'],
+    ['curl -H"X-API-Key: abcdefgh" localhost', 'curl -H"X-API-Key: [masked]" localhost'],
+    ['curl --header="Cookie: session=abc; b=c" localhost', 'curl --header="Cookie: [masked]" localhost'],
+    // an address
+    ['DATABASE_URL=postgres://app:correcthorse@db/main npm test', 'DATABASE_URL=postgres://app:[masked]@db/main npm test'],
+    ['REDIS_URL=redis://:correcthorse@cache:6379 npm test', 'REDIS_URL=redis://:[masked]@cache:6379 npm test'],
+    ['DATABASE_URL="postgres://app:p@ss@db/main" npm test', 'DATABASE_URL="postgres://app:[masked]@db/main" npm test'],
+    ['npm test "http://localhost/?a=1&token=abcdefgh"', 'npm test "http://localhost/?a=1&token=[masked]"'],
+    // a command inside a command
+    ['sh -c "API_TOKEN=abcdefgh npm test" && echo "ok"', 'sh -c "API_TOKEN=[masked] npm test" && echo "ok"'],
+    ["bash -c 'npm test --token correcthorse'", "bash -c 'npm test --token [masked]'"],
+    ['sh -c "curl -H \\"Authorization: Basic ZGV2OnB3\\" localhost && npm test"', 'sh -c "curl -H \\"Authorization: Basic [masked]\\" localhost && npm test"'],
+    ['API_TOKEN="$(vault read --token correcthorse)" npm test', 'API_TOKEN="$(vault read --token [masked])" npm test'],
+    ["ssh box 'cd app && API_TOKEN=abcdefgh npm test'", "ssh box 'cd app && API_TOKEN=[masked] npm test'"],
+    ['curl -d "{\\"password\\":\\"correcthorse\\"}" localhost', 'curl -d "{\\"password\\":\\"[masked]\\"}" localhost'],
+    // a quote that never closes
+    ['npm test # don\'t use --token correcthorse', 'npm test # don\'t use --token [masked]'],
+    ['API_TOKEN="abcdefgh npm test', 'API_TOKEN=[masked]'],
+  ];
+  for (const [command, masked] of cases) {
+    assert.equal(maskCommand(command), masked, command);
+    assert.equal(maskCommand(masked), masked, `twice: ${command}`);
+  }
+});
+
+// Catches: a check nobody can read or run again, because the masker ate what is no secret.
+test('maskCommand leaves a command without a secret unchanged', () => {
+  const same = [
+    'npm test',
+    'cd plugin && node --test tests/mask-token.test.mjs 2>&1',
+    'npm run token:test',
+    'npx vitest run -t "token: refreshes after expiry"',
+    'npx jest --testNamePattern "reads the password field" src/token',
+    'npx vitest run --passWithNoTests src/a.test.ts',
+    'API_TOKEN=$API_TOKEN npm test --token "$TOKEN" --password ${PASSWORD}',
+    'API_TOKEN=$(gh auth token) npm test',
+    'API_TOKEN="$(gh auth token)" npm test',
+    'MAX_TOKENS=4096 USE_TOKEN=true npm test --max-tokens 100',
+    'npm test --token-file ./token.txt --password-stdin < /run/pw',
+    'API_TOKEN= npm test',
+    'API_TOKEN="" npm test',
+    'npm test --token --watch',
+    'npm test --token\nnpm run lint',
+    'npm test --token; npm run lint',
+    'docker run -u 1000:1000 app npm test',
+    'curl http://localhost:3000/@scope/pkg && npm test',
+    'echo "it\'s fine" && npm test',
+    '',
+  ];
+  for (const command of same) assert.equal(maskCommand(command), command, command);
+});
+
+// The hook runs after each Bash call, so a command made to be slow must not hold the session up.
+test('maskCommand reads a very long command in under two seconds', () => {
+  const started = Date.now();
+  for (const piece of ['a.', 'token', 'token=', '"', "'", '\\"', '"\'', '--token ', 'a=', '= ', '-', '$(', '://a:']) maskCommand(piece.repeat(Math.ceil(10000 / piece.length)));
+  assert.ok(Date.now() - started < 2000, `${Date.now() - started} ms`);
+});
+
+test('the digest and the record mask a secret that only the shape of the command gives away', () => {
+  const call = { type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'npm test --token correcthorse' } }] } };
+  assert.ok(digest([call]).text.includes('TOOL: Bash npm test --token [masked]'), digest([call]).text);
+  const text = buildRecord({ checks: [{ command: 'npm test --token correcthorse', exit: 0 }] });
+  assert.ok(text.includes('- `npm test --token [masked]` exit 0'), text);
 });

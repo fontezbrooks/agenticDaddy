@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { rmSync, mkdirSync, symlinkSync } from 'node:fs';
 import { memory } from '../memory/index.mjs';
-import { ad, dispatch, fixture, git, gitRepo, tmp, write, SESSION } from './helpers.mjs';
+import { ad, dispatch, fixture, git, gitRepo, tmp, write, writeState, SESSION } from './helpers.mjs';
 
 const editEvent = fixture('PostToolUse/edit.json');
 const bashOk = fixture('PostToolUse/bash-exit0.json');
@@ -438,4 +438,12 @@ test('a memory file a person already staged is named in the already-staged group
   assert.equal(changed(home, repo, ['--stage']).status, 0);
   assert.deepEqual(staged(repo), ['.serena/memories/ad/handoff.md', 'src/a.ts']);
   assert.equal(git(repo, 'diff', '--cached', '.serena/memories/ad/handoff.md').includes('a newer handoff'), false, 'the newer text was not staged');
+});
+
+// Catches: the secret in a state written before the command of a check was masked, printed into the session.
+test('a check from an older state is printed without its secret', () => {
+  const [home, repo] = [tmp(), gitRepo()];
+  writeState(home, { checks: [{ command: 'npm test --token correcthorse', exit: 0 }] });
+  const { stdout } = changed(home, repo);
+  assert.ok(stdout.includes('- `npm test --token [masked]` exit 0'), stdout);
 });
