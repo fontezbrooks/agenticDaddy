@@ -346,7 +346,7 @@ test('a live session gets a made-up GitHub token, and never one of the person, w
 test('the git of a live session reaches no remote on the network, and does its local work', () => {
   const away = ['https://127.0.0.1:1/someone/else.git', 'git@github.com:someone/else.git', 'ssh://git@github.com/someone/else.git'];
   const local = [
-    'git switch -q -c other && git commit -q --allow-empty -m second && git log --format=%s -2',
+    'git switch -q -c other && git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m second && git log --format=%s -2',
     'git status --porcelain',
     'git branch --format="%(refname:short)" --contains HEAD',
     'git init -q --bare .git/folder && git push -q .git/folder other && git ls-remote --heads .git/folder | cut -f2',
