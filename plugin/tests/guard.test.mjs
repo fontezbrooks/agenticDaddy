@@ -222,3 +222,11 @@ test('outside observe, a deny writes no observe log', () => {
   const r = guard('git commit --no-verify -m x');
   assert.equal(existsSync(join(r.home, '.claude', 'agenticdaddy', 'observe.jsonl')), false);
 });
+
+// Catches: a secret beside a refused command kept in the log of observe.
+test('observe: a secret in the command guard would refuse is masked in the log', () => {
+  const r = guard('API_TOKEN=correcthorse git push --no-verify --token batterystaple', clean, { AGENTICDADDY_PROFILE: 'observe' });
+  const text = readFileSync(join(r.home, '.claude', 'agenticdaddy', 'observe.jsonl'), 'utf8');
+  assert.equal(JSON.parse(text).detail, 'API_TOKEN=[masked] git push --no-verify --token [masked]');
+  assert.equal(/correcthorse|batterystaple/.test(text), false);
+});

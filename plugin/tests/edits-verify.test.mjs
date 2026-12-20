@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { readFileSync, existsSync } from 'node:fs';
-import { dispatch, fixture, gitRepo, tmp, write, readState, writeState, statePath, SESSION } from './helpers.mjs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { dispatch, fixture, gitRepo, tmp, write, readState, writeState, statePath, folderOf, SESSION } from './helpers.mjs';
 
 const editEvent = fixture('PostToolUse/edit.json');
 const bashOk = fixture('PostToolUse/bash-exit0.json');
@@ -24,6 +24,10 @@ function stop(home, extra = {}, input = {}) {
   assert.equal(r.status, 0, r.stderr);
   return r.stdout === '' ? null : JSON.parse(r.stdout);
 }
+
+// Every file under `dir` with its text.
+const filesUnder = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
+  .map((entry) => join(folderOf(entry), entry.name)).map((path) => [path, readFileSync(path, 'utf8')]);
 
 // --- edits ---
 
@@ -410,4 +414,51 @@ test('a Markdown edit after a code edit leaves unverified set', () => {
   edit(home, join(repo, 'README.md'));
   const s = readState(home);
   assert.deepEqual([s.changed, s.unverified], [[join(repo, 'src', 'a.ts')], true]);
+});
+
+// --- a secret in the command of a check (security faults, 19 December) ---
+
+// Catches: the value of a token typed in front of a check, or given to it, kept in the state or the log of observe.
+test('a secret in the command of a check is in no file the hooks write, and the check still counts', () => {
+  const SECRET = 'correcthorsebattery';
+  const commands = [
+    `API_TOKEN=${SECRET} npm test`,
+    `npm test -- --token ${SECRET}`,
+    `npm test --token=${SECRET}`,
+    `curl -H "X-API-Key: ${SECRET}" localhost && npm test`,
+    `DATABASE_URL=postgres://app:${SECRET}@db/main npm test`,
+    `sh -c 'API_TOKEN=${SECRET} npm test'`,
+  ];
+  for (const command of commands) {
+    const home = tmp();
+    const extra = { AGENTICDADDY_PROFILE: 'observe' };
+    edit(home, A);
+    bash(home, command);
+    assert.deepEqual([readState(home).unverified, readState(home).checks.length], [false, 1], command);
+    bash(home, command, 1);
+    assert.equal(readState(home).lastCheck.exit, 1, command);
+    assert.equal(stop(home, extra), null);
+    dispatch(['Stop', 'save'], { ...stopEvent, session_id: SESSION, cwd: repo }, home, extra);
+    const kept = filesUnder(join(home, '.claude'));
+    assert.ok(kept.some(([name]) => name.endsWith('observe.jsonl')) && kept.some(([name]) => name.includes('sessions')), command);
+    for (const [name, text] of kept) assert.equal(text.includes(SECRET), false, `${name}: ${command}`);
+    assert.ok(readState(home).checks.every((check) => check.command.includes('npm test') && check.command.includes('[masked]')), command);
+    const { reason } = stop(home);
+    assert.ok(reason.includes('npm test') && !reason.includes(SECRET), command);
+  }
+});
+
+// Catches: a state written before the fix, or a check named in the repo, copied unmasked into observe.jsonl.
+test('a command from an older state or from .agenticdaddy.json is masked in what verify says and logs', () => {
+  const home = tmp();
+  const own = gitRepo();
+  write(join(own, '.agenticdaddy.json'), JSON.stringify({ checks: ['make check --token correcthorse'] }));
+  const old = { command: 'API_TOKEN=batterystaple npm test', exit: 1 };
+  writeState(home, { changed: [A], unverified: true, lastCheck: old, checks: [old] });
+  const { reason } = stop(home, {}, { cwd: own });
+  assert.equal(stop(home, { AGENTICDADDY_PROFILE: 'observe' }, { cwd: own }), null);
+  for (const text of [reason, readFileSync(join(home, '.claude', 'agenticdaddy', 'observe.jsonl'), 'utf8')]) {
+    assert.ok(text.includes('make check --token [masked]') && text.includes('API_TOKEN=[masked] npm test'), text);
+    assert.equal(/correcthorse|batterystaple/.test(text), false);
+  }
 });

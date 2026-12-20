@@ -3,7 +3,7 @@
 // Both go through one reader that takes the file in pieces: a transcript holds every request
 // body, so a long session's file is hundreds of megabytes, more than one string can hold.
 import { openSync, readSync, fstatSync, closeSync } from 'node:fs';
-import { mask, MASK } from './mask.mjs';
+import { mask, maskCommand, MASK } from './mask.mjs';
 
 const MAX_PROMPTS = 30;
 const PROMPT_LENGTH = 200;
@@ -209,7 +209,7 @@ function outcome(result) {
 function toolFields(block, result) {
   const input = block.input !== null && typeof block.input === 'object' ? block.input : {};
   const targetKey = TARGETS.find((key) => input[key] !== undefined && input[key] !== null);
-  const fields = [{ label: 'TOOL: ', kind: 'talk', text: mask(`${block.name} ${targetKey ? input[targetKey] : ''}`.trim()), after: outcome(result) }];
+  const fields = [{ label: 'TOOL: ', kind: 'talk', text: (targetKey === 'command' ? maskCommand : mask)(`${block.name} ${targetKey ? input[targetKey] : ''}`.trim()), after: outcome(result) }];
   for (const [key, value] of Object.entries(input)) {
     if (key === targetKey || value === null || (typeof value !== 'string' && typeof value !== 'object')) continue;
     // A list or an object is masked string by string first: in its JSON every quote has a backslash, which hides an assignment.

@@ -8,7 +8,7 @@ import { resolve, join, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { isObserve } from '../lib/flags.mjs';
 import { gitInfo, commonGitDir, observe } from '../lib/state.mjs';
-import { mask } from '../lib/mask.mjs';
+import { maskCommand } from '../lib/mask.mjs';
 import { parts, words } from '../lib/shell.mjs';
 
 const ATTRIBUTION = [/co-authored-by:\s*claude/i, /generated with \[?claude code/i, /🤖/u];
@@ -186,7 +186,7 @@ export default function guard(input, { env }) {
   if (!reason) return null;
   const text = `agenticDaddy guard: ${reason} (A real exception: the person sets AGENTICDADDY_DISABLED=guard for that run.)`;
   if (isObserve(env)) {
-    observe({ session: input.session_id ?? null, rule: 'guard', would: 'deny', reason: text, detail: mask(command).slice(0, 200) });
+    observe({ session: input.session_id ?? null, rule: 'guard', would: 'deny', reason: text, detail: maskCommand(command).slice(0, 200) });
     return null;
   }
   return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: text } };

@@ -5,6 +5,7 @@
 import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { maskCommand } from '../../hooks/lib/mask.mjs';
 import { projectDesignDir } from '../../hooks/rules/edits.mjs';
 import { memory } from '../../memory/index.mjs';
 import { context, refuse, UsageError, EXIT } from './context.mjs';
@@ -137,7 +138,7 @@ function show(ctx, status) {
     group('Design docs written this session, not staged unless named:', g.design),
     group('Also changed in this worktree, not by this session\'s edit tools:', described(g.other)),
     group('Already staged before this command:', g.staged.map((path) => (g.session.includes(path) ? `${path} (also changed this session)` : path))),
-    group('Checks this session:', checks.map((check) => `\`${check.command}\` exit ${check.exit}`)),
+    group('Checks this session:', checks.map((check) => `\`${maskCommand(check.command)}\` exit ${check.exit}`)),
   ], ctx.state?.unverified ? [UNVERIFIED] : []));
   return EXIT.ok;
 }

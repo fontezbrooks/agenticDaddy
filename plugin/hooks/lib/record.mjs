@@ -1,6 +1,6 @@
 // The session record (plugin spec 9): a fixed header that a plain line scan can filter
 // on, then the body. Everything goes through the masker before it leaves this module.
-import { mask } from './mask.mjs';
+import { mask, maskCommand } from './mask.mjs';
 
 const HEADER = ['session', 'kind', 'project', 'worktree', 'branch', 'date', 'start', 'end', 'plan', 'progress'];
 const LIMITS = { prompt: 200, verbArgs: 200, lastMessage: 1000 };
@@ -49,7 +49,7 @@ export function buildRecord(fields) {
     '## Last message', lastMessage || 'none',
     '## Open questions', list(questions),
     '## Changed files', list(f.changed),
-    '## Checks', list(f.checks, (c) => `\`${c.command}\` exit ${c.exit}`),
+    '## Checks', list(f.checks, (c) => `\`${maskCommand(c.command)}\` exit ${c.exit}`),
     '## Verbs typed', list(f.verbs, (v) => `/ad:${v.verb} ${mask(String(v.args ?? '')).slice(0, LIMITS.verbArgs)}`),
     '## Learned skills used', list(learnedUses(f.skills)),
     '## Learned skills written', list(learnedWritten(f.learned)),

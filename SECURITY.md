@@ -57,15 +57,11 @@ Finding nothing is a valid result.
 
 Worth protecting are the person's computer, their sign-in to Claude and GitHub, the secrets in their sessions, and what later sessions are told. An attacker can be anyone whose text a session reads: the author of a web page, of a file in a repository, of a package or of a comment on a pull request.
 
-- **Text from a session, a file or a web page never becomes an instruction or a command.** The plugin carries text from one session into the next, so one planted sentence could steer all of them. Safe way: a model gets it marked as history or as data, as in `wrap` (`plugin/hooks/rules/load.mjs`), `HISTORY` (`plugin/bin/commands/search.mjs`) and the digest for learning. A line in a skill that starts with `!` runs when the skill loads, so it holds only a fixed command, never `$ARGUMENTS`.
+- **Text from a session, a file or a web page never becomes an instruction or a command.** The plugin carries text from one session into the next, so one planted sentence could steer all of them. Safe way: a model gets it marked as history or as data, as in `wrap` (`plugin/hooks/rules/load.mjs`), which takes the block's own tag out of the text, `HISTORY` (`plugin/bin/commands/search.mjs`) and the digest for learning. A line in a skill that starts with `!` runs when the skill loads, so it holds only a fixed command, never `$ARGUMENTS`.
 - **A learned skill is never saved past a check.** No person reads it before later sessions follow it. `plugin/hooks/lib/learned.mjs` refuses a command that runs when the skill loads, a download piped into a shell, a delete of the home folder, a switch that turns permission checks off and an order to ignore instructions. A learning run is `claude -p` with no tools, no MCP servers and none of the person's settings. It saves nothing without a second look that calls the draft safe, and never writes into a repository. Safe way: every skill goes through `saveLearned` or `addToLearned`.
 - **A secret of a form that `mask.mjs` knows never gets into a session record, a note, a handoff, a learned skill or a learning run.** Safe way: `mask` the whole text first and cut it after that, because a cut can take away the part that the secret is known by. A test looks for the value in the whole output.
+- **The command of a check is kept and shown only after `maskCommand`.** It goes into the session's state, the record, `observe.jsonl` and the digest for learning. `maskCommand` in `mask.mjs` is `mask` and the places where a command holds a secret: `NAME=value`, `--token value`, `-u user:password`, a header. It goes by the name, so it does not know a secret that has none, as in `mysql -p...`, and it leaves a number of up to five digits. Safe way: `recordCheck` in `plugin/hooks/lib/checks.mjs`. The file of a plan keeps its `Check` as it was written, because `ad.mjs done` runs it from there.
 - **A test never uses the GitHub sign-in of the person who starts it.** `node --test` starts neither the real `claude` nor the real `gh`, and gives the plugin a temporary home. The paid tests in `plugin/tests/live/` are started by hand and use the sign-in to Claude only. What stays open there is at the top of `plugin/tests/live/session.mjs`.
-
-Two gaps are known and not fixed yet:
-
-- The command of a check is kept unmasked in the state file of its session and, in the profile `observe`, in `observe.jsonl`. Both stay on the person's computer. The session record masks it.
-- `wrap` does not change the text it marks, so a record that holds `</last-session-record>` ends the block early.
 
 ---
 
