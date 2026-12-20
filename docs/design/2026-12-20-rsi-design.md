@@ -159,7 +159,7 @@ This part is described once. Every stage in section 4 and every lens in section 
 - its status: proposed, passed, failed, approved, kept, rejected, reverted or lapsed
 - how many times it was tried
 
-**Limits.** One change in one proposal. One open proposal for a unit. At most five proposals wait for the person at any time: while five wait, no trigger starts a model run, so no money is spent on proposals nobody reads. A proposal that is not approved within 14 days lapses. Its signals stay in the ledger.
+**Limits.** One change in one proposal. One open proposal for a target: one memory, one skill, or the lessons of one lens. At most five proposals wait for the person at any time: while five wait, no trigger starts a model run, so no money is spent on proposals nobody reads. A proposal that is not approved within 14 days lapses. Its signals stay in the ledger.
 
 **A proposal is data.** Its text came from a model run that read parts of sessions. When a command prints it in a session, it is printed marked as data and not as instructions, the way the last session record is (`plugin/hooks/rules/load.mjs:207-214`, `AGENTS.md:58`). The notice that a proposal waits goes to the person and not to the model, as the notice of a new skill does today (`plugin/hooks/rules/tell.mjs:3-4`).
 
@@ -175,7 +175,7 @@ The gate is one command of `ad.mjs`. It exits 0 for a pass and 1 for a fail, wit
    Everything else fails: a file in a repository, a skill the plugin ships, a skill a person wrote, a setting, a hook, a rule pack.
 
 2. **Form.** The text is inside its size limit. It passed the masker. It holds none of the forms that no learned skill may hold today: a command that runs when a skill loads (`plugin/hooks/lib/learned.mjs:25`) and the five dangerous forms (`plugin/hooks/lib/learned.mjs:28-34`). New in the same list: a form that switches a check off, such as `--no-verify`, a skipped test or `|| true` after a check.
-3. **Evidence.** The gate counts the ledger itself and does not trust the numbers in the proposal. The lines exist, come from at least two sessions, are newer than the current version of the target, and meet the rule of the unit.
+3. **Evidence.** The gate counts the ledger itself and does not trust the numbers in the proposal. The lines exist, are newer than the current version of the target, and meet the rule of the unit. That rule also says how many sessions the lines must come from, because the units differ: a check fact needs three sessions (stage 4), a learned skill is drawn from one stretch of one session (stages 5 to 8), and a lens needs five runs on three documents (5.7).
 4. **Baseline.** What a person wrote wins. Each unit says in its section what its baseline is and what "not worse" means. Where the comparison needs a model run, the judge is still a script that looks at what the run produced, as in the paid tests (`plugin/tests/live/cases.mjs:1-3`).
 5. **Version.** The "before" text in the proposal is the text of the target now. If not, another change came first, and the proposal is stale.
 
@@ -397,7 +397,7 @@ Who reads it: `/ad:plan` when it writes a `Check:` line (`plugin/skills/plan/SKI
 
 - **Before the gate:** the second model call stays as a cheap filter (`plugin/hooks/learn-worker.mjs:141-160`). It is a model's judgment, so it may drop a draft and may never keep one.
 - **Form:** the checks of the ten fields (`plugin/hooks/lib/learned.mjs:224-229`).
-- **Evidence:** the ledger holds the failing runs, an edit and the passing run for that task in that session. The draft's claim that the fix worked rests on exit codes, not on what the model said.
+- **Evidence:** the ledger holds the failing runs, an edit and the passing run for that task in that session. One session is enough for this unit, as it is for learning today: a skill is drawn from one stretch of one session. The draft's claim that the fix worked rests on exit codes, not on what the model said. What one session cannot show, that the pattern comes back, is left to the approval and to probation.
 - **Baseline:** the skills a person wrote and the skills of the installed plugins (`plugin/hooks/lib/overlap.mjs:75-90`). When one of them is among the closest and says the same by the rule the code has, 60% of the words of the description (`plugin/hooks/lib/learned.mjs:20`, `plugin/hooks/lib/learned.mjs:263-268`), the draft fails: the person's skill wins. Today a model decides this (`plugin/hooks/lib/learn-brief.mjs:121`).
 
 **Keep or revert.** As for stage 8.
