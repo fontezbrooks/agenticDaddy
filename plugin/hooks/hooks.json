@@ -3,59 +3,59 @@
     "SessionStart": [
       {
         "matcher": "startup|resume|clear|compact",
-        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs\" SessionStart", "timeout": 10 }]
+        "hooks": [{ "type": "command", "command": "NODE_COMPILE_CACHE=\"${CLAUDE_PLUGIN_DATA}/node-compile-cache\" node \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs\" SessionStart || echo \"agenticDaddy is off in this session: its hooks could not start. They need Node 22.18 or newer, and node -v says $(node -v 2>&1).\"", "timeout": 10 }]
       }
     ],
     "PreToolUse": [
       {
         "matcher": "Bash",
-        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs\" PreToolUse", "timeout": 10 }]
+        "hooks": [{ "type": "command", "command": "NODE_COMPILE_CACHE=\"${CLAUDE_PLUGIN_DATA}/node-compile-cache\" node \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs\" PreToolUse || true", "timeout": 10 }]
       }
     ],
     "PostToolUse": [
       {
         "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash",
-        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs\" PostToolUse edits", "timeout": 5 }]
+        "hooks": [{ "type": "command", "command": "NODE_COMPILE_CACHE=\"${CLAUDE_PLUGIN_DATA}/node-compile-cache\" node \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs\" PostToolUse edits || true", "timeout": 5 }]
       },
       {
         "matcher": "AskUserQuestion",
-        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs\" PostToolUse enhance", "timeout": 5 }]
+        "hooks": [{ "type": "command", "command": "NODE_COMPILE_CACHE=\"${CLAUDE_PLUGIN_DATA}/node-compile-cache\" node \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs\" PostToolUse enhance || true", "timeout": 5 }]
       }
     ],
     "PostToolUseFailure": [
       {
         "matcher": "Bash",
-        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs\" PostToolUseFailure", "timeout": 5 }]
+        "hooks": [{ "type": "command", "command": "NODE_COMPILE_CACHE=\"${CLAUDE_PLUGIN_DATA}/node-compile-cache\" node \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs\" PostToolUseFailure || true", "timeout": 5 }]
       }
     ],
     "Stop": [
       {
         "hooks": [
-          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs\" Stop enhance verify tell", "timeout": 5 },
-          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs\" Stop save learn", "async": true, "timeout": 10 }
+          { "type": "command", "command": "NODE_COMPILE_CACHE=\"${CLAUDE_PLUGIN_DATA}/node-compile-cache\" node \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs\" Stop enhance verify tell || true", "timeout": 5 },
+          { "type": "command", "command": "NODE_COMPILE_CACHE=\"${CLAUDE_PLUGIN_DATA}/node-compile-cache\" node \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs\" Stop save learn || true", "async": true, "timeout": 10 }
         ]
       }
     ],
     "PreCompact": [
       {
         "matcher": "manual|auto",
-        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs\" PreCompact", "timeout": 5 }]
+        "hooks": [{ "type": "command", "command": "NODE_COMPILE_CACHE=\"${CLAUDE_PLUGIN_DATA}/node-compile-cache\" node \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs\" PreCompact || true", "timeout": 5 }]
       }
     ],
     "SessionEnd": [
       {
-        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs\" SessionEnd", "timeout": 5 }]
+        "hooks": [{ "type": "command", "command": "NODE_COMPILE_CACHE=\"${CLAUDE_PLUGIN_DATA}/node-compile-cache\" node \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs\" SessionEnd || true", "timeout": 5 }]
       }
     ],
     "UserPromptExpansion": [
       {
         "matcher": "ad:.*",
-        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs\" UserPromptExpansion", "timeout": 5 }]
+        "hooks": [{ "type": "command", "command": "NODE_COMPILE_CACHE=\"${CLAUDE_PLUGIN_DATA}/node-compile-cache\" node \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs\" UserPromptExpansion || true", "timeout": 5 }]
       }
     ],
     "UserPromptSubmit": [
       {
-        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs\" UserPromptSubmit", "timeout": 5 }]
+        "hooks": [{ "type": "command", "command": "NODE_COMPILE_CACHE=\"${CLAUDE_PLUGIN_DATA}/node-compile-cache\" node \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs\" UserPromptSubmit || true", "timeout": 5 }]
       }
     ]
   }

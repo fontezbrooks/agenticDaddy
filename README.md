@@ -7,7 +7,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/licence-MIT-blue?style=flat-square" alt="Licence: MIT">
   <img src="https://img.shields.io/badge/runs%20on-Claude%20Code-555?style=flat-square" alt="Runs on Claude Code">
-  <img src="https://img.shields.io/badge/needs-Node%2020.11%2B-555?style=flat-square" alt="Needs Node 20.11 or newer">
+  <img src="https://img.shields.io/badge/needs-Node%2022.18%2B-555?style=flat-square" alt="Needs Node 22.18 or newer">
 </p>
 
 <p align="center">
@@ -41,7 +41,7 @@ On 17 December 2026 it runs on my Mac in the `observe` profile, `ad.mjs doctor` 
 
 ## Install
 
-1. You need Node 20.11 or newer, and Claude Code.
+1. You need Node 22.18 or newer, and Claude Code. With Node 24.12 or newer the hooks start faster.
 2. In a terminal:
 
    ```sh
@@ -173,9 +173,11 @@ A task is ticked by a script, after the script ran its check. A new test must fa
 
 ## How it is built
 
-Node 20.11 or newer, with no packages: the `package.json` at the top is for [formatting and linting](#formatting-and-linting) only, and isn't part of the plugin. The commands are skills in Markdown; the rest is hooks and one command line, `ad.mjs`.
+Node 22.18 or newer, with no packages: the `package.json` at the top is for [formatting and linting](#formatting-and-linting), type checking and the tests only, and isn't part of the plugin. `plugin/package.json` says that the plugin's files are ES modules, and names no package. The commands are skills in Markdown; the rest is hooks and one command line, `ad.mjs`. The code is being ported to TypeScript, which Node runs from 22.18 on with no build.
 
 - **One dispatcher.** Claude Code calls `hooks/dispatch.mjs` for nine events. It runs the parts for that event in order, as the profile and the switches allow (`hooks/lib/flags.mjs`).
+- **A hook never fails a session.** Each command in `hooks/hooks.json` ends in `|| true`: when `node` can't run a hook, the tool call goes on. The one at the start of a session says instead, once, that the hooks need Node 22.18 or newer and which Node it found.
+- **The hooks start from a cache.** Each command sets `NODE_COMPILE_CACHE` to `node-compile-cache` in the plugin's data folder (`~/.claude/plugins/data/` for an installed plugin), so Node compiles a hook once and not at every call. Nothing removes old entries: each version adds about 200 KB, and deleting the folder is safe. When the folder can't be made, Node skips the cache and the hooks are only slower.
 - **A script keeps the state, not the model.** `ad.mjs plan new` writes a plan and checks its format and size. `ad.mjs red` records that a new test failed first, and `ad.mjs done` ticks a task only when its check exits 0.
 - **Your repo stays clean.** State, plans, session records, repo maps, briefs and logs are in `~/.claude/agenticdaddy/`. Memories are Markdown files in Serena's memory folders.
 - **Learning is fenced.** A run starts after the hook has returned, as `claude -p` with no tools, no MCP servers and none of your settings. Keys, tokens and passwords are masked first (`hooks/lib/mask.mjs`), and Node refuses a skill that is not safe.
@@ -192,20 +194,28 @@ plugin/
 
 ## Tests
 
-For whoever changes it. From the `plugin/` folder:
+For whoever changes it. From the top folder, after one `bun install`:
 
 ```
-node --test                          every test that needs no model
-node tests/cost.mjs                  how long each hook takes
+bun run test         every test that needs no model, with coverage; fails under 99% of lines, 91% of branches or 98% of functions
+bun run typecheck    tsc on every .ts file, and the port's own type rules (scripts/type-rules.ts)
+```
+
+From the `plugin/` folder:
+
+```
+node --test                          every test that needs no model, without coverage
+node tests/cost.mjs                  how long each hook takes, run as Claude Code runs it
+node tests/cost.mjs --compare <clone of main>   the same beside main, and fails when a hook is 3 ms slower
 node tests/live/run.mjs triggers     does a plain request start the right command? 16 paid runs, about $1
 node tests/live/run.mjs pressure     do the commands hold under pressure, beside a control without the plugin? 50 paid runs, about $3.50
 ```
 
 The live tests run in scratch repos. The plugin in them gets a temporary home, `gh` is a stand-in that changes nothing, the real one by its full path finds a made-up token, and `git` refuses `https` and `ssh`. So a run does not reach GitHub with your sign-in unless a command goes around that, for example by unsetting those variables. Run them before a version bump. `node tests/live/run.mjs` prints its options.
 
-On 19 December 2026 `node --test` ran 1,014 tests: 1,014 passed, none skipped. Each test gets its own temporary `HOME`, so nothing of yours is touched.
+On 20 December 2026 `bun run test` ran 1,045 tests on Node 22.18.0 and on 26.13.1: 1,045 passed, none skipped, with 99.09% of lines, 91.86% of branches and 98.97% of functions covered. Each test gets its own temporary `HOME`, so nothing of yours is touched.
 
-On every pull request and every push to `main`, [CI](.github/workflows/check.yml) runs `bun run check` on Node 22.22.2 and `node --test` on Node 20.11.0, the oldest each supports, and never the live tests.
+On every pull request and every push to `main`, [CI](.github/workflows/check.yml) runs `bun run check` and `bun run typecheck` on Node 22.22.2 and `bun run test` on Node 22.18.0, the oldest each supports, and never the live tests.
 
 ### Formatting and linting
 

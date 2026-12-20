@@ -1,6 +1,7 @@
 # Refuses what the two hooks missed: a clone without `bun install`, or a commit with --no-verify.
 # One job on Linux, because minutes of a private repository count. The live tests cost money and
-# stay out: `node --test` takes *.test.mjs only, and nothing in plugin/tests/live is named so.
+# stay out: `bun run test` takes the *.test.mjs and *.test.ts files at the top of plugin/tests
+# only, and nothing in plugin/tests/live is named so.
 name: Check
 
 on:
@@ -33,10 +34,11 @@ jobs:
           node-version: 22.22.2
       - run: bun install --frozen-lockfile
       - run: bun run check
+      - run: bun run typecheck
 
-      # The oldest Node that the plugin promises to run on.
+      # The oldest Node that the plugin promises to run on: it runs a .ts file with no flag.
+      # bun run starts the script; the tests run on node, and fail below the coverage limits.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 20.11.0
-      - run: node --test
-        working-directory: plugin
+          node-version: 22.18.0
+      - run: bun run test

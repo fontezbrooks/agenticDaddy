@@ -44,9 +44,11 @@ export function gitRepo(dir = tmp('ad-repo-')) {
 // reply names its own stub. No test can reach the real program by forgetting a setting.
 export const NO_CLAUDE = join(import.meta.dirname, 'fixtures', 'claude-stubs', 'exit-97.mjs');
 
-// A clean environment: only what a hook process needs, plus what the test sets.
+// A clean environment: only what a hook process needs, plus what the test sets. With coverage on,
+// Node collects a child's coverage through NODE_V8_COVERAGE, so it goes on to the child too.
 export function env(home, extra = {}) {
-  return { HOME: home, PATH: process.env.PATH, CLAUDE_CODE_ENTRYPOINT: 'cli', AGENTICDADDY_CLAUDE: NO_CLAUDE, ...extra };
+  const coverage = process.env.NODE_V8_COVERAGE ? { NODE_V8_COVERAGE: process.env.NODE_V8_COVERAGE } : {};
+  return { HOME: home, PATH: process.env.PATH, CLAUDE_CODE_ENTRYPOINT: 'cli', AGENTICDADDY_CLAUDE: NO_CLAUDE, ...coverage, ...extra };
 }
 
 export function dispatch(args, input, home, extra = {}) {

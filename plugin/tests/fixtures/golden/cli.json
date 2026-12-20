@@ -1,0 +1,98 @@
+[
+  {
+    "args": "help",
+    "status": 0,
+    "stdout": "Usage: ad.mjs <command> [--session <id>]\nCommands:\n  help     Show this text and where state lives.\n  plan     new | status | abandon. Write a plan from standard input, show it, or retire it.\n  red      <task>. Run the task's check before the change and record that it fails.\n  done     <task>. Run the task's check and tick the box only on exit 0.\n  note     [--ruling | --tried] \"<text>\" | --list [--tried] | --save. Keep a note or a ruling across compaction, print the notes, or save the summary on standard input as the handoff.\n  changed  [--stage [<path>...]]. List the files this session changed, or stage exactly those.\n  rules    [list] | install <pack>... | uninstall <pack>... | --all. Coding-rule packs per language: see, add or remove them.\n  bun      no | ask. Remember that the person said no to installing bun, or forget it.\n  remember [--global] \"<text>\". Keep one note in memory, for this project or for every project.\n  memory   list | load <key> | migrate --to <backend>. Read a memory by name, or copy agenticDaddy's own memories to another backend.\n  load     Print the last session record for this worktree, the handoff, the memory names and the plan line.\n  search   <words> [--project <name>] [--days <n>] [--all]. Search every session record on this machine, and memory.\n  learn    overlap | save [--project] | list | disable <name> | enable <name>. Compare a pattern with what exists, save it as a learned skill, list the learned skills, or switch one off or on again.\n  doctor   Check that the plugin is installed and works here. It changes nothing.\n\nstate: <HOME>/.claude/agenticdaddy\nsession: test-session-1\n",
+    "stderr": ""
+  },
+  {
+    "args": "",
+    "status": 2,
+    "stdout": "",
+    "stderr": "Usage: ad.mjs <command> [--session <id>]\nCommands:\n  help     Show this text and where state lives.\n  plan     new | status | abandon. Write a plan from standard input, show it, or retire it.\n  red      <task>. Run the task's check before the change and record that it fails.\n  done     <task>. Run the task's check and tick the box only on exit 0.\n  note     [--ruling | --tried] \"<text>\" | --list [--tried] | --save. Keep a note or a ruling across compaction, print the notes, or save the summary on standard input as the handoff.\n  changed  [--stage [<path>...]]. List the files this session changed, or stage exactly those.\n  rules    [list] | install <pack>... | uninstall <pack>... | --all. Coding-rule packs per language: see, add or remove them.\n  bun      no | ask. Remember that the person said no to installing bun, or forget it.\n  remember [--global] \"<text>\". Keep one note in memory, for this project or for every project.\n  memory   list | load <key> | migrate --to <backend>. Read a memory by name, or copy agenticDaddy's own memories to another backend.\n  load     Print the last session record for this worktree, the handoff, the memory names and the plan line.\n  search   <words> [--project <name>] [--days <n>] [--all]. Search every session record on this machine, and memory.\n  learn    overlap | save [--project] | list | disable <name> | enable <name>. Compare a pattern with what exists, save it as a learned skill, list the learned skills, or switch one off or on again.\n  doctor   Check that the plugin is installed and works here. It changes nothing.\n"
+  },
+  {
+    "args": "nope",
+    "status": 2,
+    "stdout": "",
+    "stderr": "unknown command: nope\nUsage: ad.mjs <command> [--session <id>]\nCommands:\n  help     Show this text and where state lives.\n  plan     new | status | abandon. Write a plan from standard input, show it, or retire it.\n  red      <task>. Run the task's check before the change and record that it fails.\n  done     <task>. Run the task's check and tick the box only on exit 0.\n  note     [--ruling | --tried] \"<text>\" | --list [--tried] | --save. Keep a note or a ruling across compaction, print the notes, or save the summary on standard input as the handoff.\n  changed  [--stage [<path>...]]. List the files this session changed, or stage exactly those.\n  rules    [list] | install <pack>... | uninstall <pack>... | --all. Coding-rule packs per language: see, add or remove them.\n  bun      no | ask. Remember that the person said no to installing bun, or forget it.\n  remember [--global] \"<text>\". Keep one note in memory, for this project or for every project.\n  memory   list | load <key> | migrate --to <backend>. Read a memory by name, or copy agenticDaddy's own memories to another backend.\n  load     Print the last session record for this worktree, the handoff, the memory names and the plan line.\n  search   <words> [--project <name>] [--days <n>] [--all]. Search every session record on this machine, and memory.\n  learn    overlap | save [--project] | list | disable <name> | enable <name>. Compare a pattern with what exists, save it as a learned skill, list the learned skills, or switch one off or on again.\n  doctor   Check that the plugin is installed and works here. It changes nothing.\n"
+  },
+  {
+    "args": "plan",
+    "status": 2,
+    "stdout": "",
+    "stderr": "Usage: ad.mjs plan new | status | abandon\n"
+  },
+  {
+    "args": "red x",
+    "status": 2,
+    "stdout": "",
+    "stderr": "Usage: ad.mjs red <task>, for example: ad.mjs red T1\n"
+  },
+  {
+    "args": "done x",
+    "status": 2,
+    "stdout": "",
+    "stderr": "Usage: ad.mjs done <task>, for example: ad.mjs done T1\n"
+  },
+  {
+    "args": "note",
+    "status": 2,
+    "stdout": "",
+    "stderr": "Usage: ad.mjs note [--ruling | --tried] \"<text>\", or ad.mjs note --list [--tried], or ad.mjs note --save with the text on standard input\n"
+  },
+  {
+    "args": "changed x",
+    "status": 2,
+    "stdout": "",
+    "stderr": "Usage: ad.mjs changed [--stage [<path>...]]\n"
+  },
+  {
+    "args": "rules x y",
+    "status": 2,
+    "stdout": "",
+    "stderr": "Usage: ad.mjs rules [list]\n       ad.mjs rules install <pack>... [--project] [--dry-run] [--force]\n       ad.mjs rules uninstall <pack>... | --all [--project] [--dry-run] [--force]\nWithout --project the packs go to your user rules. --force replaces or removes a file you edited.\n"
+  },
+  {
+    "args": "bun",
+    "status": 2,
+    "stdout": "",
+    "stderr": "Usage: ad.mjs bun no | ask\n"
+  },
+  {
+    "args": "remember",
+    "status": 2,
+    "stdout": "",
+    "stderr": "Usage: ad.mjs remember [--global] \"<text>\", or the text on standard input\n"
+  },
+  {
+    "args": "memory",
+    "status": 2,
+    "stdout": "",
+    "stderr": "Usage: ad.mjs memory list [--global | --project <name>]\n       ad.mjs memory load <key> [--global | --project <name>]\n       ad.mjs memory migrate --to <backend> [--scope project|global] [--apply <id>]\n"
+  },
+  {
+    "args": "load x",
+    "status": 2,
+    "stdout": "",
+    "stderr": "Usage: ad.mjs load. To search every record: ad.mjs search <words>\n"
+  },
+  {
+    "args": "search",
+    "status": 2,
+    "stdout": "",
+    "stderr": "Usage: ad.mjs search <words> [--project <name>] [--days <n>] [--all]\n"
+  },
+  {
+    "args": "learn",
+    "status": 2,
+    "stdout": "",
+    "stderr": "Usage: ad.mjs learn overlap [--project]   the pattern's fields on standard input, one \"key: value\" each, or as JSON: title, context, name, description, scope, problem, solution, example, when_to_use, updates\n       ad.mjs learn save [--project]      the same fields. To add to a learned skill instead: title, absorb_into (its name) and addition\n       ad.mjs learn list\n       ad.mjs learn disable <name> [--project]\n       ad.mjs learn enable <name> [--project]\n"
+  },
+  {
+    "args": "doctor x",
+    "status": 2,
+    "stdout": "",
+    "stderr": "Usage: ad.mjs doctor\n"
+  }
+]

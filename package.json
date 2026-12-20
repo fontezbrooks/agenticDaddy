@@ -1,15 +1,20 @@
 {
   "private": true,
+  "type": "module",
   "scripts": {
     "check": "ultracite check",
     "fix": "ultracite fix",
-    "prepare": "husky"
+    "prepare": "husky",
+    "test": "cd plugin && node --test --experimental-test-coverage --test-coverage-include='hooks/**' --test-coverage-include='bin/**' --test-coverage-include='memory/**' --test-coverage-lines=99 --test-coverage-branches=91 --test-coverage-functions=98 \"tests/*.test.mjs\" \"tests/*.test.ts\"",
+    "typecheck": "tsc -p . && node --test \"scripts/*.test.ts\" && node scripts/type-rules.ts"
   },
   "dependencies": {},
   "devDependencies": {
+    "@types/node": "26.6.12",
     "husky": "^9.1.7",
     "oxfmt": "^0.80.0",
     "oxlint": "^1.95.0",
+    "typescript": "6.0.3",
     "ultracite": "8.3.2"
   }
 }
