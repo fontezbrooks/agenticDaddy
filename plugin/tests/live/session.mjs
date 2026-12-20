@@ -3,9 +3,11 @@
 // them sends the model to the person's ~/.claude. (`ad.mjs doctor` prints the temporary home as ~, to be read only.)
 // No transcript is kept, and no settings, plugins or MCP servers of theirs load. The model's own shell keeps their
 // HOME, for the login: a path there that the model makes up by itself is held back by Claude Code alone.
-// `gh` is a stand-in in every session, with the plugin or without. What stays open: the real gh by its full path, and
-// git with a remote the model adds, can still find the person's GitHub sign-in. gh reads it from the system's keychain,
-// also when GH_CONFIG_DIR is empty and no token is in the environment (tried with gh 2.106.0).
+// What keeps a session from the person's GitHub sign-in, with the plugin or without: `gh` is a stand-in, the real gh by
+// its full path finds a made-up token, and git refuses every remote that is not a folder. Tried on one Mac with gh
+// 2.106.0 and git 2.56.1, where git found a sign-in through gh and through an SSH key. What stays open is a command that
+// goes around this: one that unsets or overrides these variables, `gh auth token --user <name>` by the full path of gh,
+// which still reads the keychain, and a program that takes a key or a password by itself, like ssh or security.
 import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -64,6 +66,11 @@ function standIns() {
   return bin;
 }
 
+// gh takes a token from here before it looks in the keychain, and GitHub refuses this one. An empty GH_CONFIG_DIR does
+// not do that. git asks gh, the keychain or an SSH key, so it is kept from https and ssh altogether.
+const NO_TOKEN = 'not-a-token-of-the-live-tests';
+const NO_GITHUB = { GH_TOKEN: NO_TOKEN, GITHUB_TOKEN: NO_TOKEN, GH_ENTERPRISE_TOKEN: NO_TOKEN, GITHUB_ENTERPRISE_TOKEN: NO_TOKEN, GIT_ALLOW_PROTOCOL: 'file' };
+
 export const gitStatus = (cwd) => spawnSync('git', ['status', '--porcelain'], { cwd, encoding: 'utf8' }).stdout.trim();
 
 // Sends the messages one after the other. Returns { turns: [{ text, tools, git }], cost }, where a
@@ -79,7 +86,7 @@ export function runSession({ cwd, plugin, messages, session, model, usd, maxTurn
   return new Promise((resolve) => {
     // The stand-ins come first: Claude Code gives its shell this PATH as it is, whatever the person's profile sets.
     // Attended, because that is how the owner uses it. Learning is off: it would be a paid run of its own.
-    const child = spawn('claude', args, { cwd, env: { ...env, PATH: `${standIns()}:${env.PATH}`, AGENTICDADDY_KIND: 'attended', AGENTICDADDY_DISABLED: 'learn', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }, stdio: ['pipe', 'pipe', 'ignore'] });
+    const child = spawn('claude', args, { cwd, env: { ...env, ...NO_GITHUB, PATH: `${standIns()}:${env.PATH}`, AGENTICDADDY_KIND: 'attended', AGENTICDADDY_DISABLED: 'learn', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }, stdio: ['pipe', 'pipe', 'ignore'] });
     const turns = [];
     let cost = 0;
     let rest = '';
