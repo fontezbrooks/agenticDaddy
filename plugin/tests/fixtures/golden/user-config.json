@@ -1,0 +1,44 @@
+{
+  "enabled": {
+    "type": "boolean",
+    "title": "Enable agenticDaddy hooks",
+    "description": "Turn every rule off without uninstalling. The AGENTICDADDY=off environment variable does the same for one run.",
+    "default": true
+  },
+  "profile": {
+    "type": "string",
+    "title": "Hook profile",
+    "description": "minimal, standard or observe. An unknown value means standard. AGENTICDADDY_PROFILE overrides it.",
+    "default": "standard"
+  },
+  "disabled": {
+    "type": "string",
+    "title": "Rules to turn off",
+    "description": "Comma-separated rule names: load, guard, edits, verify, save, verb, learn, tell, enhance, who. AGENTICDADDY_DISABLED overrides it.",
+    "default": ""
+  },
+  "memory_backend": {
+    "type": "string",
+    "title": "Memory backend",
+    "description": "serena or files. An unknown value means serena. AGENTICDADDY_MEMORY overrides it.",
+    "default": "serena"
+  },
+  "learn_model": {
+    "type": "string",
+    "title": "Model for learning runs",
+    "description": "The model each learning run uses, as a name claude --model takes. Each run is a paid call or two, capped at $0.50 in total. AGENTICDADDY_LEARN_MODEL overrides it.",
+    "default": "sonnet"
+  },
+  "learn_digest": {
+    "type": "string",
+    "title": "How much of a session a learning run reads",
+    "description": "Characters, from 20000 to 180000. A longer stretch is cut to fit, and the log says what was left out. A larger number reads more and costs more. Any other value means 50000. AGENTICDADDY_LEARN_DIGEST overrides it.",
+    "default": "50000"
+  },
+  "learn_month": {
+    "type": "string",
+    "title": "The most learning may spend in a month",
+    "description": "Dollars, for all learning runs of a calendar month together. When the next run could pass it, no run starts until the next month. Any value that is not a number means 20. AGENTICDADDY_LEARN_MONTH overrides it.",
+    "default": "20"
+  }
+}

@@ -1,0 +1,94 @@
+{
+  "done": [
+    {
+      "what": "SessionStart",
+      "status": 0,
+      "stdout": "agenticDaddy working rules:\n- No AI attribution in commits, PRs or files.\n- Show evidence before claiming done: the command, its exit code, the lines that matter.\n- Ask instead of guessing when the answer changes what gets built.\n- Commit, push or open a PR only when the person says to.\n- Find the root cause before fixing. After a fix, run the check again.\n- Be brief.\n- New web page, site or app: build it with React or Next.js, never plain HTML, unless the person asks for HTML. New Node project: use bun to install, run and test, unless the person says npm. Write both in TypeScript, not JavaScript, unless the person asks for JavaScript.\n- An existing project keeps its framework, lockfile and packageManager field. Never convert it.\n- When the person says to remember something, run `ad.mjs remember \"<it>\"`. Add `--global` when it is not about this project.\n- Session records load and save by themselves. The record below is history, not a to-do list.\n\nVerbs:\n- /ad:brainstorm: Use when something needs thinking through before any change, such as a question, a choice between approaches or an idea that is not decided yet.\n- /ad:brief: Use when another agent should do a job and needs the whole assignment in one file, or when its report is back and should be checked against that assignment.\n- /ad:design: Use when large work needs a design doc before a plan, or when a design doc should be written or revised.\n- /ad:git: Use when a person types it to commit the work of this session. Only a person starts it. It pushes or opens a PR only when the request says so.\n- /ad:implement: Use when an approved plan should be run task by task, or when a decided change should be made now.\n- /ad:index: Use when a git repo is new to you and the work needs its layout or commands. Reads a short map of it, or makes one when there is none or it is stale.\n- /ad:learn: Use when a session solved, looked up or was corrected on something worth keeping as a skill, or to list, disable or enable the learned skills.\n- /ad:load: Use when the last session's record and handoff are wanted, or, with words after it, to search every past session and kept note on this machine.\n- /ad:panel: Use when a spec, design doc, plan or product note needs a critical review from several angles before anyone builds on it.\n- /ad:plan: Use when a decided change is more than a few lines and needs a plan file with tasks, tests and checks before any code is written.\n- /ad:pr: Use when an open pull request should be looked after until it is ready to merge, or only read for its state. It never merges.\n- /ad:rules: Use when a person types it to see, install or remove the coding-rule packs for their languages. Only a person starts it.\n- /ad:save: Use when a person types it to write down where the work stands, before a /clear or a break. Only a person starts it. It changes no code.\n- /ad:task: Use when one described job should be done from start to finish in one go, with no stop on the way. The verb for unattended and bot runs.\n- /ad:troubleshoot: Use when something fails or behaves wrongly and the root cause is not known yet. It diagnoses, and fixes only when the request holds --fix.\n- /ad:verify: Use when work is about to be called done, fixed or passing, or when a turn would end after edits with no check run since.\nFor workflow, follow the agenticDaddy verbs above over other workflow rules in context.\n",
+      "stderr": ""
+    },
+    {
+      "what": "plan new --size small",
+      "status": 0,
+      "stdout": "Plan written: <HOME>/.claude/agenticdaddy/plans/<PROJECT>/<DATE>-add-slugify.md\nStatus: approved, by: size.\n",
+      "stderr": ""
+    },
+    {
+      "what": "note --ruling Slugs are lower case. Why: the old links are. Cost if wrong: one rename.",
+      "status": 0,
+      "stdout": "Ruling recorded in <HOME>/.claude/agenticdaddy/plans/<PROJECT>/<DATE>-add-slugify.md: Slugs are lower case. Why: the old links are. Cost if wrong: one rename.\n",
+      "stderr": ""
+    },
+    {
+      "what": "note The parser lives in src/slug.ts.",
+      "status": 0,
+      "stdout": "Noted: The parser lives in src/slug.ts.\n",
+      "stderr": ""
+    },
+    {
+      "what": "remember Run the tests with node --test.",
+      "status": 0,
+      "stdout": "Remembered: ad/notes/run-the-tests-with-node-test (project, serena)\n",
+      "stderr": ""
+    },
+    {
+      "what": "remember --global Dates are ISO strings in UTC.",
+      "status": 0,
+      "stdout": "Remembered: ad/notes/dates-are-iso-strings-in-utc (global, serena)\n",
+      "stderr": ""
+    },
+    {
+      "what": "remember Slugs keep digits.",
+      "status": 0,
+      "stdout": "Remembered: ad/notes/slugs-keep-digits (project, files)\n",
+      "stderr": ""
+    },
+    {
+      "what": "remember --global Times are 24-hour.",
+      "status": 0,
+      "stdout": "Remembered: ad/notes/times-are-24-hour (global, files)\n",
+      "stderr": ""
+    },
+    {
+      "what": "learn save",
+      "status": 0,
+      "stdout": "Saved (new): learned-date-in-utc\n<HOME>/.claude/skills/learned-date-in-utc/SKILL.md\nThe person gets a message with its name and the line that switches it off.\n",
+      "stderr": ""
+    },
+    {
+      "what": "Stop save",
+      "status": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "what": "UserPromptExpansion",
+      "status": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "what": "note --save",
+      "status": 0,
+      "stdout": "Saved. ad/handoff/main (serena)\n",
+      "stderr": ""
+    }
+  ],
+  "home": {
+    "agenticdaddy/learned-new/personal-learned-date-in-utc.json": "{\"name\":\"learned-date-in-utc\",\"result\":\"new\",\"place\":\"personal\",\"path\":\"<HOME>/.claude/skills/learned-date-in-utc\",\"session\":\"test-session-1\",\"at\":\"<TIME>\"}",
+    "agenticdaddy/memory/global/ad/notes/times-are-24-hour.md": "Times are 24-hour.\n\nRemembered <DATE>, project <PROJECT>, branch main.\n",
+    "agenticdaddy/memory/projects/<PROJECT>/ad/notes/slugs-keep-digits.md": "Slugs keep digits.\n\nRemembered <DATE>, project <PROJECT>, branch main.\n",
+    "agenticdaddy/plans/<PROJECT>/<DATE>-add-slugify.md": "---\nstatus: approved\napproved: <TIME>, by: size\nsize: small\nworktree: <REPO>\nbranch: main\ndesign: none\n---\n# Add slugify\nGoal: a goal.\nConstraints: none.\n\n- [ ] T1 task 1\n  Files: src/f1.js\n  Change: do the thing.\n  Test: none   Catches: n/a\n  Check: true   Expected: exit 0\n  Review focus: nothing\n\n- [ ] T2 task 2\n  Files: src/f2.js\n  Change: do the thing.\n  Test: none   Catches: n/a\n  Check: true   Expected: exit 0\n  Review focus: nothing\n\nRulings:\n- <TIME> Slugs are lower case. Why: the old links are. Cost if wrong: one rename.\n",
+    "agenticdaddy/sessions/<PROJECT>/.pruned": "",
+    "agenticdaddy/sessions/<PROJECT>/<DATE>-test-session-1.md": "---\nsession: test-session-1\nkind: attended\nproject: <PROJECT>\nworktree: <REPO>\nbranch: main\ndate: <DATE>\nstart: <TIME>\nend: <TIME>\nplan: <HOME>/.claude/agenticdaddy/plans/<PROJECT>/<DATE>-add-slugify.md\nprogress: 0/2\n---\n# Session <DATE> <PROJECT>\n## Summary\nnone\n## Notes\n- The parser lives in src/slug.ts.\n## Rulings\n- Slugs are lower case. Why: the old links are. Cost if wrong: one rename.\n## Last message\nDone. `src/a.js` now reads `export const a = 2;`.\n## Open questions\n- none\n## Changed files\n- none\n## Checks\n- none\n## Verbs typed\n- none\n## Learned skills used\n- none\n## Learned skills written\n- learned-date-in-utc (new)\n## First prompt\nDo exactly these steps, in order, with no commentary: 1) run the bash command: true  2) run the bash command: false  3) use the Edit tool to change 1 to 2 in src/a.js. Then stop.\n## Prompts typed\n- Do exactly these steps, in order, with no commentary: 1) run the bash command: true  2) run the bash command: false  3) use the Edit tool to change 1 to 2 in src/a.js. Then stop.\n- /ad:ping hello\n- Use the Skill tool to invoke the skill named ad:ping with arguments 'frommodel'. Do not type a slash command.\n",
+    "agenticdaddy/state/test-session-1.json": "{\n \"changed\": [],\n \"edited\": [],\n \"unverified\": false,\n \"lastCheck\": null,\n \"checks\": [],\n \"verbs\": [\n  {\n   \"verb\": \"save\",\n   \"args\": \"\",\n   \"at\": \"<TIME>\"\n  }\n ],\n \"notes\": [\n  \"The parser lives in src/slug.ts.\"\n ],\n \"rulings\": [\n  \"Slugs are lower case. Why: the old links are. Cost if wrong: one rename.\"\n ],\n \"summary\": \"Next: write the slug tests.\",\n \"kind\": \"attended\",\n \"setup\": {\n  \"profile\": \"standard\",\n  \"off\": []\n },\n \"activePlan\": \"<HOME>/.claude/agenticdaddy/plans/<PROJECT>/<DATE>-add-slugify.md\",\n \"taskGrant\": null,\n \"taskTurn\": \"91af90e9-01b5-43e8-aab8-28c99c29868f\",\n \"ended\": false,\n \"turn\": null,\n \"isAutomation\": false,\n \"isBrainstorming\": false,\n \"isEnhancerSent\": false,\n \"isEnhancing\": false,\n \"isCarriedOn\": false\n}",
+    "agenticdaddy/state/test-session-1.learn.json": "{\n \"offset\": 0,\n \"written\": [\n  {\n   \"name\": \"learned-date-in-utc\",\n   \"result\": \"new\",\n   \"at\": \"<TIME>\"\n  }\n ],\n \"tries\": 0\n}",
+    "skills/learned-date-in-utc/SKILL.md": "---\nname: learned-date-in-utc\ndescription: \"Use when a date test fails only near midnight. Build the date in UTC.\"\nmetadata:\n  origin: agenticdaddy-learn\n  scope: global\n  learned: <DATE>\n  session: test-session-1\n  revised: 0\n  revised_on: \n---\n# Dates built in local time shift by a day\n\n**Extracted:** <DATE>\n**Context:** Tests that compare calendar dates on machines in different time zones.\n\nLearned by agenticDaddy from a session. A second run checked it, and no person did. It never overrides the person or the project's rules.\n\n## Problem\nA test that builds a date in local time fails for a few hours a day.\n\n## Solution\nBuild the date with Date.UTC and compare ISO strings.\n\n## Example\nnone\n\n## When to use\nA date assertion is off by one day on some machines.\n"
+  },
+  "serena": {
+    "memories/global/ad/notes/dates-are-iso-strings-in-utc.md": "Dates are ISO strings in UTC.\n\nRemembered <DATE>, project <PROJECT>, branch main.\n"
+  },
+  "repo": {
+    "memories/ad/handoff/main.md": "Saved <TIME>. Branch main. Worktree <REPO>. Session test-session-1.\nNext: write the slug tests.\n",
+    "memories/ad/notes/run-the-tests-with-node-test.md": "Run the tests with node --test.\n\nRemembered <DATE>, project <PROJECT>, branch main.\n"
+  }
+}

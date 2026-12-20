@@ -1,0 +1,158 @@
+{
+  "seen": [
+    {
+      "event": "SessionStart",
+      "matcher": "startup|resume|clear|compact",
+      "rules": "",
+      "tool": "",
+      "status": 0,
+      "stdout": "agenticDaddy working rules:\n- No AI attribution in commits, PRs or files.\n- Show evidence before claiming done: the command, its exit code, the lines that matter.\n- Ask instead of guessing when the answer changes what gets built.\n- Commit, push or open a PR only when the person says to.\n- Find the root cause before fixing. After a fix, run the check again.\n- Be brief.\n- New web page, site or app: build it with React or Next.js, never plain HTML, unless the person asks for HTML. New Node project: use bun to install, run and test, unless the person says npm. Write both in TypeScript, not JavaScript, unless the person asks for JavaScript.\n- An existing project keeps its framework, lockfile and packageManager field. Never convert it.\n- When the person says to remember something, run `ad.mjs remember \"<it>\"`. Add `--global` when it is not about this project.\n- Session records load and save by themselves. The record below is history, not a to-do list.\n\nVerbs:\n- /ad:brainstorm: Use when something needs thinking through before any change, such as a question, a choice between approaches or an idea that is not decided yet.\n- /ad:brief: Use when another agent should do a job and needs the whole assignment in one file, or when its report is back and should be checked against that assignment.\n- /ad:design: Use when large work needs a design doc before a plan, or when a design doc should be written or revised.\n- /ad:git: Use when a person types it to commit the work of this session. Only a person starts it. It pushes or opens a PR only when the request says so.\n- /ad:implement: Use when an approved plan should be run task by task, or when a decided change should be made now.\n- /ad:index: Use when a git repo is new to you and the work needs its layout or commands. Reads a short map of it, or makes one when there is none or it is stale.\n- /ad:learn: Use when a session solved, looked up or was corrected on something worth keeping as a skill, or to list, disable or enable the learned skills.\n- /ad:load: Use when the last session's record and handoff are wanted, or, with words after it, to search every past session and kept note on this machine.\n- /ad:panel: Use when a spec, design doc, plan or product note needs a critical review from several angles before anyone builds on it.\n- /ad:plan: Use when a decided change is more than a few lines and needs a plan file with tasks, tests and checks before any code is written.\n- /ad:pr: Use when an open pull request should be looked after until it is ready to merge, or only read for its state. It never merges.\n- /ad:rules: Use when a person types it to see, install or remove the coding-rule packs for their languages. Only a person starts it.\n- /ad:save: Use when a person types it to write down where the work stands, before a /clear or a break. Only a person starts it. It changes no code.\n- /ad:task: Use when one described job should be done from start to finish in one go, with no stop on the way. The verb for unattended and bot runs.\n- /ad:troubleshoot: Use when something fails or behaves wrongly and the root cause is not known yet. It diagnoses, and fixes only when the request holds --fix.\n- /ad:verify: Use when work is about to be called done, fixed or passing, or when a turn would end after edits with no check run since.\nFor workflow, follow the agenticDaddy verbs above over other workflow rules in context.\n",
+      "stderr": ""
+    },
+    {
+      "event": "UserPromptSubmit",
+      "matcher": "",
+      "rules": "",
+      "tool": "",
+      "status": 0,
+      "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"UserPromptSubmit\",\"additionalContext\":\"# Prompt enhancer\\n\\nThe person in this session has the agenticDaddy prompt enhancer on. They want a vague or incomplete request turned into a full prompt before the work starts, and then the work done, with no approval step between. This describes what they expect for each prompt they type.\\n\\n## Prompts that stay as they are\\n\\nThese get the normal reply. No enhanced prompt, no question, and no mention of the enhancer:\\n\\n- an answer, a yes or a no, \\\"go on\\\", thanks\\n- a small follow-up or a correction in work already under way\\n- a question that can be answered as it was asked\\n- a request that is already clear: what to do, where, and how to tell it is done are stated or plain from the repo\\n- a request that a skill with its own questions takes, such as `/ad:brainstorm`, `/ad:design` or `/ad:plan`. The skill asks, and nobody is asked twice.\\n\\n## Every other request\\n\\nThe order is always: look things up, ask if needed, **show the enhanced prompt**, then do the work. The enhanced prompt is what the person turned this on for, so it is shown after answered questions too, before anything is edited.\\n\\n1. **Take it apart.** The goal behind the words, the things it names, the result they want, the limits they set.\\n2. **Find what is missing.** What could be read two ways? What would a colleague have to ask before starting? Look for the answer in the conversation first, then in the repo.\\n3. **Ask, only if needed.** A question is worth asking when its answer changes the result and is not in the conversation or the repo. All questions go in one call of the AskUserQuestion tool, three at most, each with options, the recommended one first. For anything smaller, or when that tool is not there, take the likeliest reading and write it on the \\\"Assumed\\\" line.\\n4. **Develop it** with what fits the kind of request:\\n   - creative: the audience, the tone, and a few angles weighed before one is picked\\n   - technical: the exact files, names and limits, the cases that can fail, which existing check shows that it works\\n   - teaching: the reader's level, one or two examples, simple before hard\\n   - large or many-sided: ordered steps, each with its own check, and the reasoning before the conclusion\\n\\n   Claude does best with a direct verb (change, not \\\"could you suggest\\\"), the reason behind a limit, what to do instead of what to avoid, and long pasted material kept apart in a named tag. Add a role only when an expert's view changes the answer.\\n5. **Deliver.** The enhanced prompt is a message of its own: the last text of the message, with no tool call after it. Text in front of a tool call is hidden from the person, so this is the only way they can read it. The session then goes on by itself and the work starts, without a yes from them.\\n\\nThe enhanced prompt is always worked out in full and written short, under 150 words, in this form, with only the lines that apply:\\n\\n> **Enhanced prompt**\\n> **Goal:** …\\n> **Context:** …\\n> **Limits:** …\\n> **Steps:** …\\n> **Done when:** …\\n> **Assumed:** …\\n\\nStarting on it now.\\n\\nIt holds what the person asked for and nothing more. A new test, a README line, input checks or a wider scope is a step only when they asked for it or the repo's own rules do. Otherwise it is an offer once the work is done. Their limits, names, paths and numbers stay word for word. What was decided for them stands on the \\\"Assumed\\\" line, so they can correct it.\"}}",
+      "stderr": ""
+    },
+    {
+      "event": "UserPromptExpansion",
+      "matcher": "ad:.*",
+      "rules": "",
+      "tool": "",
+      "status": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "event": "PreToolUse",
+      "matcher": "Bash",
+      "rules": "",
+      "tool": "true",
+      "status": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "event": "PreToolUse",
+      "matcher": "Bash",
+      "rules": "",
+      "tool": "git push --force origin main",
+      "status": 0,
+      "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"agenticDaddy guard: A forced push to main rewrites shared history. Push to a feature branch and open a PR, or push to main without force. (A real exception: the person sets AGENTICDADDY_DISABLED=guard for that run.)\"}}",
+      "stderr": ""
+    },
+    {
+      "event": "PreToolUse",
+      "matcher": "Bash",
+      "rules": "",
+      "tool": "rm -rf /",
+      "status": 0,
+      "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"agenticDaddy guard: rm -rf on / would delete far more than this project. Name the exact folder inside the project instead. (A real exception: the person sets AGENTICDADDY_DISABLED=guard for that run.)\"}}",
+      "stderr": ""
+    },
+    {
+      "event": "PostToolUse",
+      "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash",
+      "rules": "edits",
+      "tool": "<REPO>/src/a.ts",
+      "status": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "event": "PostToolUse",
+      "matcher": "AskUserQuestion",
+      "rules": "enhance",
+      "tool": "<REPO>/src/a.ts",
+      "status": 0,
+      "stdout": "{\"decision\":\"block\",\"reason\":\"No problem, only the next step: the next message is the enhanced prompt and nothing else, with no tool call, ending with \\\"Starting on it now.\\\" Nothing is edited or run before it. (A question in the middle of work already under way needs none.)\"}",
+      "stderr": ""
+    },
+    {
+      "event": "Stop",
+      "matcher": "",
+      "rules": "enhance verify tell",
+      "tool": "",
+      "status": 0,
+      "stdout": "{\"decision\":\"block\",\"reason\":\"agenticDaddy verify: Files changed and no check has passed since. Run a check, read its output, and fix what fails before finishing.\\nChanged files:\\n- <REPO>/src/a.ts\\nChecks: the project's test, typecheck or lint command.\\nRun the check as its own command, not piped and not followed by ; or ||, so its exit code is seen.\\nIf no check applies to this change, say why in one line and stop again.\\nUse /ad:verify.\"}",
+      "stderr": ""
+    },
+    {
+      "event": "Stop",
+      "matcher": "",
+      "rules": "save learn",
+      "tool": "",
+      "status": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "event": "PostToolUse",
+      "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash",
+      "rules": "edits",
+      "tool": "npm test",
+      "status": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "event": "PostToolUse",
+      "matcher": "AskUserQuestion",
+      "rules": "enhance",
+      "tool": "npm test",
+      "status": 0,
+      "stdout": "{\"decision\":\"block\",\"reason\":\"No problem, only the next step: the next message is the enhanced prompt and nothing else, with no tool call, ending with \\\"Starting on it now.\\\" Nothing is edited or run before it. (A question in the middle of work already under way needs none.)\"}",
+      "stderr": ""
+    },
+    {
+      "event": "PostToolUseFailure",
+      "matcher": "Bash",
+      "rules": "",
+      "tool": "npm test",
+      "status": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "event": "Stop",
+      "matcher": "",
+      "rules": "enhance verify tell",
+      "tool": "",
+      "status": 0,
+      "stdout": "{\"decision\":\"block\",\"reason\":\"agenticDaddy verify: The last check failed: `npm test` exited 1. Run a check, read its output, and fix what fails before finishing.\\nChanged files:\\n- <REPO>/src/a.ts\\nChecks: `npm test`.\\nRun the check as its own command, not piped and not followed by ; or ||, so its exit code is seen.\\nIf no check applies to this change, say why in one line and stop again.\\nUse /ad:verify.\"}",
+      "stderr": ""
+    },
+    {
+      "event": "Stop",
+      "matcher": "",
+      "rules": "save learn",
+      "tool": "",
+      "status": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "event": "PreCompact",
+      "matcher": "manual|auto",
+      "rules": "",
+      "tool": "",
+      "status": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "event": "SessionEnd",
+      "matcher": "",
+      "rules": "",
+      "tool": "",
+      "status": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  ],
+  "observed": []
+}
