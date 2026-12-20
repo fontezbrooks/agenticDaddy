@@ -82,6 +82,8 @@ test('golden: help and the usage line of each command are the ones main had', ()
 // The registrations of hooks.json, each run the way Claude Code runs it: its command line with sh.
 const registrations = Object.entries(JSON.parse(readFileSync(join(PLUGIN, 'hooks', 'hooks.json'), 'utf8')).hooks)
   .flatMap(([event, regs]) => regs.flatMap((reg) => reg.hooks.map((hook) => ({ event, matcher: reg.matcher ?? '', command: hook.command }))));
+// The rules a command names after its event, without what the shell does around the dispatcher.
+const rulesOf = (command) => command.split(/dispatch\.\w+" /)[1].split(' || ')[0].split(' ').slice(1).join(' ');
 // The node that runs this test runs the hooks too.
 const PATH = `${dirname(process.execPath)}${delimiter}${process.env.PATH}`;
 
@@ -123,7 +125,7 @@ for (const profile of PROFILES) {
     for (const [event, input] of steps(repo)) {
       for (const reg of registrations.filter((r) => r.event === event)) {
         const r = hook(reg.command, input, home, profile);
-        seen.push({ event, matcher: reg.matcher, rules: reg.command.split('dispatch.')[1].split(' ').slice(2).join(' '), tool: normalize(input.tool_input?.command ?? input.tool_input?.file_path ?? '', where), status: r.status, stdout: normalize(r.stdout, where), stderr: normalize(r.stderr, where) });
+        seen.push({ event, matcher: reg.matcher, rules: rulesOf(reg.command), tool: normalize(input.tool_input?.command ?? input.tool_input?.file_path ?? '', where), status: r.status, stdout: normalize(r.stdout, where), stderr: normalize(r.stderr, where) });
       }
     }
     const observed = join(home, '.claude', 'agenticdaddy', 'observe.jsonl');
