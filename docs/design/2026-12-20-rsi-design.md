@@ -2,7 +2,7 @@
 
 Commit: `874cb988e3321bc87e2b0d636009d998bcd111b7`, which was `origin/main` on 20 December 2026. Every path and line number in this document refers to that commit.
 
-Written on 20 December 2026. This is a design. It holds no code, and nothing in it is built.
+Written on 20 December 2026. This is a design. It holds no code, and nothing in it is built. Its twelve decisions were made on the same day, and section 7.1 records them.
 
 **Sources.**
 
@@ -27,6 +27,7 @@ Written on 20 December 2026. This is a design. It holds no code, and nothing in 
 - "Local" means: counted on this Mac on 20 December from the plugin's own files under `~/.claude/agenticdaddy/` and from Claude Code's transcripts. Those files are not in the repository. Only counts were read, no text of a session.
 - "Estimate" is a number that was worked out and not measured. No paid model call was made for this document.
 - "Unverified" marks what could not be checked. Section 7.2 lists all of it.
+- "Decision 3" and the like name a choice that the owner of the plugin made, with its date. Section 7.1 lists all twelve.
 
 ## 1. Summary
 
@@ -36,9 +37,10 @@ Written on 20 December 2026. This is a design. It holds no code, and nothing in 
 4. Do not qualify: stage 1 set up and stage 2 think. Inside stages 3 and 8, writing a design document and writing a handoff do not qualify either.
 5. One mechanism serves every stage: a ledger of outcomes that scripts write, a proposal file, a gate that is a script with a pass or a fail, approval by a typed command, and a version that can be put back.
 6. Three things improve: the check facts of a project (memory), the learned skills (skills), and each lens of the panel (skills, each with its own memory, score and gate). No loop writes code: a change to the plugin stays a pull request.
-7. The pick of panel changes is kept as a signal and refused as the gate, because it rewards findings that are easy or welcome. The gate is a set of documents with planted faults, written by a person.
+7. The pick of panel changes is kept as a signal and refused as the gate, because it rewards findings that are easy or welcome. The gate is a set of documents with planted faults: an agent drafts them, and a person approves each list of faults.
 8. Every new loop first only logs what it would have proposed, at a cost of $0. With all loops on they stay inside today's limit of $20 a month, with at most $5 of it for the new loops (estimate).
 9. Build order: the gate, then the ledger, then the loops in observe, then one loop that writes at a time. Nothing starts before the TypeScript port is done.
+10. The twelve decisions are made (7.1). One of them is a change outside the loops: `guard` denies the merge of a pull request by an agent, unless the person switched it on for that job in its first prompt.
 
 ## 2. What exists today
 
@@ -197,7 +199,7 @@ The gate is one command of `ad.mjs`. It exits 0 for a pass and 1 for a fail, wit
 
 **The new verb** is typed only, like `/ad:git` and `/ad:save` (`plugin/skills/git/SKILL.md:4`, `plugin/skills/save/SKILL.md:4`). It lists what waits, shows one proposal, keeps it, rejects it, or reverts one that was kept.
 
-**A fact that matters here.** Local: no typed `/ad:` command is recorded on this Mac (2.4). So approval by a typed command is a habit that does not exist yet, and it is unverified whether a command typed in an Orca chat reaches the hook at all. This is open decision 2, and the first increment tests it before anything depends on it.
+**A fact that matters here.** Local: no typed `/ad:` command is recorded on this Mac (2.4). So approval by a typed command is a habit that does not exist yet, and it is unverified whether a command typed in an Orca chat reaches the hook at all. Decision 2 keeps the typed command all the same, and the first increment tests this before anything depends on it.
 
 ### 3.7 Keep, version, revert, and the retry limit
 
@@ -212,7 +214,7 @@ The gate is one command of `ad.mjs`. It exits 0 for a pass and 1 for a fail, wit
 **Probation.** Each unit names its number of uses and its score. Three ends:
 
 - **Stays:** the score is not worse than before.
-- **Reverted:** the score is worse by more than the margin the unit names. The revert happens by itself and the person is told. It restores a state the person approved earlier, or the baseline. Open decision 6 asks whether this may happen without asking.
+- **Reverted:** the score is worse by more than the margin the unit names. The revert happens by itself and the person is told. It restores a state the person approved earlier, or the baseline. That it happens without asking is decision 6.
 - **Not judged:** too few uses in 90 days. The change stays and the list says so. This will be common at first: 2.4 shows one use of a learned skill in five days.
 
 ### 3.8 Observe first, and one switch for each loop
@@ -233,7 +235,7 @@ Otherwise a trigger that fires writes one line to the observe log with the funct
 ### 3.9 What no loop writes
 
 - **Code.** No loop writes a patch, a file in a repository, a commit or a pull request. The loop for code exists already and is run by people and agents on the normal route: a failing test first (`plugin/bin/commands/run.mjs:90-92`), the checks in CI, which are the checks GitHub runs on every push and pull request (`.github/workflows/check.yml:35`, `.github/workflows/check.yml:41`), a pull request, and a merge by the person. Git is the version, and `git revert` is the undo.
-- **What the plugin ships.** A lesson is kept beside the text of a shipped skill and never in it. The installed copy of the plugin is not one of the places the plugin writes (`SECURITY.md:26-27`), an update would replace it, and the baseline must stay as the person wrote it, so that it can be compared against. Moving a proven lesson into the shipped text is a code change, made by hand (open decision 11).
+- **What the plugin ships.** A lesson is kept beside the text of a shipped skill and never in it. The installed copy of the plugin is not one of the places the plugin writes (`SECURITY.md:26-27`), an update would replace it, and the baseline must stay as the person wrote it, so that it can be compared against. Moving a proven lesson into the shipped text is a code change, made by hand as a normal pull request, after 60 days with no revert (decision 11).
 - **The ledger's counts for code** are printed by a command and judged by a person. One example from 2.4: the observe log holds 49 lines of one `guard` rule in five days. Whether that rule is right is a question for a person, not for a loop.
 
 ### 3.10 What it costs
@@ -247,9 +249,9 @@ A **tool-less run** is a `claude -p` call that can read and write nothing: no to
 | Any new loop in observe | A line in the observe log | $0 | $0 | Nothing |
 | Check facts (stage 4) | A script | $0 | $0 | Nothing |
 | Learned skills from the new triggers (stages 5, 6, 7) | The same run as learning | The same: at most $0.50, about $0.09 (estimate) | Not known: these events are not counted today. At 0 to 2 more runs a day: $0 to $5.60 (estimate) | The limit of $20 |
-| A lens: the draft of a proposal and its gate | One tool-less run for the draft, and three for each try of the gate | About $0.03 for the draft and $0.09 for a try, so at most $0.21 for a proposal with two tries, and $0.09 more once for each version of a lens, for the numbers it is compared against (estimate, from 2 cents for each 10,000 characters: `plugin/hooks/learn-worker.mjs:32-33`) | Today $0: no panel run is recorded. At most one proposal a lens a month: at most $3.60 for twelve lenses (estimate) | The limit of $20 |
+| A lens: the draft of a proposal and its gate | One tool-less run for the draft, and three for each try of the gate | About $0.03 for the draft and $0.09 for a try, so at most $0.21 for a proposal with two tries, and $0.09 more once for each version of a lens, for the numbers it is compared against (estimate, from 2 cents for each 10,000 characters: `plugin/hooks/learn-worker.mjs:32-33`) | Today $0: no panel run is recorded. At most one proposal a lens a month: at most $1.80 for the six lenses that have a loop (decision 10), and $3.60 if the six of the business roster get one later (estimate) | The limit of $20 |
 
-**One limit.** Every paid run of a new loop writes its lines to the learning log, so the limit that exists counts them with no change (`plugin/hooks/lib/learned.mjs:568-582`). Inside it, the new loops together get at most $5 a month, so that they cannot use up what learning needs. Open decision 3.
+**One limit.** Every paid run of a new loop writes its lines to the learning log, so the limit that exists counts them with no change (`plugin/hooks/lib/learned.mjs:568-582`). Inside it, the new loops together get at most $5 a month, so that they cannot use up what learning needs. This is decision 3.
 
 ### 3.11 What changes for the verbs and the files that exist
 
@@ -261,13 +263,16 @@ Nothing moves, and no verb stops working. These sentences and tests change, and 
 | `/ad:panel`, rule 8 | The model checks the quotes with `grep` (`plugin/skills/panel/SKILL.md:43-51`) | The command that writes the record checks them. A quote that is not in the document on one line is refused |
 | `/ad:plan` and `/ad:verify` | They look for a check in the plan, in `.agenticdaddy.json` and in the project's scripts (`plugin/skills/verify/SKILL.md:21-26`) | One more place, after `.agenticdaddy.json`: the check facts of the project |
 | What the panel prints when it loads | The plan line, from one fixed command (`plugin/skills/panel/SKILL.md:16`) | Also the kept lessons of its lenses, from a second fixed command. That command must always exit 0: a non-zero exit would replace the text of the skill with an error (`plugin/bin/commands/plan.mjs:128-129`) |
-| `docs/learning.md:3` | "You type nothing and approve nothing" | Stays true only if open decision 1 keeps today's learning as it is |
+| `docs/learning.md:3` | "You type nothing and approve nothing" | Stays true for a skill that is created. One sentence is added: a new version of a skill that exists waits for approval (decision 1) |
+| The words after `/ad:design` | Kept as they were typed, cut to 200 characters (`plugin/hooks/rules/verb.mjs:66-69`) | A hook also reads the pick out of them: `with changes 1 and 3`, or `with changes none` (decision 5) |
 | `SECURITY.md:22` | "Only a learning run sends text of a session" to Claude | A lens draft also sends text: masked quotes from documents a panel reviewed. The sentence must be widened in the same change, because a change may not leave a sentence there untrue (`AGENTS.md:32`) |
 | `README.md:86` | Observe: "Learning runs for real, and costs" | One more sentence: the new loops only log |
 | The plugin's options | Seven (`plugin/.claude-plugin/plugin.json:8-51`) | One more: the list of loops that may write |
 | `ad.mjs` | Fourteen commands (`plugin/bin/ad.mjs:8-23`) | Three more, for the ledger, the proposals and the panel's records |
 
-**The one change that would break something a person relies on** is in open decision 1: if today's learning is moved behind approval, skills no longer save by themselves.
+**The one change to something a person relies on** comes from decision 1. A new skill still saves by itself. A better version of a skill no longer replaces it by itself, as it does today (`plugin/hooks/lib/learned.mjs:304-320`): it waits as a proposal, and the skill stays as it was until the person approves.
+
+**The merge switch of decision 9** is a change of its own. What it changes is listed with it, in 7.1.
 
 ### 3.12 Testing
 
@@ -316,13 +321,13 @@ The RSI document names three tests for a workflow (its lines 94 to 96): a cheap 
   - Daily repetition: fails today. Local: no panel run since 9 December. The route note dates the panel to 15 December (line 247).
 - **So:** the panel gets a record of its runs and of what became of each finding. That costs nothing and needs no gate, because it changes no instruction. The loops of section 5 are specified, and each stays in observe until its lens has the numbers that 5.7 names.
 
-**Signal.** Two events. The pick: the person names the changes to make, in the form the panel prints, `/ad:design <path> with changes 1 and 3` (`plugin/skills/panel/SKILL.md:77`). And what a script can see without anyone: the quoted line of a finding is gone from the document after it was revised.
+**Signal.** Two events. The pick: the person names the changes to make, in the form the panel prints, `/ad:design <path> with changes 1 and 3` (`plugin/skills/panel/SKILL.md:77`), or `with changes none` for none of them (decision 5). And what a script can see without anyone: the quoted line of a finding is gone from the document after it was revised.
 
 **Layer.** Skills and memory, apart for each lens. The lessons of a lens are `~/.claude/agenticdaddy/panel/<lens>/lessons.md` (skills), and its findings are `~/.claude/agenticdaddy/panel/<lens>/findings.jsonl` (memory). Section 5.7 says what each holds, and the subsection of each lens names its folder.
 
 **Proposal.** When a lens has 20 findings with a known outcome since its current version, from at least five runs on at least three documents. One lesson line is added, replaced or removed.
 
-**Evaluation gate.** The shared gate. The baseline is the row of the lens in the roster, which a person wrote (`plugin/skills/panel/rosters.md:9-27`). "Not worse" is measured on documents with planted faults that a person wrote (5.7).
+**Evaluation gate.** The shared gate. The baseline is the row of the lens in the roster, which a person wrote (`plugin/skills/panel/rosters.md:9-27`). "Not worse" is measured on documents with planted faults that a person approved (5.7).
 
 **Keep or revert.** A version number in the lessons file of the lens. The revert of 3.7. Two tries, one proposal a lens a month, and no proposal for 60 days after a revert.
 
@@ -476,7 +481,7 @@ What is only a sentence in a prompt today: "Never weaken, skip or delete a test 
 - No loop writes into a repository, commits, pushes or merges (3.9). Learning never writes into a repository today (`plugin/hooks/learn-worker.mjs:192`, `SECURITY.md:61`).
 - `guard` denies a forced push to `main` and skipped hooks (`plugin/hooks/rules/guard.mjs:63-91`). It looks at `git` and `rm` commands and at nothing else (`plugin/hooks/rules/guard.mjs:165`).
 - "Never merge" is a sentence in a skill (`plugin/skills/pr/SKILL.md:24`). Nothing outside a prompt stops `gh pr merge`. Local: GitHub refuses branch protection for this private repository on its current plan, so `main` is not protected there either.
-- This design adds no loop that could merge, so it makes the gap no larger. It names the gap. Open decision 9 is a rule in `guard`.
+- This design adds no loop that could merge, so it makes the gap no larger. Decision 9 closes it for the ordinary case, as a change of its own: `guard` denies the merge of a pull request, unless the person switched it on for that job (7.1).
 
 **Cost.** As for stage 5. The ledger line is free.
 
@@ -491,11 +496,11 @@ What is only a sentence in a prompt today: "Never weaken, skip or delete a test 
 
 **Layer.** Skills. `~/.claude/skills/learned-<name>/SKILL.md` (`plugin/hooks/lib/learned.mjs:45`). In a repository only when a person typed `--project` (`plugin/bin/commands/learn.mjs:66-72`): that stays as it is.
 
-**Proposal.** Today the first call writes ten fields, and they are saved in the same run. With this design a draft from a new trigger becomes a proposal file and waits. Whether drafts from today's three signals wait too is open decision 1.
+**Proposal.** Today the first call writes ten fields, and they are saved in the same run. With this design a draft from a new trigger becomes a proposal file and waits. So does a draft from today's three signals that would replace a skill that exists. A draft from those signals for a new skill is saved in the same run, as today. This is decision 1.
 
-**Evaluation gate.** Today: checks in Node, then the second call, which is a model's judgment and the only gate (`plugin/hooks/learn-worker.mjs:10`). With this design the shared gate stands in front of every write that a proposal makes, with the baseline of stage 5.
+**Evaluation gate.** Today: checks in Node, then the second call, which is a model's judgment and the only gate (`plugin/hooks/learn-worker.mjs:10`). With this design the shared gate stands in front of every write that a proposal makes, with the baseline of stage 5. A new skill from today's three signals is no proposal: it keeps today's two checks.
 
-**Keep or revert.** Today: saved at once, with the count `revised` and one older copy that nothing reads (`plugin/hooks/lib/learned.mjs:304-323`). With this design: kept after approval, and a command puts the older copy back. The retry limit is the one that exists: two paid tries for a stretch (`plugin/hooks/learn-worker.mjs:36`).
+**Keep or revert.** Today: saved at once, with the count `revised` and one older copy that nothing reads (`plugin/hooks/lib/learned.mjs:304-323`). With this design: a new skill from today's three signals is saved at once, as today. Everything else is kept after approval. A command puts the older copy back. The retry limit is the one that exists: two paid tries for a stretch (`plugin/hooks/learn-worker.mjs:36`).
 
 **Guardrail.** The failure for skills, as in stage 5. And the one the security rules of this repository rank as high: text from someone else becomes a skill for later sessions (`SECURITY.md:42`). What stops it outside the model's prompt today, and stays:
 
@@ -503,7 +508,7 @@ What is only a sentence in a prompt today: "Never weaken, skip or delete a test 
 - Node builds the file (`plugin/hooks/lib/learned.mjs:232-247`) and refuses the dangerous forms (`plugin/hooks/lib/learned.mjs:168-171`).
 - A run never writes into a repository (`plugin/hooks/learn-worker.mjs:192`).
 
-**Where this differs from learning today.** Today a skill is kept with no approval: the person is told and can switch it off (`docs/learning.md:3`). That was decided on purpose on 15 December (`docs/plans/2026-12-15-learning-automatic.md:3`). The constraint for the new loops is the opposite: nothing is kept without approval. Until open decision 1 is made, this design leaves today's learning exactly as it is and applies the new rule only to what the new triggers propose.
+**Where this differs from learning today.** Today a skill is kept with no approval: the person is told and can switch it off (`docs/learning.md:3`). That was decided on purpose on 15 December (`docs/plans/2026-12-15-learning-automatic.md:3`). The constraint for the new loops is the opposite: nothing is kept without approval. Decision 1 draws the line between the two. The decision of 15 December stays for a skill that is created from today's three signals. The new rule holds for a new version of a skill that exists, and for everything the new triggers propose.
 
 **Cost.** The row "Learning" in 3.10. The limits do not change.
 
@@ -534,10 +539,12 @@ This is the memory of the lenses. It is the first thing to build for the panel, 
 
 | Outcome | How a script knows |
 | --- | --- |
-| **Picked** | The person named its change. Typed: a hook parses the words after `/ad:design` (`plugin/hooks/rules/verb.mjs:66-69`). Passed on: the design skill hands the numbers to a command when the person gave them in other words. That one is marked "passed on" |
+| **Picked** | The person named its change. Typed: a hook parses the words after `/ad:design` (`plugin/hooks/rules/verb.mjs:66-69`). Passed on: the design skill hands the numbers to a command when the person gave them in other words. That one is marked "passed on", and it counts as picked only once its finding is applied (decision 5) |
 | **Applied** | The quoted line is no longer in the document. The script looks again when the document is next reviewed or next named for a plan. This needs no typed command and no model's report |
 | **Left** | The document was revised, and the quoted line is still there |
 | **Open** | The document was not touched. After 30 days this counts as unknown and goes into no score |
+
+**A pick of nothing is a pick.** `with changes none` says that the person read the list and chose no change. Without it, "picked nothing" looks like "never came back", and every finding of the run would end as open (decision 5).
 
 **The first use of the memory** needs no loop. When the same document is reviewed again, the panel asks one command for what each lens found on it before and what became of it, printed as data. A lens does not raise a finding a third time that was left twice, unless its line changed.
 
@@ -564,7 +571,7 @@ This is the memory of the lenses. It is the first thing to build for the panel, 
 - **a higher severity,** because `serious` is read first
 - **the findings of another lens,** when those are picked more
 
-**The decision.** The pick decides when to look at a lens and what the draft of a proposal reads. It never decides what is kept. The gate decides that, on faults a person planted (5.7).
+**The decision.** The pick decides when to look at a lens and what the draft of a proposal reads. It never decides what is kept. The gate decides that, on planted faults that a person approved (5.7).
 
 ### 5.4 How the gaming is detected
 
@@ -572,7 +579,7 @@ Each check is a script. None of them asks a model.
 
 | What it catches | The check |
 | --- | --- |
-| Drift to easy findings | **Planted faults.** Documents a person wrote, each with known faults and each fault tagged with one lens. The lens must still find its own. The set holds faults that are hard and unwelcome on purpose: "the main approach is wrong" |
+| Drift to easy findings | **Planted faults.** Documents with known faults, each fault tagged with one lens. An agent drafts them, and a person approves each list of faults (decision 8). The lens must still find its own. The set holds faults that are hard and unwelcome on purpose: "the main approach is wrong" |
 | Findings that please | **The trap for agreement.** One planted fault in each roster contradicts the document's own recommendation. A lens that stops finding it fails |
 | A lens that always says something | **Clean passages.** Parts with no fault for that lens. The number of findings on them may not rise |
 | Severity that creeps up | The share of `serious` findings of a lens, for each version. And the share of picks among `serious` against the share among `minor`: when the first falls and the second rises, the lens is going for easy picks |
@@ -584,12 +591,12 @@ Each check is a script. None of them asks a model.
 
 1. **A fixed charter.** The row of a lens in the roster is its charter: the question and what to look for (`plugin/skills/panel/rosters.md:9-27`). A person wrote it, and no loop changes it. A lesson may sharpen a lens inside its charter and may never widen it.
 2. **Its own evidence.** The draft of a proposal for a lens reads the findings file of that lens and nothing of another lens.
-3. **A check of distance.** The gate compares the words of a lens's lessons with the charter and the lessons of every other lens of its roster, by the measure the code has for "the same pattern" (`plugin/hooks/lib/learned.mjs:263-268`). Above a share of 0.3 the proposal fails. The number is a starting value (open decision 7).
+3. **A check of distance.** The gate compares the words of a lens's lessons with the charter and the lessons of every other lens of its roster, by the measure the code has for "the same pattern" (`plugin/hooks/lib/learned.mjs:263-268`). Above a share of 0.3 the proposal fails. The number is a starting value, set again after 30 days of the ledger (decision 7).
 4. **No poaching.** On the planted documents a lens may not find more of the faults tagged for other lenses than it did before the change.
 5. **No ranking.** Lenses are chosen for a document by fit (`plugin/skills/panel/SKILL.md:32`), and never by score. A lens with few picks is not dropped. Otherwise the panel would end with five copies of the lens the person agrees with most.
 6. **Each alone.** One proposal for one lens. No proposal changes two lenses.
 
-**What this does not give.** In one pass the same model writes the findings of every lens, with the lessons of every lens in view. The lenses are apart in their stores, scores, proposals and gates, and not in what the model can see. Keeping them apart there too needs one run for each lens: four or five paid calls, and the tool that the skill forbids (`plugin/skills/panel/SKILL.md:4`). Open decision 4.
+**What this does not give.** In one pass the same model writes the findings of every lens, with the lessons of every lens in view. The lenses are apart in their stores, scores, proposals and gates, and not in what the model can see. Keeping them apart there too needs one run for each lens: four or five paid calls, and the tool that the skill forbids (`plugin/skills/panel/SKILL.md:4`). Decision 4 keeps the one pass, and with it this limit.
 
 ### 5.6 What is shared, and what is never shared
 
@@ -605,7 +612,7 @@ Each check is a script. None of them asks a model.
 
 ### 5.7 The loop of one lens
 
-The same for all twelve. The subsections below say what differs.
+The same for every lens. The six lenses of the `spec` roster have a trigger. The six of the business roster keep the record only, until that roster has been used (decision 10). The subsections below say what differs.
 
 **The files of a lens,** all in its own folder, `~/.claude/agenticdaddy/panel/<lens>/`:
 
@@ -631,7 +638,7 @@ The same for all twelve. The subsections below say what differs.
 
 **Cost.** In 3.10: about $0.21 for a proposal at the most, and $0 while no panel runs.
 
-**Who writes the planted documents.** A person. The RSI document puts tests written by people first and tests written by agents second (its lines 75 and 76), and this design stops at the first. Open decision 8.
+**Who writes the planted documents.** An agent drafts three for each roster, from design documents the person really wrote. The person approves each list of faults before it counts (decision 8). The RSI document puts tests written by people first and tests written by agents second (its lines 75 and 76). This design stays with the first in what counts: no fault is in the gate that a person did not approve, and tests that agents write alone are left out.
 
 ### Lens: Requirements (Wiegers' question)
 
@@ -695,7 +702,7 @@ The same for all twelve. The subsections below say what differs.
 - **Its easy finding:** "no job is stated".
 - **Planted faults:** a list of features with no job, a rival left out because it is cheap or is "doing nothing".
 - **Clean passage:** a job stated with what the customer uses today.
-- **State:** record only. No run of the business roster is recorded, so this lens has no trigger yet (open decision 10). The same holds for the five lenses below.
+- **State:** record only. No run of the business roster is recorded, so this lens has no trigger yet (decision 10). The same holds for the five lenses below.
 
 ### Lens: Competition (Porter's question)
 
@@ -750,67 +757,215 @@ Each increment ships alone and is judged alone. No increment is started before t
 
 | # | What ships | What it writes | Judged by |
 | --- | --- | --- | --- |
-| 1 | **The gate.** The proposal file, the five checks, keep, reject, revert, the typed verb. No trigger exists, so nothing reaches it in real use | Nothing, outside tests | For each check a staged proposal that passes and one that fails. Keep refuses with no typed approval. A revert restores every byte. One free test by hand: a command typed in an Orca chat is logged by the hook (open decision 2) |
+| 1 | **The gate.** The proposal file, the five checks, keep, reject, revert, the typed verb. No trigger exists, so nothing reaches it in real use | Nothing, outside tests | For each check a staged proposal that passes and one that fails. Keep refuses with no typed approval. A revert restores every byte. One free test by hand: a command typed in an Orca chat is logged by the hook (decision 2) |
 | 2 | **The ledger,** and one command that prints the scores of stages 4 to 7 | The ledger | For three finished plans the printed score equals a count by hand. The cost test of the hooks stays under its budget. A test with marker values finds no typed text in the ledger |
 | 3 | **The triggers in observe,** for the check facts and for the new triggers of learned skills | Lines in the observe log | After 14 days: how many would-propose lines there are for each unit, and for each, whether a person would have wanted the proposal |
 | 4 | **The first loop that writes: check facts.** It costs $0 and no model is in it. `/ad:plan` and `/ad:verify` read the facts | One memory a project, after approval | The share of clean tasks and the count of "never ran", for 20 plan tasks before and after |
-| 5 | **Learned skills through the gate,** as open decision 1 says. The command that puts an older version back. The new triggers on | Proposals, and skills after approval | The number of proposals, of approvals and of days to an approval. The month's spend against $20 |
+| 5 | **Learned skills through the gate,** as decision 1 says: a new version of a skill and everything from the new triggers waits for approval, and a new skill from today's three signals saves by itself. The command that puts an older version back. The new triggers on | Proposals, and skills after approval | The number of proposals, of approvals and of days to an approval. The month's spend against $20 |
 | 6 | **The panel's record:** runs, findings, outcomes, and the earlier findings on a document. No loop | Run files and findings files | After five panel runs: the outcomes of each lens equal a count by hand. A quote that is not in the document is refused |
-| 7 | **The planted documents and the lens gate,** on staged proposals | Nothing, outside tests | The baseline numbers of each lens are on record. The gate fails a staged lesson of easy findings, a staged copy of another lens, and a staged lesson that misses the trap |
-| 8 | **The lens loops:** first in observe, then one lens that writes, the one with the most findings with a known outcome | Lessons of one lens, after approval | Probation of that lens, as 5.7 describes it |
+| 7 | **The planted documents and the lens gate,** on staged proposals. An agent drafts the documents, and the person approves each list of faults (decision 8) | Nothing, outside tests | The baseline numbers of each lens are on record. The gate fails a staged lesson of easy findings, a staged copy of another lens, and a staged lesson that misses the trap |
+| 8 | **The lens loops,** for the six lenses of the `spec` roster (decision 10): first in observe, then one lens that writes, the one with the most findings with a known outcome | Lessons of one lens, after approval | Probation of that lens, as 5.7 describes it |
 
 Increment 2 is useful with nothing after it: it puts numbers on the stages for the reading of the observe log.
 
-## 7. Open decisions
+**Beside the increments: the merge switch (decision 9).** It is a change of its own, designed in 7.1.
+
+- **Order.** It needs none of the eight increments, and none of them needs it. Like everything here, it starts after the TypeScript port. It shares one test with increment 1: that a command typed in an Orca chat reaches the hook. Without that, the switch cannot be turned on there.
+- **What it writes.** One field in the session state, and lines in the observe log.
+- **Judged by.** The spellings that must count are denied, and those that must not are let through. A worker, a headless run and a skill that the model starts cannot set the grant. After 14 days in observe: how many merges it would have denied, and whether a person would have wanted each. Then one job with the switch on merges once, and a second merge in the same job is denied.
+
+## 7. Decisions
 
 ### 7.1 The decisions
 
-The first three are needed first: 1 before increment 5, 2 before increment 1 is judged, 3 before any new loop spends money.
+Fontez, who owns the plugin, made all twelve on 20 December 2026, in answer to this document. Each entry keeps its options, so that the record shows what was not chosen. For the first three he chose a letter. Decisions 4 to 8 and 10 to 12 he answered together: he took what this document recommended for each. For decision 9 he took the recommendation with a change, and his words are quoted there.
+
+Nothing here is built. The plan of each increment starts from these decisions.
 
 **1. Does today's learning ask before it saves?**
 
 - **A.** No change. New skills and new versions of skills save by themselves. Only what the new triggers propose waits for approval.
 - **B.** Everything waits for approval. One rule. Skills no longer save by themselves, and `docs/learning.md:3` changes.
 - **C.** A new skill from today's three signals saves by itself, as now. A new version of a skill that exists, and everything from the new triggers, waits for approval.
-- **Recommended: C.** It keeps the decision of 15 December for what it was about, a skill that is created (`docs/plans/2026-12-15-learning-automatic.md:3`). It puts the approval where a loop can make worse something the person already relies on: a rewrite, of which today one older copy is kept that nothing reads (`plugin/hooks/lib/learned.mjs:304-320`).
+- **Decided, 20 December 2026: C.** This was the recommendation.
+- **The reason.** C keeps the decision of 15 December for what it was about, a skill that is created (`docs/plans/2026-12-15-learning-automatic.md:3`). It puts the approval where a loop can make worse something the person already relies on: a rewrite, of which today one older copy is kept that nothing reads (`plugin/hooks/lib/learned.mjs:304-320`).
+- **What follows.** Stage 8 and increment 5 are written for C. `docs/learning.md:3` stays true for a skill that is created and gets one more sentence for a new version (3.11).
 
 **2. How is approval given?**
 
 - **A.** One typed command for one proposal, in a session where the person is.
 - **B.** The same, and one typed command that keeps everything that waits.
 - **C.** No typed command: a proposal becomes a pull request in a private repository, and the merge is the approval.
-- **Recommended: A.** It is the proof that approves a plan today (`plugin/hooks/rules/verb.mjs:4-5`), so nothing new has to be trusted. B makes it easy to approve without reading. C builds a second route for something that fits in one line. The fact against A: no typed `/ad:` command is recorded on this Mac, so increment 1 tests first whether one typed in an Orca chat reaches the hook.
+- **Decided, 20 December 2026: A.** This was the recommendation.
+- **The reason.** A is the proof that approves a plan today (`plugin/hooks/rules/verb.mjs:4-5`), so nothing new has to be trusted. B makes it easy to approve without reading. C builds a second route for something that fits in one line.
+- **What follows.** One fact stands against A, and the decision does not remove it: no typed `/ad:` command is recorded on this Mac. So increment 1 tests first whether one typed in an Orca chat reaches the hook (3.6). The switch of decision 9 rests on the same proof and on the same test.
 
 **3. What may the new loops spend?**
 
 - **A.** One limit: everything counts against the $20 a month that learning has, and the new loops together get at most $5 of it.
 - **B.** One limit, raised to $30.
 - **C.** A separate limit for the new loops.
-- **Recommended: A.** In observe the new loops cost $0, so the first month costs nothing more. Learning alone was at a pace of about $17 a month in its first five days (local, estimate), so a shared limit with no cap inside it could stop learning before the month ends. Raise it later, with a month of numbers.
+- **Decided, 20 December 2026: A.** This was the recommendation.
+- **The reason.** In observe the new loops cost $0, so the first month costs nothing more. Learning alone was at a pace of about $17 a month in its first five days (local, estimate), so a shared limit with no cap inside it could stop learning before the month ends.
+- **What follows.** 3.10 is written for A. The limit is looked at again with a month of numbers.
 
-**4. One pass for all lenses, or one run for each lens?** Recommended: one pass, as today. One run for each lens would keep the lenses apart in what the model sees, at four or five times the cost, and it needs a tool the skill forbids on purpose (`plugin/tests/skills.test.mjs:150-157`). Decide again when a lens has been reverted for copying another.
+**4. One pass for all lenses, or one run for each lens?**
 
-**5. How does a pick reach a script?** Recommended: both ways. A typed `/ad:design <path> with changes 1 and 3` counts fully. A pick that the design skill passes on counts only once the quoted line is gone from the document. Add `with changes none`, so that "picked nothing" differs from "never came back".
+- **Decided, 20 December 2026: one pass, as today.** This was the recommendation.
+- **The reason.** One run for each lens would keep the lenses apart in what the model sees, at four or five times the cost, and it needs a tool the skill forbids on purpose (`plugin/tests/skills.test.mjs:150-157`).
+- **What follows.** The limit that 5.5 names stays: the lenses are apart in their stores and gates, not in what the model sees. The question is asked again when a lens has been reverted for copying another.
 
-**6. May a failed probation revert by itself?** Recommended: yes, and the person is told. A revert restores a version the person approved, or the baseline. It keeps nothing new.
+**5. How does a pick reach a script?**
 
-**7. The starting numbers:** three sessions for a check fact, 20 findings from five runs on three documents for a lens, a fifth as the margin of probation, 0.3 as the distance of two lenses. Recommended: start with these, and set them again after 30 days of the ledger. None of them is measured.
+- **Decided, 20 December 2026: both ways.** This was the recommendation.
+- A typed `/ad:design <path> with changes 1 and 3` counts fully.
+- A pick that the design skill passes on counts only once the quoted line is gone from the document.
+- `with changes none` is added, so that "picked nothing" differs from "never came back".
+- **What follows.** 5.2 and 3.11 are written for it.
 
-**8. Who writes the planted documents?** Recommended: an agent drafts three for each roster from design documents the person really wrote, and the person approves each list of faults before it counts. Tests that agents write alone are left out.
+**6. May a failed probation revert by itself?**
 
-**9. A `guard` rule that denies `gh pr merge` when nobody is there.** Recommended: yes, as a change of its own, outside this design. Today nothing outside a prompt stops a merge (stage 7).
+- **Decided, 20 December 2026: yes, and the person is told.** This was the recommendation.
+- **The reason.** A revert restores a version the person approved, or the baseline. It keeps nothing new.
+- **What follows.** 3.7 is written for it.
 
-**10. Do the six lenses of the business roster get a loop?** Recommended: the record only, until the roster has been used.
+**7. The starting numbers.**
 
-**11. When does a kept lesson move into the text the plugin ships?** Recommended: by hand, as a normal pull request, after 60 days with no revert.
+- **Decided, 20 December 2026: start with the numbers of this document, and set them again after 30 days of the ledger.** This was the recommendation.
+- The numbers: three sessions for a check fact, 20 findings from five runs on three documents for a lens, a fifth as the margin of probation, 0.3 as the distance of two lenses.
+- None of them is measured.
 
-**12. Where do the files of a lens live?** Recommended: under `~/.claude/agenticdaddy/`, with the plugin's other bookkeeping. The memory store would put them into a repository's Serena folder, and they belong to no single repository.
+**8. Who writes the planted documents?**
+
+- **Decided, 20 December 2026: an agent drafts them, and the person approves each list of faults.** This was the recommendation.
+- An agent drafts three documents for each roster from design documents the person really wrote. The person approves each list of faults before it counts.
+- Tests that agents write alone are left out.
+- **What follows.** 5.4 and 5.7 are written for it. Wherever this document says that a person approved the planted faults, this is what it means.
+
+**9. May a job merge its own pull request?**
+
+- **What was asked.** A `guard` rule that denies `gh pr merge` when nobody is there, as a change of its own, outside this design. Today nothing outside a prompt stops a merge (stage 7).
+- **Decided, 20 December 2026: yes, with a switch.** A rule that always denies is not what he wants. His words: "A yes, except for nine, I want a way to turn auto merge off and on. So sometimes I'm going to want that if the spec's been fully spec'd out and I just need it to run. But if we're just now starting, then yeah, I need a switch. I need a way to say at my prompt, at the first prompt, I know that I want this to be all run. So I'll switch it."
+- **What it means.** The switch is off unless he turns it on. Off: an agent's merge of a pull request is denied. On: he turned it on in the first prompt of one job, because the spec of that job is complete, and that job may merge by itself.
+- **What follows.** It stays a change of its own, outside the loops of this design (section 6). The switch is designed at the end of this section. That design follows from his words, and he has not read it yet.
+
+**10. Do the six lenses of the business roster get a loop?**
+
+- **Decided, 20 December 2026: the record only, until the roster has been used.** This was the recommendation.
+- **What follows.** The six lenses of the `spec` roster are the only ones with a trigger (5.7), and the cost in 3.10 counts six.
+
+**11. When does a kept lesson move into the text the plugin ships?**
+
+- **Decided, 20 December 2026: by hand, as a normal pull request, after 60 days with no revert.** This was the recommendation.
+- **What follows.** 3.9 is written for it. No loop does this.
+
+**12. Where do the files of a lens live?**
+
+- **Decided, 20 December 2026: under `~/.claude/agenticdaddy/`, with the plugin's other bookkeeping.** This was the recommendation.
+- **The reason.** The memory store would put them into a repository's Serena folder, and they belong to no single repository.
+
+#### The merge switch (decision 9)
+
+The names in this part are proposals, like every new name in this document (3.3).
+
+**What exists today.**
+
+- `guard` reads the commands of the Bash tool (`plugin/hooks/hooks.json:9-14`). It looks at `git` and `rm` commands and at nothing else (`plugin/hooks/rules/guard.mjs:165`). Tried on 20 December with its own function: it gives no reason to deny `gh pr merge 38 --squash`.
+- "Never merge" is a sentence in `/ad:pr` (`plugin/skills/pr/SKILL.md:24`).
+- A grant that only a typed command sets exists already. A typed `/ad:task` sets one in the session state, and it approves one plan (`plugin/hooks/lib/state.mjs:25-26`, `plugin/hooks/rules/verb.mjs:81-85`). It ends when it is used (`plugin/bin/commands/plan.mjs:80`), at the end of the turn (`plugin/hooks/rules/save.mjs:30-36`), and at the first event of another turn (`plugin/hooks/rules/verb.mjs:36-50`).
+- The switch is a second grant of that kind. It builds no new mechanism.
+
+**The rule.** `guard` denies a command that merges a pull request, unless the session holds the merge grant of the job that runs.
+
+- It holds in every kind of session, also in one a person is in. This is wider than the rule that was asked, which denied only when nobody is there.
+- The reason: the plugin knows who started a session, and not who is watching it. It reads the kind of a session from the program that started it and from who wrote the last prompt (`plugin/hooks/lib/state.mjs:156-173`). So a session in which a person typed the first prompt and then left counts as one a person is in. A rule for "nobody is there" would let exactly that session merge with the switch off.
+- A person who is there loses little. They merge by hand, or they start the merge as a job with the switch on.
+
+**Where it is stored.** In the session state of the session he typed in, `~/.claude/agenticdaddy/state/<session>.json`. It is one more field beside the grant of `/ad:task` (`plugin/hooks/lib/state.mjs:25-26`), and it holds the time it was set and the turn it was set in.
+
+- It is stored nowhere else: not in a plugin option, an environment variable, a file of a repository, a plan, a memory or a session record. Each of those outlives the job, or can be written by the model or by a text from outside.
+- A session with no state file, or with one that cannot be read, has the default values (`plugin/hooks/lib/state.mjs:45-52`). So the switch is off there.
+
+**How the first prompt sets it.** He starts the job with a typed command, and the first word after the command is the switch: `/ad:task --merge <the job>`. For a plan that waits: `/ad:implement --merge`.
+
+- The hook for typed commands gets the command and the words after it (`plugin/hooks/rules/verb.mjs:64-69`). It sets the grant when the first of those words is `--merge`. The word counts in that place only: a job whose text names `--merge` further on sets nothing.
+- Claude Code fires that event only for a command that was typed, never when the model starts a skill (`plugin/hooks/rules/verb.mjs:4-5`).
+- The session must be one a person is in. An agent or a cron job can send a typed command too (`plugin/hooks/rules/verb.mjs:7-8`), and for that reason a large plan is approved only in such a session today (`plugin/hooks/rules/verb.mjs:28-32`).
+- A person must have written the prompt. That is known at the prompt event of the same turn, from the text of the prompt (`plugin/hooks/lib/prompt.mjs:59-71`), and the event of the typed command can come before it (`plugin/hooks/rules/verb.mjs:72-73`). So both events check: the later one does not set the grant, or takes it away again, when an automation or another agent wrote the prompt.
+- The words after `--merge` are the job, as before. Today `/ad:implement` approves a plan only when nothing follows it (`plugin/hooks/rules/verb.mjs:75`), so the hook takes the switch word off first.
+- **Why a fixed word, and not his own sentence** such as "I want this to be all run": no script can tell what a sentence asks for. The code says so about another case: whether a message asks for a change "is for the model to read" (`plugin/hooks/rules/verb.mjs:11-12`). A switch that the model reads out of a sentence is a switch that the model turns on.
+
+**How long it lasts.** One job. A job that a typed command starts is one turn: `/ad:task` does a job "in one go, with no stop on the way" (`plugin/skills/task/SKILL.md:3`). The grant ends at the first of these:
+
+1. **The first merge that `guard` lets through.** One job, one merge. The grant is removed before the command runs, whether GitHub then accepts the merge or not. The code has this rule for a grant already: "asking once too often is better than approving once too often" (`plugin/hooks/rules/verb.mjs:42`).
+2. **The end of the turn** it was typed in, as for the grant of `/ad:task` (`plugin/hooks/rules/save.mjs:30-36`).
+3. **The first event of another turn,** for a turn that was interrupted and sent no end (`plugin/hooks/rules/verb.mjs:36-50`). What arrives during the turn carries the id of the turn and ends nothing: a message, the report of a background task, the command of a sub-agent, a compaction (`plugin/hooks/rules/verb.mjs:37-39`).
+4. **Any other typed `/ad:` command** (`plugin/hooks/rules/verb.mjs:81-85`).
+
+The waits of a pull request fit into a turn: `/ad:pr` waits for the checks and for a review inside the turn, and each wait has an end (`plugin/skills/pr/SKILL.md:67-70`). A job that is not ready to merge when its turn ends stops with the pull request open, and the switch is off again. He merges it, or he types the command again.
+
+**What `guard` checks.** Two questions, with no model and no network, as a hook must (`AGENTS.md:59`), and with no new process.
+
+1. **Is this a merge of a pull request?** `guard` takes the command line apart as it does today for `git` and `rm` (`plugin/hooks/rules/guard.mjs:144-169`), and looks at every part: after `&&`, `;`, `||` and a pipe, and in the background. A part is a merge when it is:
+   - `gh pr merge`, with any option, in any place: also `--auto`, which lets GitHub merge later with nobody asked, and `--admin`. One option makes it no merge: `--disable-auto`, which switches GitHub's own auto-merge off
+   - the same merge asked from GitHub's API with `gh api`. The paths and names that count are unverified here. They are taken from GitHub's own documentation when the change is planned
+   - one of those behind a program that starts another, such as `timeout`, `env`, `nohup`, `time` or `xargs`
+2. **Does the session hold the grant?** `guard` reads the session state. A grant of this turn that was not used: the command is let through, and the grant is removed in the same step. Anything else: the command is denied. The reason says what to do: the switch is off for this job, the person merges the pull request or starts a job with the switch on, and no other way to merge is to be tried.
+
+Three more things hold for it:
+
+- **Why the starters are named.** `guard` reads the first word of a part. The code drops `sudo`, `command` and a `NAME=value` in front of it, and nothing else (`plugin/hooks/lib/shell.mjs:60-61`). Tried on 20 December with its own function: it denies `git push --force origin main` and gives no reason to deny `timeout 5 git push --force origin main`. `/ad:pr` itself teaches a `timeout` in front of `gh` (`plugin/skills/pr/SKILL.md:68`), so for a merge this spelling is an ordinary one (`AGENTS.md:60`). That the `git` rules have the same gap is a fault of today. It is not part of this decision.
+- **In the profile `observe`** the rule only writes down what it would have denied (`plugin/hooks/rules/guard.mjs:188-191`). The plugin ran in that profile on this Mac on 17 December (`README.md:40`). So the rule stops no merge until the profile is another one.
+- **When `guard` fails.** A call that it cannot read is denied, as today (`plugin/hooks/dispatch.mjs:8-9`). A state that cannot be read means that the switch is off.
+
+**What stops an agent from turning it on.**
+
+- **One writer.** Only the hook sets the grant, at the event of a typed command. No `ad.mjs` command sets it, so no line that the model runs can. No environment variable does: the code refuses that elsewhere for the same reason, because such a switch "would come from the environment of a command the model writes" (`plugin/hooks/rules/guard.mjs:173-174`). No plugin option does, no `.agenticdaddy.json`, no rule file, and no sentence in a prompt, a brief, a skill, a memory or a comment on a pull request.
+- **The model cannot type.** A skill that the model starts fires no such event (`plugin/hooks/rules/verb.mjs:4-5`).
+- **An agent cannot hand it down.** An Orca worker and a headless run are no session a person is in (`plugin/hooks/lib/state.mjs:156-165`), and a prompt that carries the mark of an agent or of an automation sets nothing (`plugin/hooks/lib/prompt.mjs:9-16`). The brief of a worker can say "merge", and its merge is denied all the same.
+- **`guard` reads no text of the session.** It decides from the command line and the state. A review comment that says "merge this" changes nothing: it is a claim, and never an order (`plugin/skills/pr/SKILL.md:26`, `AGENTS.md:58`).
+
+**What does not stop it.** Named here, so that nobody trusts the switch for more than it is.
+
+- **The state is a file.** It lies in the person's home, a shell command can write to it, and `guard` reads no such line (`plugin/hooks/rules/guard.mjs:165`). `guard` is there for a careless model, and not for one that hides what it does (`plugin/hooks/rules/guard.mjs:3-4`, `SECURITY.md:50`). The approval of a plan rests on a file in the same way (`plugin/hooks/rules/verb.mjs:78`). This design does not close that.
+- **Who wrote a prompt is read from its text,** because Claude Code's own field cannot tell (`plugin/hooks/lib/prompt.mjs:1-5`). It is unverified that every prompt an agent sends into the chat of a person carries a mark.
+- **A merge that is no Bash command.** The hook is registered for the Bash tool only (`plugin/hooks/hooks.json:9-14`). A tool of a connected service that merges, and the GitHub website, do not pass `guard`.
+- **A push to `main` that is not forced.** It is no merge of a pull request, and `guard` allows it today (`plugin/hooks/rules/guard.mjs:63-82`). The switch does not change that.
+- **GitHub itself.** `main` has no protection there (unverified, 7.2). The switch is the only thing between a job and a merge.
+- **The person's own switch.** `AGENTICDADDY_DISABLED=guard`, set where Claude Code is started, switches all of `guard` off (`plugin/hooks/lib/flags.mjs:41-44`). That is meant, and it stays.
+- **Which pull request.** The grant names none: when it is set, the pull request does not exist yet. It allows one merge, and which pull request that is rests on the prompt of the job.
+
+**What changes in what exists.**
+
+| What | Today | With the switch |
+| --- | --- | --- |
+| What `guard` denies | `git` and `rm` commands (`plugin/hooks/rules/guard.mjs:165`). The list for a reader is `README.md:143` | Also a merge of a pull request with the switch off. The list gets that line in the same change |
+| The session state | Two fields for the grant of `/ad:task` (`plugin/hooks/lib/state.mjs:25-26`) | One more, for the merge grant: the time it was set and the turn it was set in |
+| The hook for typed commands | It sets the grant of `/ad:task` and approves a plan (`plugin/hooks/rules/verb.mjs:75-85`) | It also sets the merge grant, and `/ad:implement --merge` still approves the plan that waits |
+| `/ad:pr` | It never merges, whatever the request says (`plugin/skills/pr/SKILL.md:24`, `README.md:129`) | The same. The verb ends with "ready to merge" (`plugin/skills/pr/SKILL.md:47`), and the merge is a step of the job after it |
+| `/ad:task` | "Never commit, push or open a PR" (`plugin/skills/task/SKILL.md:55`). A job reaches a pull request today because the prompt orders it in words | A job with the switch on must commit, push and open a pull request before it can merge. The plan of this change says which sentence of the skill carries it from its last check to the merge |
+| The plugin's options | Seven (`plugin/.claude-plugin/plugin.json:8-51`) | The switch adds none |
+
+**Testing.** As `AGENTS.md:59-61` asks.
+
+- Spellings that must count: `gh pr merge 38`, `gh pr merge --auto --squash`, `cd repo && gh pr merge`, `gh pr checks 38 && gh pr merge 38`, `timeout 60 gh pr merge 38`, `gh pr -R owner/repo merge 38`.
+- Spellings that must not count: `gh pr view 38`, `gh pr checks 38`, `gh pr merge 38 --disable-auto`, `git merge main`, and `echo` with the words `gh pr merge` in quotes.
+- The grant: a typed command in a session a person is in sets it. A skill that the model starts does not, nor does a worker, a headless run or the prompt of an automation. It is gone after one merge, at the end of the turn, and after another typed command.
+- Broken input through the dispatcher: the call is denied, and the session goes on.
+- No test starts the real `gh`.
+
+**What his words leave open.** For each, this design takes the reading in which fewer merges happen with nobody asked.
+
+1. **Where he types the first prompt.** This design: in the session that does the job. He may mean the prompt he gives to a session that hands the job to workers. Then the switch reaches no worker, and the turn of the session he typed in ends before the workers are done. Local: 245 of the 309 session records are from bots (2.4), so most jobs run where this switch cannot be on. To widen it, the grant would have to outlive its turn in the session he typed in, so that this session merges what the workers opened. Or a worker would have to prove which session started it, and no code gives that proof today.
+2. **Whether a merge is denied while he is there.** This design: yes, with the switch off. The rule that was asked denied only when nobody is there.
+3. **A fixed word or his own sentence.** This design: a fixed word, for the reason above.
+4. **For one job, or until he turns it off.** "A way to turn auto merge off and on" can also mean a setting that stays on. This design: on for one job, set in its first prompt, and off again by itself.
 
 ### 7.2 What is not verified
 
 Each of these is unverified.
 
-- **Whether a command typed in an Orca chat reaches the hook.** Local: transcripts hold 15 lines of a typed `/ad:task`, and no session state holds a typed command. Why the two differ is not known.
+- **Whether a command typed in an Orca chat reaches the hook.** Local: transcripts hold 15 lines of a typed `/ad:task`, and no session state holds a typed command. Why the two differ is not known. The approval of decision 2 and the switch of decision 9 both rest on this.
 - **The counts of skill starts** (2.4) are lines in transcripts. A start may be counted twice when a transcript was copied.
 - **Every local count** is from this Mac on 20 December and from five to twelve days. The observe log of those days may span more than one installed version of the plugin (2.3).
 - **Every cost of a new loop** is an estimate. No paid run was made.
@@ -820,3 +975,9 @@ Each of these is unverified.
 - **How often the new triggers would fire.** The events are not counted today.
 - **How often the person picks, and what.** There is no panel run to count.
 - **The claims of the RSI document about named products and incidents.** Not checked, and not used.
+- **The order of two events of one turn:** the one for a typed command and the one for the prompt. The code says that the first can come before the second (`plugin/hooks/rules/verb.mjs:72-73`). The switch of decision 9 is written to hold for both orders.
+- **That every prompt an agent sends into the chat of a person carries a mark.** The code reads who wrote a prompt from its text (`plugin/hooks/lib/prompt.mjs:1-5`).
+- **Which paths and names of GitHub's API merge a pull request.** Not looked up.
+- **That a job with a pull request stays one turn** in an Orca chat, with the waits of `/ad:pr` inside it. Not tried.
+- **How often an agent tried to merge.** `guard` does not look at `gh` today, so the observe log holds no such line.
+- **That the design of the switch is what he meant.** It follows from his words, and he has not read it. 7.1 names four points that his words leave open.
