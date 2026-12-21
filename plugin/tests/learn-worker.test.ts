@@ -279,11 +279,6 @@ test("with the helper's default environment the log says claude exited 97", () =
   );
   assert.equal(
     env(home).AGENTICDADDY_CLAUDE,
-    nodePath.join(
-      import.meta.dirname,
-      "fixtures",
-      "claude-stubs",
-      "exit-97.mjs"
-    )
+    nodePath.join(import.meta.dirname, "fixtures", "claude-stubs", "exit-97.ts")
   );
 });
