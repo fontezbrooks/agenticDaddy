@@ -51,6 +51,8 @@ const linesOf = (text: string): string[] =>
   text === "" ? [] : trimmed(text).split("\n");
 
 // The output of git, or null when it fails. Its errors stay out of what the look prints.
+// No limit on the output, as in a shell pipe: the list of files of a large repository passes
+// spawnSync's default of 1 MiB, and a cut list would name files that are there as missing.
 const git = (
   cwd: string,
   args: readonly string[],
@@ -60,9 +62,10 @@ const git = (
     cwd,
     input,
     encoding: "utf-8",
+    maxBuffer: Number.POSITIVE_INFINITY,
     stdio: ["pipe", "pipe", "ignore"],
   });
-  return run.status === 0 ? run.stdout : null;
+  return run.status === 0 && !run.error ? run.stdout : null;
 };
 
 const UNQUOTED = ["-c", "core.quotePath=false"] as const;

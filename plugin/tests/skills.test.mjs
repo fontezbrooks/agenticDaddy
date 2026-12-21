@@ -331,6 +331,19 @@ test('index: one of 6,144 bytes is fresh, one byte more is not usable', () => {
   assert.match(look(cwd, home).state, /^not usable\b/);
 });
 
+// A shell pipe has no limit; a child process's output does. Found by the Codex review of PR 50.
+// Catches: a large repository whose list of files git can't hand over whole, so that a good map reads as not usable.
+test('index: a repository whose list of files passes 2 MiB is read whole', () => {
+  const { cwd, home, path, text } = indexed();
+  const deep = join(cwd, ...Array.from({ length: 4 }, (_, i) => `${i}`.repeat(200)));
+  for (let i = 0; i < 3000; i++) write(join(deep, `${String(i).padStart(4, '0')}-${'f'.repeat(90)}`), '');
+  commitAll(cwd);
+  const bytes = Number(spawnSync('sh', ['-c', 'git ls-tree -r --name-only HEAD | wc -c'], { cwd, encoding: 'utf8' }).stdout);
+  assert.ok(bytes > 2 * 1024 * 1024, `${bytes} bytes`);
+  write(path, text.replace(/^Commit: .*$/m, `Commit: ${git(cwd, 'rev-parse', 'HEAD').trim()}`));
+  assert.equal(look(cwd, home).state, 'fresh');
+});
+
 // Catches: an index read from a file git ignores, such as .env, or one that does not say what it was read from.
 test('index: one read from a file that is not in its commit, or from nothing, is not usable', () => {
   const { cwd, home } = indexed({ sources: ['package.json', '.env'] });
