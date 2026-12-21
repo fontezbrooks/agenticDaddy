@@ -2,7 +2,7 @@
 
 Commit: `874cb988e3321bc87e2b0d636009d998bcd111b7`, which was `origin/main` on 20 December 2026. Every path and line number in this document refers to that commit.
 
-Written on 20 December 2026. This is a design. It holds no code, and nothing in it is built. Its twelve decisions were made on the same day, and section 7.1 records them. The five points that the merge switch of decision 9 left open were answered on that day too, and 7.1 records those answers at its end.
+Written on 20 December 2026. This is a design. It holds no code, and nothing in it is built. Its twelve decisions were made on the same day, and section 7.1 records them. The five points that the merge switch of decision 9 left open were answered on that day too, and so were the five points that those answers left open. 7.1 records both at its end.
 
 **Sources.**
 
@@ -770,7 +770,7 @@ Increment 2 is useful with nothing after it: it puts numbers on the stages for t
 
 **Beside the increments: the merge switch (decision 9).** It is a change of its own, designed in 7.1.
 
-- **Two forms.** The switch of a session that a person types in is built first. It is the design of 7.1 as it stood before the answers of 20 December. The mark on a Honey Do task is a change to the prompt of Honey Do, outside this repository, and a job of its own. Before the rule leaves `observe`, the plan settles how the merge of a marked task by a Honey Do run passes `guard` (7.1).
+- **Two forms.** The switch of a session that a person types in is built first. It is the design of 7.1 as it stood before the answers of 20 December. The mark on a Honey Do task is a change to the prompt of Honey Do, outside this repository, and a job of its own. The merge of a marked task by a Honey Do run passes `guard` the way he chose on 20 December: the merge rule gets a name of its own, he switches that rule off for the Honey Do automation alone where it is started, and the plan holds a test that a worker started by the run does not inherit that switch (7.1).
 - **Order.** It needs none of the eight increments, and none of them needs it. Like everything here, it starts after the TypeScript port. It shares one test with increment 1: that a command typed in an Orca chat reaches the hook. Without that, the switch cannot be turned on there.
 - **What it writes.** One field in the session state, and lines in the observe log.
 - **Judged by.** The spellings that must count are denied, and those that must not are let through. A worker, a headless run and a skill that the model starts cannot set the grant. After 14 days in observe: how many merges it would have denied, and whether a person would have wanted each. Then one job with the switch on merges once, and a second merge in the same job is denied.
@@ -779,7 +779,7 @@ Increment 2 is useful with nothing after it: it puts numbers on the stages for t
 
 ### 7.1 The decisions
 
-Fontez, who owns the plugin, made all twelve on 20 December 2026, in answer to this document. Each entry keeps its options, so that the record shows what was not chosen. For the first three he chose a letter. Decisions 4 to 8 and 10 to 12 he answered together: he took what this document recommended for each. For decision 9 he took the recommendation with a change, and his words are quoted there. Later on the same day he answered the five points that the design of the switch had left open. The end of this section records those answers.
+Fontez, who owns the plugin, made all twelve on 20 December 2026, in answer to this document. Each entry keeps its options, so that the record shows what was not chosen. For the first three he chose a letter. Decisions 4 to 8 and 10 to 12 he answered together: he took what this document recommended for each. For decision 9 he took the recommendation with a change, and his words are quoted there. Later on the same day he answered the five points that the design of the switch had left open, and then the five points that those answers left open. The end of this section records both.
 
 Nothing here is built. The plan of each increment starts from these decisions.
 
@@ -848,7 +848,7 @@ Nothing here is built. The plan of each increment starts from these decisions.
 - **What was asked.** A `guard` rule that denies `gh pr merge` when nobody is there, as a change of its own, outside this design. Today nothing outside a prompt stops a merge (stage 7).
 - **Decided, 20 December 2026: yes, with a switch.** A rule that always denies is not what he wants. His words: "A yes, except for nine, I want a way to turn auto merge off and on. So sometimes I'm going to want that if the spec's been fully spec'd out and I just need it to run. But if we're just now starting, then yeah, I need a switch. I need a way to say at my prompt, at the first prompt, I know that I want this to be all run. So I'll switch it."
 - **What it means.** The switch is off unless he turns it on. Off: an agent's merge of a pull request is denied. On: he turned it on in the first prompt of one job, because the spec of that job is complete, and that job may merge by itself.
-- **What follows.** It stays a change of its own, outside the loops of this design (section 6). The switch is designed at the end of this section. That design follows from his words. The five points that it left open were put to him, and he answered them on the same day: see "What his words left open, and what he answered". Since that answer the switch has a second form, a mark on a task that he gives to Honey Do.
+- **What follows.** It stays a change of its own, outside the loops of this design (section 6). The switch is designed at the end of this section. That design follows from his words. The five points that it left open were put to him, and he answered them on the same day: see "What his words left open, and what he answered". Since that answer the switch has a second form, a mark on a task that he gives to Honey Do. Those answers left five more points, and he answered them on the same day too: see "What his answers left open, and what he answered".
 
 **10. Do the six lenses of the business roster get a loop?**
 
@@ -936,7 +936,7 @@ Three more things hold for it:
 - **The state is a file.** It lies in the person's home, a shell command can write to it, and `guard` reads no such line (`plugin/hooks/rules/guard.mjs:165`). `guard` is there for a careless model, and not for one that hides what it does (`plugin/hooks/rules/guard.mjs:3-4`, `SECURITY.md:50`). The approval of a plan rests on a file in the same way (`plugin/hooks/rules/verb.mjs:78`). This design does not close that.
 - **Who wrote a prompt is read from its text,** because Claude Code's own field cannot tell (`plugin/hooks/lib/prompt.mjs:1-5`). It is unverified that every prompt an agent sends into the chat of a person carries a mark.
 - **A merge that is no Bash command.** The hook is registered for the Bash tool only (`plugin/hooks/hooks.json:9-14`). A tool of a connected service that merges, and the GitHub website, do not pass `guard`.
-- **A push to `main` that is not forced.** It is no merge of a pull request, and `guard` allows it today (`plugin/hooks/rules/guard.mjs:63-82`). The switch does not change that, and he decided on 20 December that it stays so (point 5 below).
+- **A push to `main` that is not forced.** It is no merge of a pull request, and `guard` allows it today (`plugin/hooks/rules/guard.mjs:63-82`). The switch does not change that, and he decided on 20 December that it stays so (first answers, point 5).
 - **GitHub itself.** `main` has no protection there (unverified, 7.2). The switch is the only thing between a job and a merge.
 - **The person's own switch.** `AGENTICDADDY_DISABLED=guard`, set where Claude Code is started, switches all of `guard` off (`plugin/hooks/lib/flags.mjs:41-44`). That is meant, and it stays.
 - **Which pull request.** The grant names none: when it is set, the pull request does not exist yet. It allows one merge, and which pull request that is rests on the prompt of the job.
@@ -967,7 +967,7 @@ Three more things hold for it:
    - **B.** In the session that hands jobs to workers. The grant outlives its turn there, until one merge or 24 hours. That session merges what the workers opened. A worker still cannot merge.
    - **C.** The switch reaches the worker. That needs a proof of which session started a worker, and no code gives that proof today.
    - **His answer, whole:** "Speaking in terms of honeydo, but this goes for the rest of the project. Just don't know how to exactly extrapolate the idea, but I would like to be able to specify at task creation this is an auto merge task. So I give a honeydo a task and I'm saying this specific feature is auto merged. Don't come back to past reviews and it's done. I'm not exactly sure how to say that in a session, in a manual session, but that's the idea."
-   - **Decided, 20 December 2026: B, with the switch set when the task is created.** He named no letter. This is a reading of his words, made when his answer was written into this document, and he has not confirmed it.
+   - **Decided, 20 December 2026: B, with the switch set when the task is created.** He named no letter. This is a reading of his words, made when his answer was written into this document. He confirmed it later on the same day (second answers, point 1).
    - **The reading.** Honey Do is the session that hands jobs to workers. "At task creation" means that the switch belongs to the task and is set where he writes the task, and not in a prompt that he types later. "Don't come back to past reviews and it's done" is read as: once the reviews have passed, the pull request is merged, and nobody asks him again. For a session he types in he names no form ("I'm not exactly sure how to say that"), so there the form stays the fixed word of the design above.
    - **The reason for B.** Local: 245 of the 309 session records are from bots (2.4). With A alone the switch could almost never be on where his jobs run.
    - **What follows.** The two forms at the top of this part. The design above does not change. "The mark on a Honey Do task" below is new.
@@ -992,35 +992,67 @@ Three more things hold for it:
 
 - **What exists today.** Honey Do is an Orca automation that starts every 30 minutes. A run reads his task list, hands a task that needs a repository to an Orca worker with a brief, and looks after the pull requests that its workers opened. Since his answer of 19 December 2026 the run merges such a pull request by itself once Codex has approved it, in three of his repositories and nowhere else. This repository is one of the three. Only the run merges, never a worker. A script says with its exit code whether Codex approved, and the run starts it right before the merge (Honey Do's prompt).
 - **The plugin has no part in that today.** `guard` does not look at `gh` (above), and the plugin is installed on this Mac in the profile `observe` (Honey Do's prompt, `README.md:40`).
-- **The mark.** A tag on the line of the task in his task list: `#auto-merge`. The name is a proposal. He may choose another name. The lines of that list carry such tags already: `#claude-can-execute` gives a task his permission for the actions that the task describes (Honey Do's prompt).
+- **The mark.** A tag on the line of the task in his task list: `#auto-merge`. He confirmed the name on 20 December (second answers, point 1). In Todoist, which the list syncs with, it is also a label, `auto-merge`. The lines of that list carry such tags already: `#claude-can-execute` gives a task his permission for the actions that the task describes (Honey Do's prompt).
   - He sets it when he writes the task. That is "at task creation" in his words.
-  - It is a fixed word, for the reason of point 3: nothing has to be read out of a sentence. A task whose text says "merge it when it is done" and that carries no tag is not marked.
-  - It is for one task: one pull request and one merge (point 4). It ends with the task.
+  - It is a fixed word, for the reason of point 3 of the first answers: nothing has to be read out of a sentence. A task whose text says "merge it when it is done" and that carries no tag is not marked.
+  - It is for one task: one pull request and one merge (first answers, point 4). It ends with the task.
   - It adds the merge to what the task allows, and nothing else.
-- **Who reads it.** The run, and only the run. It reads the tag on the line of the task right before the merge, as it starts the script for Codex's approval right before the merge. It does not go by what an earlier run noted: the run that merges can be a later one than the run that handed the task to a worker. So a mark that he removes while the work runs switches the merge off.
-- **What it allows.** A marked task: the run merges the pull request of that task when everything holds that a merge needs today, and it does not ask him. Today that is, in short: one of its workers opened the pull request, the agent has finished, nothing says that it should wait, no thread is open, the checks pass, and the script says that Codex approved (Honey Do's prompt). A task with no mark: the run does not merge. It says that the pull request is ready for him to merge. This is the "off" of point 2: it holds in the run too.
+- **The mark in an answer.** His answer to point 2 of the second answers names a second way to set it: "also I could add the tag to an answered question via todoist comment like this #auto-merge". This document reads it so: when he answers a question that was put to him as a task in Todoist, as the points of the second answers were, with a comment that holds `#auto-merge`, the task that the question is about is marked, as if the tag were on its line. This is a reading of his words, and it is unverified (7.2).
+  - It has the limits of the tag on the line: one task, one pull request, one merge. The run reads the comment right before the merge, as it reads the line. A comment that he deletes, or edits so that it holds no tag, takes the mark away again.
+  - The run never writes the mark, neither on the line of a task nor in a comment, and never asks another agent to.
+  - A comment does not show who wrote it. On 20 December a comment that a Honey Do run wrote through its connector to Todoist carried his own user id, the same id as his own comments on the same task. So the author of a comment proves nothing, and as with the tag on the line, only the run's prompt keeps the run from writing such a comment itself.
+- **Who reads it.** The run, and only the run. It reads the tag on the line of the task, and the comments of a question about it, right before the merge, as it starts the script for Codex's approval right before the merge. It does not go by what an earlier run noted: the run that merges can be a later one than the run that handed the task to a worker. So a mark that he removes while the work runs switches the merge off.
+- **What it allows.** A marked task: the run merges the pull request of that task when everything holds that a merge needs today, and it does not ask him. Today that is, in short: one of its workers opened the pull request, the agent has finished, nothing says that it should wait, no thread is open, the checks pass, and the script says that Codex approved (Honey Do's prompt). A task with no mark: the run does not merge. It says that the pull request is ready for him to merge. This is the "off" of point 2 of the first answers: it holds in the run too.
+- **It replaces his answer of 19 December.** He decided so on 20 December (second answers, point 2). That answer lets the run merge every approved pull request in the three repositories, marked or not. With the mark, the run merges no pull request of a task with no mark.
 - **A worker never merges,** marked or not. Its brief says so, as today. With the rule above, `guard` denies the merge of a worker whatever its brief says.
 - **Which repositories.** The mark widens nothing. The run merges in the three repositories of his answer of 19 December, and nowhere else.
-- **How long it lasts.** As long as the task is open and carries the tag, until the one merge. Option B named 24 hours, for a grant that lies in the state of a session, where nobody sees it. The mark lies in his own list, where he sees it and can remove it. The work of a worker and the rounds of a review can take more than a day, and his words are "and it's done". So this design sets no limit of time.
-- **What `guard` does in that run.** The two forms do not fit together yet, and this design does not hide that.
+- **How long it lasts.** As long as the task is open and carries the mark, until the one merge. He decided on 20 December that the mark has no limit of time (second answers, point 5). Option B named 24 hours, for a grant that lies in the state of a session, where nobody sees it. The mark lies in his own list, where he sees it and can remove it. The work of a worker and the rounds of a review can take more than a day, and his words are "and it's done".
+- **What `guard` does in that run.**
   - To the plugin the run is no session a person is in. Its prompt starts with the sentence that marks an automation (`plugin/hooks/lib/prompt.mjs:9`), so its session counts as that of a bot (`plugin/hooks/lib/state.mjs:170-173`). Nobody types in it, so it can never hold the grant of the design above.
-  - A tag cannot become a grant. It is text in a file that the run itself edits (Honey Do's prompt), and nothing shows a script who wrote it. A grant that is set from it would be a grant that the model can set.
-  - Today this shows nowhere: the rule is not built, and the profile on this Mac is `observe`. Once the rule denies, it denies the run's merge of a marked task too.
-  - The plan of the change settles this before the rule leaves `observe`. Two ways are known. The first is his own switch, made narrow. `guard` names that switch today as the real exception: he sets `AGENTICDADDY_DISABLED=guard` for a run (`plugin/hooks/rules/guard.mjs:187`, `plugin/hooks/lib/flags.mjs:41-44`). With a name of its own for the merge rule, he could switch off that rule alone where the automation is started. Then the plugin stops no merge in the run, and only the run's prompt holds the mark, as it holds his answer of 19 December today. It is unverified that a worker does not inherit such a switch from the run that started it. The second is a proof that he set the mark, which a script can read. No such proof exists today.
-  - Until one of the two is chosen, this design takes the reading with fewer merges: with the rule on, the run's merge is denied, and he merges the pull request himself.
+  - A tag cannot become a grant. It is text in a file that the run itself edits (Honey Do's prompt), and nothing shows a script who wrote it. A comment in Todoist shows it no better (above). A grant that is set from either would be a grant that the model can set.
+  - Today this shows nowhere: the rule is not built, and the profile on this Mac is `observe`. Once the rule denies, it denies the run's merge of a marked task too, unless the way below is built.
+  - **Decided, 20 December 2026: his own switch, made narrow** (second answers, point 3). `guard` names that switch today as the real exception: he sets `AGENTICDADDY_DISABLED=guard` for a run (`plugin/hooks/rules/guard.mjs:187`, `plugin/hooks/lib/flags.mjs:41-44`). The plan of the merge rule gives the rule a name of its own, so that he can switch off that rule alone, for the Honey Do automation alone, where that automation is started. Then the plugin stops no merge in the run, and only the run's prompt holds the mark, as it holds his answer of 19 December today.
+  - **A test is part of that plan:** a worker that the run starts does not inherit the switch. Until that test exists, this is unverified (7.2). If a worker did inherit it, `guard` would not stop that worker's merge, and only its brief would.
+  - The other way, a proof that he set the mark which a script can read, was not chosen. No such proof exists today.
 - **What does not hold the mark.** Less holds it than holds the fixed word of a session.
-  - Only a sentence keeps the run from setting it. The run edits the lines of the list (Honey Do's prompt). An agent that can write to the list, or to Todoist, which the list syncs with, can write the tag. So Honey Do's prompt must say that the run never writes, copies or moves the mark, and never asks another agent to.
+  - Only a sentence keeps the run from setting it. The run edits the lines of the list (Honey Do's prompt). An agent that can write to the list, or to Todoist, which the list syncs with, can write the tag, or a comment that holds it. So Honey Do's prompt must say that the run never writes, copies or moves the mark, on a line or in a comment, and never asks another agent to.
   - The mark names no pull request. Which pull request belongs to a task rests on the run's own records.
   - What stays in front of every merge: the script for Codex's approval, and the conditions of today.
-- **What changes, and where.** In this repository: nothing beyond the switch of the design above. In Honey Do's prompt: the part on merging gets the mark as one more condition. That is a job of its own, outside this repository. It was not done with this document.
+- **What changes, and where.** In this repository: the switch of the design above, with a name of its own for the merge rule and the test that a worker does not inherit its switch. In Honey Do's prompt: the part on merging gets the mark, on the line or in a comment, as one more condition, and it no longer merges a pull request of a task with no mark. That is a job of its own, outside this repository. It was not done with this document, and until it is done the run merges as it does today.
 
-**What is still open.** For points 1 to 4, this design again takes the reading in which fewer merges happen with nobody asked. Point 5 is the one place where it does not.
+**What his answers left open, and what he answered.** His answers above left five more points. They were put to him on 20 December 2026 as five questions, one task in Todoist for each, each with its options. He answered each between 23:31 and 23:37 UTC on the same day, as a comment on its task. For points 1 to 4 he took the option in which fewer merges happen with nobody asked. Point 5 is the one place where he did not. This document calls these the second answers, and the five points of "What his words left open, and what he answered" the first answers.
 
-1. **Whether the reading of point 1 is what he meant,** and the name of the tag.
-2. **Whether the mark replaces his answer of 19 December.** That answer lets the run merge every approved pull request in the three repositories, marked or not. This design: the mark replaces it, so the run does not merge a task with no mark. The reason is point 2, where off holds everywhere, and decision 9, where the switch is off unless he turns it on. If he wants the answer of 19 December to stand beside the mark, the mark decides nothing in those three repositories.
-3. **How the run's merge passes `guard`** once the rule denies. This design: it does not, until the plan chooses one of the two ways above.
-4. **A session he types in that hands the job to workers.** This design: the fixed word still ends with its turn, so that session does not merge what the workers open. Option B for such a session, a grant that lives until one merge or 24 hours, is not designed here.
-5. **Whether the mark gets a limit of time.** This design: none, for the reason above. A limit of 24 hours, as option B named it, would mean fewer merges and more pull requests that come back to him.
+1. **Is the reading of his first answer right, and the name of the tag?** The question as it was put: "Merge switch: is the reading right — a tag #auto-merge on a Honey Do task, and /ad:task --merge in a session you type in?"
+   - **A.** Yes, as written.
+   - **B.** Another name for the tag.
+   - **C.** Something else.
+   - **His answer, whole:** "A and add a label for that in todoist"
+   - **Decided, 20 December 2026: A.**
+   - **What follows.** The reading of point 1 of his first answers is his. The tag is `#auto-merge`, and it is also a label in Todoist, `auto-merge`. That label was made on 20 December, after this answer.
+2. **Does the mark replace his answer of 19 December?** That answer lets the run merge every approved pull request in the three repositories, marked or not. The question as it was put: "Merge switch: does the #auto-merge tag replace your 19 December rule that the run merges every approved PR in QADaddy, agenticDaddy and streamDaddy?"
+   - **A.** It replaces it. Only a marked task merges by itself.
+   - **B.** Both stand. Then the mark decides nothing in those three repositories.
+   - **His answer, whole:** "A, and also I could add the tag to an answered question via todoist comment like this #auto-merge"
+   - **Decided, 20 December 2026: A.**
+   - **What follows.** The run does not merge the pull request of a task with no mark. The second half of his answer is a second way to set the mark: "The mark in an answer" above. How this document reads it is unverified (7.2).
+3. **How does the run's merge pass `guard` once the rule denies?** The question as it was put: "Merge switch: once guard denies merges, how does the Honey Do run's merge get through?"
+   - **A.** A narrow switch: the merge rule is off for the Honey Do automation, where that automation is started. A test proves that a worker does not inherit it. The run's prompt holds the rule of the tag.
+   - **B.** Nothing, until a script can prove that he set the tag. He merges by hand.
+   - **His answer, whole:** "A"
+   - **Decided, 20 December 2026: A.**
+   - **What follows.** "What `guard` does in that run" above.
+4. **In a session he types in that hands a job to workers, does `--merge` outlive its turn?** The question as it was put: "Merge switch: in a session you type in that hands a job to workers, should --merge outlive its turn?"
+   - **A.** No. It ends with the turn.
+   - **B.** Yes, until one merge or 24 hours.
+   - **His answer, whole:** "A"
+   - **Decided, 20 December 2026: A.**
+   - **What follows.** The design of the fixed word stands as written: such a session does not merge what the workers open. Option B is not designed.
+5. **Does the mark expire after a time?** The question as it was put: "Merge switch: does the #auto-merge tag expire after a time?"
+   - **A.** No. It holds while the task is open.
+   - **B.** After 24 hours.
+   - **His answer, whole:** "A"
+   - **Decided, 20 December 2026: A.**
+   - **What follows.** "How long it lasts" above. A limit of 24 hours would have meant fewer merges and more pull requests that come back to him.
 
 ### 7.2 What is not verified
 
@@ -1041,6 +1073,7 @@ Each of these is unverified.
 - **Which paths and names of GitHub's API merge a pull request.** Not looked up.
 - **That a job with a pull request stays one turn** in an Orca chat, with the waits of `/ad:pr` inside it. Not tried.
 - **How often an agent tried to merge.** `guard` does not look at `gh` today, so the observe log holds no such line.
-- **That the design of the switch is what he meant.** He answered the five points that were put to him (7.1). He has not read the design itself. His answer to the first point names no letter: that it means option B, and the mark on a Honey Do task as 7.1 designs it, is a reading. 7.1 names five points that are still open.
-- **What this document says about Honey Do.** It was read in the prompt of that automation on this Mac on 20 December. The file is outside the repository, and a later version may say something else. No run was watched. The tag `#auto-merge` is in no file yet.
-- **That a worker does not inherit a switch of the run that started it.** Not tried. The first of the two ways in 7.1 to let a Honey Do run's merge pass `guard` rests on it.
+- **That the design of the switch is what he meant.** He answered the ten points that were put to him in two rounds (7.1), and he confirmed the reading of his first answer to point 1: a tag `#auto-merge` on a Honey Do task, and `/ad:task --merge` in a session he types in. Nothing shows that he has read the rest of the design.
+- **What this document says about Honey Do.** It was read in the prompt of that automation on this Mac on 20 December. The file is outside the repository, and a later version may say something else. No run was watched. The tag `#auto-merge` is in no file yet. The label `auto-merge` exists in Todoist since 20 December.
+- **That a worker does not inherit a switch of the run that started it.** Not tried. The way he chose in 7.1 to let a Honey Do run's merge pass `guard` rests on it, and the plan of the merge rule holds a test for it.
+- **That the mark in an answer means what 7.1 reads into it.** His words were "also I could add the tag to an answered question via todoist comment like this #auto-merge" (7.1, second answers, point 2). That a comment with the tag on the answer to a question marks the task that the question is about is a reading of those words. Nobody has asked him about it yet.
