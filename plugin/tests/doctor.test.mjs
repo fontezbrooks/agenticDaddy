@@ -2,7 +2,7 @@
 // and nothing changed. Every test runs the real CLI with its own HOME.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { join, basename } from 'node:path';
+import { join, basename, relative } from 'node:path';
 import { chmodSync, cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { PLUGIN, ad, dispatch, env, fixture, gitRepo, snapshot, tmp, write, writeState, SESSION } from './helpers.ts';
@@ -77,7 +77,7 @@ test('the hooks line runs the registered command, and fails when guard does not 
   // Without guard the dispatcher denies every command. Catches: that fallback taken for a guard that works.
   for (const [file, text] of [['hooks/dispatch.ts', 'this is no module'], ['hooks/rules/guard.ts', "export const reasonToRefuseCheck = () => null;\nexport default () => { throw new Error('broken'); };\n"]]) {
     const copy = join(tmp(), 'plugin');
-    cpSync(PLUGIN, copy, { recursive: true, filter: (path) => !path.includes('tests') });
+    cpSync(PLUGIN, copy, { recursive: true, filter: (path) => !relative(PLUGIN, path).includes('tests') });
     writeFileSync(join(copy, file), text);
     const r = spawnSync(process.execPath, [join(copy, 'bin', 'ad.ts'), 'doctor'], { cwd: repo, env: env(tmp()), encoding: 'utf8' });
     assert.equal(r.status, 1, r.stdout + r.stderr);
