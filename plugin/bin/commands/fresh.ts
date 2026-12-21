@@ -24,11 +24,14 @@ const ORIGIN = "origin/";
 // Each git call names the remote-tracking branch in full: git takes a tag or a local branch called
 // origin/<default> before it.
 const TRACKING = "refs/remotes/origin/";
+const HEADS = "refs/heads/";
 const IN_PROGRESS_FILES = ["MERGE_HEAD", "rebase-merge", "rebase-apply"];
 // Options that win over the person's config (branch.<name>.mergeOptions, merge.*): the merge ends in
 // a commit, and git refuses where it would overwrite an ignored file, which it does by default.
 const MERGE_ALWAYS = ["--commit", "--no-squash", "--no-overwrite-ignore"];
 const MOST_NAMED = 5;
+// A tree id, SHA-1 or SHA-256.
+const OBJECT_ID = /^[\da-f]{40}(?:[\da-f]{24})?$/u;
 const COUNTS = /^(?<ahead>\d+)\s+(?<behind>\d+)$/u;
 // What JSON leaves as it is but could still end a line or hide text: C1 controls, format characters
 // such as a right-to-left override, and the line and paragraph separators.
@@ -260,11 +263,28 @@ const trackedOf = (top: string, files: readonly string[]): Set<string> =>
         )
       );
 
-// The paths origin/<default> adds that are already in the work tree, untracked or ignored, and the
-// files that stand where it adds a folder. git's ort merge writes over an ignored file even with
+// The tree a merge would leave, worked out by git without touching a file. It differs from origin's
+// tip: a file of origin can land in a folder this branch renamed. Exit 1 is a conflict, and the tree
+// is still given, conflict markers and all, as the merge would write it.
+const mergeResult = (s: Standing): { tree: string } | { why: string } => {
+  const run = git(s.top, [
+    "merge-tree",
+    "--write-tree",
+    "-z",
+    "--name-only",
+    "--no-messages",
+    "HEAD",
+    `${TRACKING}${s.base}`,
+  ]);
+  const [tree = ""] = run.out.split("\0");
+  return OBJECT_ID.test(tree) ? { tree } : { why: run.why };
+};
+
+// The paths that moving to `target` adds that are already in the work tree, untracked or ignored, and
+// the files that stand where it adds a folder. git's ort merge writes over an ignored file even with
 // --no-overwrite-ignore (git 2.56), and deletes an ignored file where it makes a folder, so this
 // looks first, for both ways of moving. A tracked file there is git's to replace: origin deleted it.
-const inTheWay = (s: Standing): string[] => {
+const inTheWay = (s: Standing, target: string): string[] => {
   const added = namesOf(
     git(s.top, [
       "diff",
@@ -273,7 +293,7 @@ const inTheWay = (s: Standing): string[] => {
       "--no-renames",
       "--diff-filter=A",
       "HEAD",
-      `${TRACKING}${s.base}`,
+      target,
     ])
   );
   const parents = [...new Set(added.flatMap(parentsOf))].filter((file) =>
@@ -308,11 +328,16 @@ const move = (ctx: CommandContext, s: Standing): string => {
       `${quoted(s.base)} has commits of its own, and the default branch is never merged into`
     );
   }
-  const blocking = inTheWay(s);
+  const way: Way = s.ahead === 0 ? "fast-forward" : "merge";
+  const target =
+    way === "fast-forward" ? { tree: `${TRACKING}${s.base}` } : mergeResult(s);
+  if ("why" in target) {
+    return left(s, `git could not work out the merge first: ${target.why}`);
+  }
+  const blocking = inTheWay(s, target.tree);
   if (blocking.length > 0) {
     return left(s, `untracked files are in the way: ${named(blocking)}`);
   }
-  const way: Way = s.ahead === 0 ? "fast-forward" : "merge";
   const p = profileNow(ctx);
   if (p !== "standard") {
     return heldBack(ctx, s, way, p);
@@ -345,8 +370,9 @@ const stand = (top: string, base: string): Standing | GitRun => {
   if (!counts) {
     return counted;
   }
-  const on = git(top, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
-  const branch = on.isOk ? on.out.trim() : null;
+  // In full: --short gives heads/<name> when a tag <name> is there too.
+  const on = git(top, ["symbolic-ref", "--quiet", "HEAD"]).out.trim();
+  const branch = on.startsWith(HEADS) ? on.slice(HEADS.length) : null;
   return {
     top,
     base,

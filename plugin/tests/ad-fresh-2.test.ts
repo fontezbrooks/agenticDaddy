@@ -469,3 +469,75 @@ test("a tag named origin/trunk does not hide that origin/HEAD names trunk", () =
     `Fresh: "feat", was 1 behind "origin/trunk": fast-forwarded.`,
   ]);
 });
+
+// Catches: an in-the-way check that looks at origin's paths only, while git's merge puts origin's
+// old/b into new/, the folder this branch renamed old/ to, and writes over an ignored new/b there.
+// Found on edccb9a by Codex review.
+test("FB4: an ignored file where the merge puts an incoming file of a renamed folder stays", () => {
+  const origin = makeOrigin();
+  const seed = clone(origin);
+  commitFile(seed, "old/a.txt", "a\n");
+  git(seed, "push", "-q", "origin", "main");
+  const work = clone(origin);
+  git(work, "switch", "-q", "-c", "feat");
+  git(work, "mv", "old", "new");
+  git(work, "commit", "-qm", "rename old to new");
+  const own = head(work);
+  advance(origin, 1, () => "old/b.txt");
+  write(nodePath.join(work, ".git", "info", "exclude"), "new/b.txt\n");
+  write(nodePath.join(work, "new", "b.txt"), "mine\n");
+  const { last } = fresh(work);
+  assert.equal(head(work), own);
+  assert.equal(isMerging(work), false);
+  assert.equal(
+    readFileSync(nodePath.join(work, "new", "b.txt"), "utf-8"),
+    "mine\n"
+  );
+  assert.equal(
+    last,
+    `Fresh: "feat", was 1 behind "origin/main": left as it was (untracked files are in the way: "new/b.txt").`
+  );
+});
+
+// Catches: symbolic-ref --short HEAD, which gives heads/main beside a tag named main, so the default
+// branch with commits of its own is merged into. Found on edccb9a by Codex review.
+test("FB7: a tag named main does not hide that HEAD is on the default branch", () => {
+  const origin = makeOrigin();
+  const work = clone(origin);
+  git(work, "tag", "main");
+  const own = commitFile(work, "src/b.ts", "b\n");
+  advance(origin, 1);
+  const { last } = fresh(work);
+  assert.equal(head(work), own);
+  assert.equal(
+    last,
+    `Fresh: "main", was 1 behind "origin/main": left as it was ("main" has commits of its own, and the default branch is never merged into).`
+  );
+});
+
+// Catches: a merge started although git could not say where its files land (a git older than 2.38
+// has no merge-tree --write-tree), so an ignored file there could be written over.
+test("FB5: when git can't work out the merge first, nothing moves and git's reason is given", () => {
+  const origin = makeOrigin();
+  const work = clone(origin);
+  git(work, "switch", "-q", "-c", "feat");
+  const own = commitFile(work, "src/b.ts", "b\n");
+  advance(origin, 1);
+  const bin = tmp("ad-oldgit-");
+  const real = git(work, "--exec-path").trim();
+  chmodSync(
+    write(
+      nodePath.join(bin, "git"),
+      `#!/bin/sh\nfor a in "$@"; do [ "$a" = merge-tree ] && { echo "fatal: no --write-tree here" >&2; exit 128; }; done\nexec '${real}/git' "$@"\n`
+    ),
+    0o755
+  );
+  const { last } = fresh(work, {
+    extra: { PATH: `${bin}${nodePath.delimiter}${process.env.PATH ?? ""}` },
+  });
+  assert.equal(head(work), own);
+  assert.equal(
+    last,
+    `Fresh: "feat", was 1 behind "origin/main": left as it was (git could not work out the merge first: git said "fatal: no --write-tree here").`
+  );
+});
