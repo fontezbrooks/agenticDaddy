@@ -330,3 +330,79 @@ test('env -S puts its words where it stood, so the words after it still reach th
   assert.equal(guard("env -S 'git reset' --hard", dirty).allowed, false);
   assert.equal(guard("env -S 'git reset' --hard", clean).allowed, true);
 });
+
+// --- the options of sudo and command ---
+// sudo's options that take a value, from the man page of sudo 1.9.17p2 (macOS): -C -D -g -p -R -T
+// -U -u and their long forms, --host, and -r and -t of a sudo built with SELinux. command takes -p,
+// -v and -V, none with a value. Found by the guard worker of PR 46.
+
+// Each command, beside the bare command whose reason it must give.
+const SUDO_COMMAND_DENY = [
+  ['sudo -u root', 'sudo -u root git push --force origin main', 'git push --force origin main'],
+  ['sudo -E -u root', 'sudo -E -u root git push -f origin main', 'git push -f origin main'],
+  ['sudo --user=root', 'sudo --user=root git push --force origin main', 'git push --force origin main'],
+  ['command -p', 'command -p git push --force origin main', 'git push --force origin main'],
+  ['sudo --user root, the value in the next word', 'sudo --user root git push --force origin main', 'git push --force origin main'],
+  ['sudo -uroot, the value attached', 'sudo -uroot git push --force origin main', 'git push --force origin main'],
+  ['sudo -Eu root, the option with the value last in a group', 'sudo -Eu root git push --force origin main', 'git push --force origin main'],
+  ['sudo with each short option that takes a value', 'sudo -C 3 -g wheel -p pw -R / -r role -t type -T 60 -U bob -u root git push --force origin main', 'git push --force origin main'],
+  ['sudo with each long option that takes a value', 'sudo --close-from=3 --group wheel --prompt=pw --chroot / --role=role --type type --command-timeout=60 --other-user bob --host=box git push --force origin main', 'git push --force origin main'],
+  ['sudo with an abbreviated long option', 'sudo --us root git push --force origin main', 'git push --force origin main'],
+  ['sudo with options that take no value', 'sudo -A -B -b -E -H -i -k -N -n -P -S -s git push --force origin main', 'git push --force origin main'],
+  ['sudo --preserve-env=list', 'sudo --preserve-env=PATH,HOME git push --force origin main', 'git push --force origin main'],
+  ['sudo -u root --', 'sudo -u root -- git push --force origin main', 'git push --force origin main'],
+  ['sudo -u root with an assignment after its options', 'sudo -u root GIT_TRACE=1 git push --force origin main', 'git push --force origin main'],
+  ['command -p behind sudo -u', 'sudo -u root command -p git push --force origin main', 'git push --force origin main'],
+  ['sudo -u behind timeout', 'timeout 5 sudo -u root git push --force origin main', 'git push --force origin main'],
+  ['sudo -g in the string of env -S', 'env -S "sudo -g wheel git push --force origin main"', 'git push --force origin main'],
+  ['an assignment and then an option in the string of env -S, read as before', "env -S 'X=1 -i git push' --force origin main", 'git push --force origin main'],
+  ['sudo -u with a commit --no-verify', 'sudo -u root git commit --no-verify -m "x"', 'git commit --no-verify -m "x"'],
+  ['sudo -u with a commit with AI attribution', 'sudo -u root git commit -m "x" -m "Generated with Claude Code"', 'git commit -m "x" -m "Generated with Claude Code"'],
+  ['sudo -u root rm -rf /', 'sudo -u root rm -rf /', 'rm -rf /'],
+];
+
+// Catches: guard reading an option of sudo or command, or its value, as the command.
+for (const [name, wrapped, bare] of SUDO_COMMAND_DENY) {
+  test(`denies behind sudo or command: ${name}, with the reason of the bare command`, () => {
+    const r = guard(wrapped);
+    assert.equal(r.allowed, false);
+    assert.equal(r.reason, guard(bare).reason);
+  });
+}
+
+const SUDO_COMMAND_ALLOW = [
+  ['sudo -u root git status', 'sudo -u root git status'],
+  ['command -p git status', 'command -p git status'],
+  ['command -v git', 'command -v git'],
+  ['command -V git', 'command -V git'],
+  ['command -v before a denied command, which only prints where its programs are', 'command -v git push --force origin main'],
+  ['command -pv, the -v in a group', 'command -pv git push --force origin main'],
+  ['sudo -u root, to a feature branch', 'sudo -u root git push --force origin feat/x'],
+  ['sudo alone', 'sudo'],
+  ['sudo -u root with no command', 'sudo -u root'],
+  ['command alone', 'command'],
+];
+
+// Catches: a skip that eats the command's own words, and command -v read as running its words.
+for (const [name, command] of SUDO_COMMAND_ALLOW) {
+  test(`allows behind sudo or command: ${name}`, () => assert.equal(guard(command).allowed, true));
+}
+
+// Catches: a sudo option with which sudo runs no command (it lists, edits a file, prints or
+// forgets) read as a flag, so the words after it are judged as a command that runs.
+test('sudo options that run no command leave the words after them unjudged', () => {
+  for (const option of ['-l', '--list', '-e', '--edit', '-v', '--validate', '-V', '--version', '-K', '--remove-timestamp', '-h', '--help', '-u root -l', '-nl']) {
+    assert.equal(guard(`sudo ${option} git push --force origin main`).allowed, true, option);
+  }
+});
+
+// Catches: sudo -D ignored, and sudo -C (the lowest file descriptor to close) read as a folder
+// the way env -C is.
+test('sudo -D <dir> is checked against that directory, and sudo -C is not a directory', () => {
+  assert.equal(guard(`sudo -D ${dirty} git reset --hard`, clean).allowed, false);
+  assert.equal(guard(`sudo --chdir=${dirty} git clean -fd`, clean).allowed, false);
+  assert.equal(guard(`sudo -D ${clean} git reset --hard`, dirty).allowed, true);
+  const outer = gitRepo();
+  gitRepo(join(outer, '3'));
+  assert.equal(guard('sudo -C 3 git reset --hard', outer).allowed, false, 'runs in outer, which holds the untracked 3/');
+});
