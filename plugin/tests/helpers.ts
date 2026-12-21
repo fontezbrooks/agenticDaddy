@@ -37,6 +37,19 @@ export const must = <T>(value: T | null | undefined, what: string): T => {
   return value;
 };
 
+// The name or path of a result that has them only when it worked (a save, a switch), read without a
+// cast: a test that gets the other kind of result fails here and shows it, where the plain
+// JavaScript read undefined.
+const fieldOf = (result: object, key: "name" | "path"): string => {
+  const value: unknown = key in result ? Reflect.get(result, key) : undefined;
+  if (typeof value !== "string") {
+    throw new TypeError(`Expected a ${key} in ${JSON.stringify(result)}.`);
+  }
+  return value;
+};
+export const nameOf = (result: object): string => fieldOf(result, "name");
+export const pathOf = (result: object): string => fieldOf(result, "path");
+
 export const tmp = (prefix = "ad-"): string =>
   realpathSync(mkdtempSync(path.join(tmpdir(), prefix)));
 

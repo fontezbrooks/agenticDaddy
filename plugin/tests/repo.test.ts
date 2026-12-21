@@ -33,10 +33,6 @@ const JAVASCRIPT = [
   "plugin/tests/golden.test.mjs",
   "plugin/tests/handoff.test.mjs",
   "plugin/tests/hooks-config.test.mjs",
-  "plugin/tests/learn-brief.test.mjs",
-  "plugin/tests/learn-rule.test.mjs",
-  "plugin/tests/learn-worker.test.mjs",
-  "plugin/tests/learned.test.mjs",
   "plugin/tests/live-judges.test.mjs",
   "plugin/tests/live/budget.mjs",
   "plugin/tests/live/cases.mjs",
@@ -55,11 +51,9 @@ const JAVASCRIPT = [
 ];
 
 const MAX_LINES = 800;
-// Over the limit today. Step 8 splits both by moving whole tests.
-const LONG = new Map([
-  ["plugin/tests/learn-worker.test.mjs", 845],
-  ["plugin/tests/learned.test.mjs", 898],
-]);
+// A file over the limit, with the lines it may keep. Step 8 split the last two (learn-worker and
+// learned) by moving whole tests, so none is left.
+const LONG = new Map<string, number>();
 const DEV_DEPENDENCIES = new Map([
   ["@types/node", "26.6.12"],
   ["husky", null],
