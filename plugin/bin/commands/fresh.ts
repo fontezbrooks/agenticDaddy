@@ -20,6 +20,9 @@ import type { CommandContext } from "./context.ts";
 const FETCH_LIMIT_MS = 20_000;
 const FALLBACK = "main";
 const ORIGIN = "origin/";
+// Each git call names the remote-tracking branch in full: git takes a tag or a local branch called
+// origin/<default> before it.
+const TRACKING = "refs/remotes/origin/";
 const IN_PROGRESS_FILES = ["MERGE_HEAD", "rebase-merge", "rebase-apply"];
 // Options that win over the person's config (branch.<name>.mergeOptions, merge.*): the merge ends in
 // a commit, and git refuses where it would overwrite an ignored file, which it does by default.
@@ -162,7 +165,7 @@ const fastForward = (s: Standing): string => {
     "--ff-only",
     ...MERGE_ALWAYS,
     "--quiet",
-    `${ORIGIN}${s.base}`,
+    `${TRACKING}${s.base}`,
   ]);
   return run.isOk ? done(s, "fast-forwarded") : left(s, run.why);
 };
@@ -195,7 +198,7 @@ const merge = (s: Standing): string => {
     ...MERGE_ALWAYS,
     "--no-edit",
     "--quiet",
-    `${ORIGIN}${s.base}`,
+    `${TRACKING}${s.base}`,
   ]);
   if (run.isOk) {
     return done(s, "merged");
@@ -235,7 +238,7 @@ const inTheWay = (s: Standing): string[] =>
       "--no-renames",
       "--diff-filter=A",
       "HEAD",
-      `${ORIGIN}${s.base}`,
+      `${TRACKING}${s.base}`,
     ])
   ).filter((file) => existsSync(path.join(s.top, file)));
 
@@ -292,7 +295,7 @@ const stand = (top: string, base: string): Standing | GitRun => {
     "rev-list",
     "--left-right",
     "--count",
-    `HEAD...${ORIGIN}${base}`,
+    `HEAD...${TRACKING}${base}`,
   ]);
   const counts = counted.out.trim().match(COUNTS)?.groups;
   if (!counts) {
@@ -329,7 +332,7 @@ const fresh = (ctx: CommandContext, isCount: boolean): string[] => {
       "fetch",
       "--quiet",
       "origin",
-      `+refs/heads/${base.name}:refs/remotes/${ORIGIN}${base.name}`,
+      `+refs/heads/${base.name}:${TRACKING}${base.name}`,
     ],
     fetchLimit()
   );

@@ -371,3 +371,26 @@ test("FB5: while another git holds the index, neither a fast-forward nor a merge
     );
   }
 });
+
+// Catches: a tag or a branch named origin/main that git takes before the remote-tracking branch, so
+// a branch that is behind is called current, counted wrong, or moved to the old commit. Found on
+// d6738f7 by Codex review.
+test("a tag or a local branch named origin/main does not stand in for the remote-tracking branch", () => {
+  for (const kind of ["tag", "branch"]) {
+    const origin = makeOrigin();
+    const work = clone(origin);
+    git(work, kind, "origin/main");
+    const tip = advance(origin, 1);
+    assert.equal(
+      fresh(work, { args: ["--count"] }).last,
+      `Fresh: "main" is 1 behind and 0 ahead of "origin/main".`,
+      kind
+    );
+    assert.equal(
+      fresh(work).last,
+      `Fresh: "main", was 1 behind "origin/main": fast-forwarded.`,
+      kind
+    );
+    assert.equal(head(work), tip, kind);
+  }
+});
