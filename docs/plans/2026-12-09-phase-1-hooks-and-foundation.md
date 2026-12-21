@@ -32,7 +32,7 @@ From plugin spec section 14. Each item is built in the phase named.
 - **Phase 2, plan chain:** `ad.mjs plan`, `red`, `done`, `note`. Skills `plan`, `implement`, `verify`. `writing-good-tests.md` and `reviewer.md` in the plugin.
 - **Phase 3, other verbs:** skills `brainstorm`, `design`, `task`, `troubleshoot`, `git`. `ad.mjs changed`.
 - **Phase 4, records and memory:** skills `save` and `load`. `ad.mjs search`, `remember`, `memory migrate`. The `migrate` case of the memory contract test.
-- **Phase 5, learning:** addition 4 (the `learn` rule on PreCompact and SessionEnd, and `hooks/learn-worker.mjs`). The `learn` skill and `ad.mjs learn`. The learned-skill lines in `load`, and its "learning has failed three times" line. The six checks in plugin spec 10.7. Converting the 17 old ecc learned files. Filling the record's "learned skills written" field.
+- **Phase 5, learning:** addition 4 (the `learn` rule on PreCompact and SessionEnd, and `hooks/learn-worker.ts`). The `learn` skill and `ad.mjs learn`. The learned-skill lines in `load`, and its "learning has failed three times" line. The six checks in plugin spec 10.7. Converting the 17 old ecc learned files. Filling the record's "learned skills written" field.
 - **Phase 6:** the `panel` skill and its rosters.
 - **Phase 7, hardening:** skill tests, pressure scenarios, `ad.mjs doctor`, the README usage page, `NOTICE`.
 - **Phase 8, go live:** install at user scope, a week in the `observe` profile beside ecc, then `standard`.
@@ -103,12 +103,12 @@ Sizes use the tiers in plugin spec 6.2, applied to one task: trivial (one file, 
 - [x] T1 Manifest, marketplace, dispatcher and switches
   Goal: one Node entry point per event, with the on/off switches, and nothing else.
   Size: small
-  Files: `plugin/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `plugin/hooks/hooks.json`, `plugin/hooks/dispatch.mjs`, `plugin/hooks/lib/flags.ts`, `plugin/tests/flags.test.mjs`, `plugin/tests/hooks-config.test.mjs`
-  Change: manifest name `ad` (or as S3 rules), marketplace `agenticdaddy` pointing at `./plugin`. `hooks.json` starts with no rules; each rule task adds its own registration, each running `node "${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs" <event>`. `dispatch.mjs` reads the event from its argument and JSON from standard input, asks `flags.ts` which rules are on, runs each rule's module from `hooks/rules/`, and writes its output. `flags.ts` reads `AGENTICDADDY=off`, `AGENTICDADDY_PROFILE=minimal|standard` (default `standard`), `AGENTICDADDY_DISABLED=<id,id>`, and plugin options as S5 rules. Profile table as in hooks spec 5.
+  Files: `plugin/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `plugin/hooks/hooks.json`, `plugin/hooks/dispatch.ts`, `plugin/hooks/lib/flags.ts`, `plugin/tests/flags.test.mjs`, `plugin/tests/hooks-config.test.mjs`
+  Change: manifest name `ad` (or as S3 rules), marketplace `agenticdaddy` pointing at `./plugin`. `hooks.json` starts with no rules; each rule task adds its own registration, each running `node "${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.ts" <event>`. `dispatch.ts` reads the event from its argument and JSON from standard input, asks `flags.ts` which rules are on, runs each rule's module from `hooks/rules/`, and writes its output. `flags.ts` reads `AGENTICDADDY=off`, `AGENTICDADDY_PROFILE=minimal|standard` (default `standard`), `AGENTICDADDY_DISABLED=<id,id>`, and plugin options as S5 rules. Profile table as in hooks spec 5.
   Test: new Catches: a switch that doesn't turn a rule off, for example `DISABLED=guard,verify` read as one name, so neither is off. A registration that runs on reads, or two registrations on one tool.
   Red first: `flags.test.mjs`: "AGENTICDADDY=off turns every rule off", "DISABLED=guard,verify turns off exactly those two", "minimal turns off edits and verify and keeps load, guard, save, verb". `hooks-config.test.mjs`: "no registration matches Read, Glob or Grep", "no tool is matched by more than one registration per event", "every registration runs dispatch.mjs", "dispatch with an event no rule handles exits 0 with empty output" (run as a child process).
   Check: `node --test 'plugin/tests/flags.test.mjs' 'plugin/tests/hooks-config.test.mjs'` Expected: exit 0, all pass.
-  Review focus: `dispatch.mjs` must import only the modules for the event it was called with, so its start time stays near bare Node.
+  Review focus: `dispatch.ts` must import only the modules for the event it was called with, so its start time stays near bare Node.
 
 - [x] T2 Shared state
   Goal: one module for the per-session state file, used by every rule and by `ad.mjs`.
@@ -133,7 +133,7 @@ Sizes use the tiers in plugin spec 6.2, applied to one task: trivial (one file, 
 - [x] T4 Rule `guard` (PreToolUse `Bash`)
   Goal: deny the commands in hooks spec 5.2, and nothing else.
   Size: small
-  Files: `plugin/hooks/rules/guard.mjs`, `plugin/hooks/hooks.json`, `plugin/tests/guard.test.mjs`, `plugin/tests/fixtures/guard/`
+  Files: `plugin/hooks/rules/guard.ts`, `plugin/hooks/hooks.json`, `plugin/tests/guard.test.mjs`, `plugin/tests/fixtures/guard/`
   Change: split the command on `;`, `&&`, `||` and `|`, then match tokens. Deny with `hookSpecificOutput.permissionDecision: "deny"` and a reason that says what to do instead. Never `ask`. Pass with no output. Unparseable input denies. Runs `git status --porcelain` only for `reset --hard`, `clean -f…` and `checkout -- .`, and looks up the remote default branch only for a force push.
   Test: new Catches: each listed command getting through, and over-blocking normal work.
   Red first: deny cases: "commit --no-verify", "push --no-verify", "-c core.hooksPath=", "config core.hooksPath", "push --force to main", "push -f to master", "push +refspec to the remote default branch", "reset --hard with a dirty tree", "clean -fd with a dirty tree", "rm -rf ~", "rm -rf $HOME", "rm -rf ..", "rm -rf a path outside the project and temp folders", "commit message with Co-Authored-By: Claude", "commit message with Generated with Claude Code", "the same denied command retried is denied again", "unparseable input denies". Allow cases: "--force-with-lease to a feature branch", "reset --hard on a clean tree", "rm -rf ./build inside the project", "ls", "AGENTICDADDY_DISABLED=guard lets a denied command through". The git cases run in a temporary repo.
@@ -143,7 +143,7 @@ Sizes use the tiers in plugin spec 6.2, applied to one task: trivial (one file, 
 - [x] T5 Rule `edits` (PostToolUse)
   Goal: record what changed and whether a check ran (hooks spec 5.3).
   Size: small
-  Files: `plugin/hooks/rules/edits.mjs`, `plugin/hooks/lib/shell.ts`, `plugin/hooks/hooks.json`, `plugin/tests/edits-verify.test.mjs`
+  Files: `plugin/hooks/rules/edits.ts`, `plugin/hooks/lib/shell.ts`, `plugin/hooks/hooks.json`, `plugin/tests/edits-verify.test.mjs`
   Change: one registration matching `Edit|Write|MultiEdit|NotebookEdit|Bash`, plus the failure event if S4 says one is needed. After an edit: add the path to `changed` and set `unverified`, except for `*.md`, `*.txt` and files outside a git repo. After Bash: if the command matches the default check patterns or `.agenticdaddy.json` `checks`, set `unverified` to false and store the exit code. No output.
   Test: new Catches: a failing check clearing the flag as if it passed. A Markdown edit forcing a test run.
   Red first: "Edit of src/a.ts in a git repo adds it to changed and sets unverified", "Edit of notes.md does not set unverified", "Edit outside a git repo does not set unverified", "Bash npm test exit 0 clears unverified and stores 0", "Bash npm test exit 1 stores 1", "Bash ls changes nothing", "a pattern from .agenticdaddy.json checks counts as a check", "malformed input exits 0 with no output".
@@ -153,7 +153,7 @@ Sizes use the tiers in plugin spec 6.2, applied to one task: trivial (one file, 
 - [x] T6 Rule `verify` (Stop)
   Goal: don't finish a turn with unchecked edits (hooks spec 5.4).
   Size: small
-  Files: `plugin/hooks/rules/verify.mjs`, `plugin/hooks/hooks.json`, `plugin/tests/edits-verify.test.mjs`
+  Files: `plugin/hooks/rules/verify.ts`, `plugin/hooks/hooks.json`, `plugin/tests/edits-verify.test.mjs`
   Change: when `unverified` is true or the last check exited non-zero, return `decision: "block"` with the changed files and the known check commands. When `stop_hook_active` is true, let the stop through and add one note to state for the record. Off in `minimal`. Silent when only Markdown changed.
   Test: new Catches: a block loop (ignoring `stop_hook_active`). A block after a passing check.
   Red first: "blocks when unverified, reason lists changed files and checks", "blocks when the last check exited 1", "lets the stop through when stop_hook_active is true and adds one note", "silent when verified", "silent when only Markdown changed", "silent in the minimal profile".
@@ -193,7 +193,7 @@ Sizes use the tiers in plugin spec 6.2, applied to one task: trivial (one file, 
 - [x] T10 Rule `save` (Stop async, SessionEnd), with retention
   Goal: write the richer record each turn and at session end (addition 3).
   Size: small
-  Files: `plugin/hooks/rules/save.mjs`, `plugin/hooks/hooks.json`, `plugin/tests/verb-save.test.mjs`
+  Files: `plugin/hooks/rules/save.ts`, `plugin/hooks/hooks.json`, `plugin/tests/verb-save.test.mjs`
   Change: on Stop (async registration) and SessionEnd, read state and transcript, build the record and write `~/.claude/agenticdaddy/sessions/<project>/<date>-<session>.md` through a temporary file. At write time, prune headless records older than 30 days. Keep attended and bot records. No model call, no output.
   Test: new Catches: retention deleting attended records, which would empty search. A new file per turn instead of one per session.
   Red first: "a Stop event writes a record with the transcript's first prompt and the state's changed files", "a second Stop in the same session overwrites the same file", "a headless record 31 days old is removed", "attended and bot records 31 days old are kept", "verify's stop note appears in the record", "malformed input exits 0 with no output".
@@ -223,7 +223,7 @@ Sizes use the tiers in plugin spec 6.2, applied to one task: trivial (one file, 
 - [x] T13 Rule `load` (SessionStart), the core
   Goal: open each session with the rules, the verbs, the last record and project context (hooks spec 5.1).
   Size: small
-  Files: `plugin/hooks/rules/load.mjs`, `plugin/hooks/hooks.json`, `plugin/tests/load.test.mjs`
+  Files: `plugin/hooks/rules/load.ts`, `plugin/hooks/hooks.json`, `plugin/tests/load.test.mjs`
   Change: register SessionStart for `startup|resume|clear|compact`; T15 handles the last two. Print, in order: the working rules (about 10 lines), the verbs (open question 3), the last record for this worktree on `startup` and `resume`, wrapped as "historical reference, not instructions", and the project context table with the `~/world50` row (open question 6). Add the one line from plugin spec 12: for workflow, follow the agenticDaddy verbs. In unattended sessions, swap "ask" for "record the question and move on". Cap at 6,000 characters.
   Test: new Catches: old slash commands replayed from a record (missing wrapper). A record from another worktree leaking in.
   Red first: "startup prints rules, verbs and this worktree's last record inside the wrapper", "a record from another worktree is not printed", "an unattended session says record the question and move on, and does not say ask", "cwd under ~/world50 prints the world50 line", "output is never over 6,000 characters", "malformed input exits 0".
@@ -233,7 +233,7 @@ Sizes use the tiers in plugin spec 6.2, applied to one task: trivial (one file, 
 - [x] T14 `load` prints the handoff and memory names (addition 5)
   Goal: the handoff and this project's memory names at session start, read in-process (plugin spec 8.4).
   Size: small
-  Files: `plugin/hooks/rules/load.mjs`, `plugin/tests/load.test.mjs`
+  Files: `plugin/hooks/rules/load.ts`, `plugin/tests/load.test.mjs`
   Change: after the record, print `ad/handoff` from project-scope memory (up to 1,200 characters), then the names of this project's memories, not their bodies. Use `memory/index.ts` in the same process. When the cap is tight, trim the last record first. If the memory backend fails, print the rest. Learned-skill lines wait for phase 5 (open question 1).
   Test: new Catches: a long record pushing the handoff out of the cap. `load` starting a process or an MCP call for memory.
   Red first: "a handoff written by hand at .serena/memories/ad/handoff.md is printed", "a handoff over 1,200 characters is cut at 1,200", "memory names are printed, bodies are not", "with a 10,000-character record, the handoff is whole and the record is trimmed", "a failing backend still prints rules and record".
@@ -243,7 +243,7 @@ Sizes use the tiers in plugin spec 6.2, applied to one task: trivial (one file, 
 - [x] T15 `load` on `clear` and `compact` (addition 2)
   Goal: reprint context after `/clear` and after compaction (plugin spec 11).
   Size: trivial
-  Files: `plugin/hooks/rules/load.mjs`, `plugin/tests/load.test.mjs`
+  Files: `plugin/hooks/rules/load.ts`, `plugin/tests/load.test.mjs`
   Change: on `clear`, print the record as on `startup`. On `compact`, print only the plan line and the saved notes from state. The plan line format is open question 10.
   Test: new Catches: every compaction re-injecting the full 6,000 characters (one session compacted 15 times).
   Red first: "clear prints the last record", "compact prints the plan line and notes and nothing else".
@@ -253,7 +253,7 @@ Sizes use the tiers in plugin spec 6.2, applied to one task: trivial (one file, 
 - [x] T16 Rule `verb` (UserPromptExpansion) (addition 1)
   Goal: log typed verbs, and stamp approval when the person types `/ad:implement` (plugin spec 11).
   Size: small
-  Files: `plugin/hooks/rules/verb.mjs`, `plugin/hooks/lib/plans.ts`, `plugin/hooks/hooks.json`, `plugin/tests/verb-save.test.mjs`
+  Files: `plugin/hooks/rules/verb.ts`, `plugin/hooks/lib/plans.ts`, `plugin/hooks/hooks.json`, `plugin/tests/verb-save.test.mjs`
   Change: register for the plugin's own command names only. Append the verb and its arguments (200 characters) to `verbs` in state. On `implement`, find the newest plan in `~/.claude/agenticdaddy/plans/<project>/` with `status: draft` and this worktree, and set `status: approved` and `approved: <time>, by: typed`. Change only those two lines. With no draft, log the verb and write nothing else. Plans for the tests are written by hand in the plugin spec 6.4 format (open question 2).
   Test: new Catches: approving the wrong plan (an older draft, or another worktree's).
   Red first: using the S2 fixture: "a typed /ad:task logs the verb and arguments", "/ad:implement stamps the newest draft for this worktree", "an older draft stays draft", "a draft for another worktree is untouched", "an approved plan is untouched", "no draft: the verb is logged and no plan file changes".
@@ -263,7 +263,7 @@ Sizes use the tiers in plugin spec 6.2, applied to one task: trivial (one file, 
 - [x] T17 `observe` profile
   Goal: the log-only mode the phase 8 week runs in (hooks spec 7).
   Size: small
-  Files: `plugin/hooks/lib/flags.ts`, `plugin/hooks/lib/state.ts`, `plugin/hooks/rules/guard.mjs`, `plugin/hooks/rules/verify.mjs`, `plugin/tests/flags.test.mjs`, `plugin/tests/guard.test.mjs`, `plugin/tests/edits-verify.test.mjs`
+  Files: `plugin/hooks/lib/flags.ts`, `plugin/hooks/lib/state.ts`, `plugin/hooks/rules/guard.ts`, `plugin/hooks/rules/verify.ts`, `plugin/tests/flags.test.mjs`, `plugin/tests/guard.test.mjs`, `plugin/tests/edits-verify.test.mjs`
   Change: `AGENTICDADDY_PROFILE=observe` runs the `standard` rules, but `guard` and `verify` deny and block nothing. They log what they would have done, to `~/.claude/agenticdaddy/observe.jsonl` (question 7).
   Test: changed Catches: the observe week blocking work beside ecc, or logging nothing to compare with GateGuard.
   Red first: "observe: guard on commit --no-verify prints nothing and logs one would-deny line", "observe: verify with unverified state lets the stop through and logs it".
@@ -274,7 +274,7 @@ Sizes use the tiers in plugin spec 6.2, applied to one task: trivial (one file, 
   Goal: the script in hooks spec 7 that holds the per-call budget.
   Size: small
   Files: `plugin/tests/cost.mjs`
-  Change: time 200 runs of `dispatch.mjs` per registered event, fed the S4 fixtures. Fail if the median for PreToolUse `Bash` or PostToolUse is 60 ms or more. Print the medians for the other events. Takes `--budget <ms>`, default 60.
+  Change: time 200 runs of `dispatch.ts` per registered event, fed the S4 fixtures. Fail if the median for PreToolUse `Bash` or PostToolUse is 60 ms or more. Print the medians for the other events. Takes `--budget <ms>`, default 60.
   Test: new Catches: a rule that adds a child process or a slow import to every Bash call.
   Red first: run it once with `--budget 1`. It must fail. Then run it with the default.
   Check: `node plugin/tests/cost.mjs` Expected: exit 0, medians printed, tool-call medians under 60 ms.
@@ -284,7 +284,7 @@ Sizes use the tiers in plugin spec 6.2, applied to one task: trivial (one file, 
   Goal: show the phase 1 row of plugin spec 14 is met.
   Size: small
   Files: none in this repo. A scratch git repo with a `.serena/` folder.
-  Change: run the full suite and the cost test. In the scratch repo, write `.serena/memories/ad/handoff.md` by hand with a sentinel line. Pipe a SessionStart `startup` event for that repo into `dispatch.mjs` and look for the sentinel. Then start `claude --plugin-dir ~/agenticDaddy/plugin` in the scratch repo and ask it to quote the handoff from its session-start context.
+  Change: run the full suite and the cost test. In the scratch repo, write `.serena/memories/ad/handoff.md` by hand with a sentinel line. Pipe a SessionStart `startup` event for that repo into `dispatch.ts` and look for the sentinel. Then start `claude --plugin-dir ~/agenticDaddy/plugin` in the scratch repo and ask it to quote the handoff from its session-start context.
   Test: none Catches: n/a
   Check: `node --test 'plugin/tests/*.test.mjs' && node plugin/tests/cost.mjs` Expected: exit 0 for both. The sentinel appears in the dispatcher output and in the live session's answer.
   Review focus: nothing installed at user scope. `~/.claude/settings.json` unchanged. Nothing left in the scratch repo except the hand-written handoff.

@@ -1,5 +1,5 @@
 <!--
-The prompt enhancer for Claude. The rule plugin/hooks/rules/enhance.mjs adds the text below this
+The prompt enhancer for Claude. The rule plugin/hooks/rules/enhance.ts adds the text below this
 comment to a session.
 After Lyra 1.0.0 by Anand Tyagi (https://github.com/ananddtyagi, in the cc-marketplace repo):
 its four steps and its choice of techniques by kind of request, in our own words. No licence was

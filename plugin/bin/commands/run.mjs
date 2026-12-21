@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { parsePlan, setFront } from '../../hooks/lib/plans.ts';
 import { writeAtomic } from '../../hooks/lib/state.ts';
 import { recordCheck } from '../../hooks/lib/checks.ts';
-import { reasonToRefuseCheck } from '../../hooks/rules/guard.mjs';
+import { reasonToRefuseCheck } from '../../hooks/rules/guard.ts';
 import { reasonNotRed, failingLines } from './failure.mjs';
 import { context, findPlan, refuse, oneLine, UsageError, EXIT } from './context.mjs';
 

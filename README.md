@@ -175,7 +175,7 @@ A task is ticked by a script, after the script ran its check. A new test must fa
 
 Node 22.18 or newer, with no packages: the `package.json` at the top is for [formatting and linting](#formatting-and-linting), type checking and the tests only, and isn't part of the plugin. `plugin/package.json` says that the plugin's files are ES modules, and names no package. The commands are skills in Markdown; the rest is hooks and one command line, `ad.mjs`. The code is being ported to TypeScript, which Node runs from 22.18 on with no build.
 
-- **One dispatcher.** Claude Code calls `hooks/dispatch.mjs` for nine events. It runs the parts for that event in order, as the profile and the switches allow (`hooks/lib/flags.ts`).
+- **One dispatcher.** Claude Code calls `hooks/dispatch.ts` for nine events. It runs the parts for that event in order, as the profile and the switches allow (`hooks/lib/flags.ts`).
 - **A hook never fails a session.** Each command in `hooks/hooks.json` ends in `|| true`: when `node` can't run a hook, the tool call goes on. The one at the start of a session says instead, once, that the hooks need Node 22.18 or newer and which Node it found.
 - **The hooks start from a cache.** Each command sets `NODE_COMPILE_CACHE` to `node-compile-cache` in the plugin's data folder (`~/.claude/plugins/data/` for an installed plugin), so Node compiles a hook once and not at every call. Nothing removes old entries: each version adds about 200 KB, and deleting the folder is safe. When the folder can't be made, Node skips the cache and the hooks are only slower.
 - **A script keeps the state, not the model.** `ad.mjs plan new` writes a plan and checks its format and size. `ad.mjs red` records that a new test failed first, and `ad.mjs done` ticks a task only when its check exits 0.
@@ -185,7 +185,7 @@ Node 22.18 or newer, with no packages: the `package.json` at the top is for [for
 ```
 plugin/
   .claude-plugin/plugin.json   version and options: profile, disabled, memory, learn_*
-  hooks/                       hooks.json, dispatch.mjs, rules/ (one file per part), lib/
+  hooks/                       hooks.json, dispatch.ts, rules/ (one file per part), lib/
   bin/ad.mjs, bin/commands/    the command line that the skills and you call
   skills/<name>/SKILL.md       the sixteen commands
   memory/, enhancer/, rules/   memory backends, the enhancer's text, coding-rule packs

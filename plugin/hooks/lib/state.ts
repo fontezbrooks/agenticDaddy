@@ -56,17 +56,17 @@ export interface SessionState {
   readonly activePlan: string | null;
   // when a person typed /ad:task this turn. It approves one standard plan (plugin spec 6.9).
   readonly taskGrant: string | null;
-  // the prompt_id of the turn the last /ad: command was typed in. The grant ends with that turn (rules/verb.mjs).
+  // the prompt_id of the turn the last /ad: command was typed in. The grant ends with that turn (rules/verb.ts).
   readonly taskTurn: string | null;
   // the session ended, and was not resumed
   readonly ended: boolean;
-  // the prompt_id of the last prompt. An Orca event with the same one came during that turn (rules/who.mjs).
+  // the prompt_id of the last prompt. An Orca event with the same one came during that turn (rules/who.ts).
   readonly turn: string | null;
-  // Orca or an automation started the last turn, and no person wrote in it, so nobody reads this session (rules/who.mjs)
+  // Orca or an automation started the last turn, and no person wrote in it, so nobody reads this session (rules/who.ts)
   readonly isAutomation: boolean;
-  // a person typed /ad:brainstorm, and it goes on (rules/verb.mjs)
+  // a person typed /ad:brainstorm, and it goes on (rules/verb.ts)
   readonly isBrainstorming: boolean;
-  // the conversation holds the prompt enhancer's instructions (rules/enhance.mjs)
+  // the conversation holds the prompt enhancer's instructions (rules/enhance.ts)
   readonly isEnhancerSent: boolean;
   // the last prompt went to the enhancer, and its enhanced prompt was not shown yet
   readonly isEnhancing: boolean;
@@ -388,7 +388,7 @@ export const kind = (env: Env = process.env): Kind => {
 
 // The same for a session that has a state, and the one every rule and command asks. The kind the
 // load rule recorded comes first, so a variable put in front of a command changes nothing. An Orca
-// automation has the environment of a chat: there the last prompt decides (rules/who.mjs).
+// automation has the environment of a chat: there the last prompt decides (rules/who.ts).
 export const sessionKind = (
   state: Pick<SessionState, "kind" | "isAutomation"> | null | undefined,
   env: Env = process.env

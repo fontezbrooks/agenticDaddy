@@ -135,7 +135,7 @@ export const writeLearn = (
 
 // --- telling a person ---
 
-// One small file for each skill a person has not been told about yet. rules/tell.mjs reads and removes it.
+// One small file for each skill a person has not been told about yet. rules/tell.ts reads and removes it.
 export const noticesDir = (env: Env = process.env): string =>
   path.join(root(env), "learned-new");
 

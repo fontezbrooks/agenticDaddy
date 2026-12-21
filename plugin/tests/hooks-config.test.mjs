@@ -15,7 +15,7 @@ const matches = (reg, tool) => new RegExp(`^(?:${reg.matcher ?? '.*'})$`).test(t
 const CACHE = 'NODE_COMPILE_CACHE="${CLAUDE_PLUGIN_DATA}/node-compile-cache" ';
 const OFF = ' || echo "agenticDaddy is off in this session: its hooks could not start. They need Node 22.18 or newer, and node -v says $(node -v 2>&1)."';
 const fallback = (event) => (event === 'SessionStart' ? OFF : ' || true');
-const commandOf = (event, rules) => `${CACHE}node "\${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs" ${rules}${fallback(event)}`;
+const commandOf = (event, rules) => `${CACHE}node "\${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.ts" ${rules}${fallback(event)}`;
 // The dispatcher's part of a command: what comes between the cache variable and the fallback.
 const dispatcherOf = (command) => command.slice(CACHE.length).replace(/ \|\| .*$/, '');
 const registered = Object.entries(config).flatMap(([event, regs]) => regs.flatMap((reg) => reg.hooks.map((hook) => ({ event, command: hook.command }))));
@@ -52,7 +52,7 @@ test('every registration runs dispatch.mjs with its own event name', () => {
     for (const reg of regs) {
       for (const hook of reg.hooks) {
         assert.equal(hook.type, 'command');
-        assert.ok(hook.command.startsWith(`${CACHE}node "\${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.mjs" ${event}`), hook.command);
+        assert.ok(hook.command.startsWith(`${CACHE}node "\${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.ts" ${event}`), hook.command);
       }
     }
   }
@@ -102,7 +102,7 @@ test('UserPromptSubmit has one registration, for tell and enhance, in a hook tha
 
 // Catches: the enhancer loaded at every edit and command, or never hearing that a question was answered.
 test('PostToolUse runs edits for edits and Bash, and enhance for an answered question only', () => {
-  const commands = (tool) => config.PostToolUse.filter((reg) => matches(reg, tool)).flatMap((reg) => reg.hooks.map((hook) => dispatcherOf(hook.command).split('dispatch.mjs" ')[1]));
+  const commands = (tool) => config.PostToolUse.filter((reg) => matches(reg, tool)).flatMap((reg) => reg.hooks.map((hook) => dispatcherOf(hook.command).split('dispatch.ts" ')[1]));
   for (const tool of ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Bash']) assert.deepEqual(commands(tool), ['PostToolUse edits'], tool);
   assert.deepEqual(commands('AskUserQuestion'), ['PostToolUse enhance']);
 });

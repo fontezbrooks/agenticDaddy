@@ -6,7 +6,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { parsePlan, validatePlan, plansDir, plansFor, planLine, setFront, isStale, SIZES } from '../../hooks/lib/plans.ts';
-import { reasonToRefuseCheck } from '../../hooks/rules/guard.mjs';
+import { reasonToRefuseCheck } from '../../hooks/rules/guard.ts';
 import { writeAtomic, update, sessionKind } from '../../hooks/lib/state.ts';
 import { context, findPlan, setActivePlan, refuse, oneLine, UsageError, EXIT } from './context.mjs';
 
