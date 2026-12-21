@@ -248,6 +248,43 @@ const isHooksPathRead = (args: readonly string[]): boolean => {
   return HOOKS_PATH.test(args[i] ?? "") && after <= (isUrlMatch ? 1 : 0);
 };
 
+// A long option of git that `word` names, also cut short as git allows ("--rem"). A cut that fits
+// more than one option is an error in git, so counting it costs nothing.
+const isLongOption = (word: string, name: string): boolean =>
+  word.length > 2 && name.startsWith(word);
+
+// -e alone or in a group of short options ("-ze"). In a group, -f takes the rest as its file.
+const hasEditLetter = (word: string): boolean => {
+  if (!/^-[A-Za-z]+$/u.test(word)) {
+    return false;
+  }
+  const letters = word.slice(1);
+  const file = letters.indexOf("f");
+  return (file === -1 ? letters : letters.slice(0, file)).includes("e");
+};
+
+// Whether `git config <args>` can change core.hooksPath without naming it, the way git 2.56.1
+// reads the words: an editor on the whole file, or the core section removed, or renamed from or
+// into (git merges a section renamed into core). Section names are matched in any case.
+const changesCore = (args: readonly string[]): boolean => {
+  const [first = ""] = args;
+  const isEdit =
+    first === "edit" ||
+    args.some((a) => isLongOption(a, "--edit") || hasEditLetter(a));
+  if (isEdit) {
+    return true;
+  }
+  const isSectionChange =
+    first === "remove-section" ||
+    first === "rename-section" ||
+    args.some(
+      (a) =>
+        isLongOption(a, "--remove-section") ||
+        isLongOption(a, "--rename-section")
+    );
+  return isSectionChange && args.some((a) => a.toLowerCase() === "core");
+};
+
 const checkGit = (
   tokens: readonly string[],
   cwd: string,
@@ -264,6 +301,9 @@ const checkGit = (
     !isHooksPathRead(args)
   ) {
     return "Changing core.hooksPath turns the git hooks off. Leave it alone and fix what the hook reports.";
+  }
+  if (sub === "config" && changesCore(args)) {
+    return "git config --edit, and removing or renaming the core section, can change core.hooksPath, which turns the git hooks off. Set the one setting you need by name instead (git config <name> <value>).";
   }
   if (sub === "commit") {
     return checkCommit(args);
