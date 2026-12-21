@@ -14,7 +14,7 @@
   "disabled": {
     "type": "string",
     "title": "Rules to turn off",
-    "description": "Comma-separated rule names: load, guard, edits, verify, save, verb, learn, tell, enhance, who, fresh. AGENTICDADDY_DISABLED overrides it.",
+    "description": "Comma-separated rule names: load, guard, edits, verify, save, verb, learn, tell, enhance, who, fresh, onboard. AGENTICDADDY_DISABLED overrides it.",
     "default": ""
   },
   "memory_backend": {

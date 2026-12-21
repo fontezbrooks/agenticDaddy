@@ -46,6 +46,14 @@ const learn = (
     { ...FIELDS, ...fields },
     { session: SESSION, project: "proj", env: { HOME: home }, ...options }
   );
+// onboard is off: its text at a first prompt in a repository with no map is not what this file tests (tests/onboard.test.ts).
+const onboardOff = (extra: Vars): Vars => ({
+  ...extra,
+  AGENTICDADDY_DISABLED: [extra.AGENTICDADDY_DISABLED, "onboard"]
+    .filter(Boolean)
+    .join(","),
+});
+
 const prompt = (home: string, more: Fields = {}, extra: Vars = {}) =>
   dispatch(
     "UserPromptSubmit",
@@ -57,7 +65,7 @@ const prompt = (home: string, more: Fields = {}, extra: Vars = {}) =>
       ...more,
     },
     home,
-    extra
+    onboardOff(extra)
   );
 const stop = (home: string, more: Fields = {}) =>
   dispatch(

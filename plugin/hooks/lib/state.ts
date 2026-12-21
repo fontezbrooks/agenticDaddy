@@ -74,6 +74,8 @@ export interface SessionState {
   readonly isCarriedOn: boolean;
   // the fresh rule's line was given, or a verb that runs ad.ts fresh was typed (rules/fresh.ts)
   readonly isFreshOffered: boolean;
+  // the onboard rule's text was given: make the map of this repository (rules/onboard.ts)
+  readonly isIndexOffered: boolean;
 }
 
 const SESSION_ID = /^[A-Za-z0-9_-]{1,128}$/u;
@@ -106,6 +108,7 @@ const DEFAULTS: SessionState = Object.freeze({
   isEnhancing: false,
   isCarriedOn: false,
   isFreshOffered: false,
+  isIndexOffered: false,
 });
 
 // The readers of the state file: a field is kept when it has the type the plugin writes, and
@@ -192,6 +195,7 @@ const fromFile = (raw: UnknownRecord): SessionState => ({
   isEnhancing: field(raw, "isEnhancing", isFlag, DEFAULTS.isEnhancing),
   isCarriedOn: field(raw, "isCarriedOn", isFlag, DEFAULTS.isCarriedOn),
   isFreshOffered: field(raw, "isFreshOffered", isFlag, DEFAULTS.isFreshOffered),
+  isIndexOffered: field(raw, "isIndexOffered", isFlag, DEFAULTS.isIndexOffered),
 });
 
 // A folder the plugin keeps its files in. HOME is set in every session; without it there is no
@@ -321,6 +325,10 @@ export const gitInfo = (dir: unknown): GitInfo | null => {
     }
   );
 };
+
+// This worktree's own git folder (its HEAD lives there), or null outside a repo.
+export const gitDirOf = (dir: unknown): string | null =>
+  findGit(dir)?.gitDir ?? null;
 
 // The git folder all worktrees of this repo share (refs for remotes live there), or null.
 export const commonGitDir = (dir: unknown): string | null =>
