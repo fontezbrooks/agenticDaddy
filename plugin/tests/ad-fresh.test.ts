@@ -30,7 +30,10 @@ test("FB1: a clean branch with no commits of its own is fast-forwarded to origin
   const tip = advance(origin, 2);
   const { last } = fresh(work);
   assert.equal(head(work), tip);
-  assert.equal(last, "Fresh: feat, was 2 behind origin/main: fast-forwarded.");
+  assert.equal(
+    last,
+    `Fresh: "feat", was 2 behind "origin/main": fast-forwarded.`
+  );
 });
 
 // Catches: a local main that is only behind and is left there (the 42 behind of the spec).
@@ -40,7 +43,10 @@ test("FB1: a clean local main that is only behind is fast-forwarded", () => {
   const tip = advance(origin, 3);
   const { last } = fresh(work);
   assert.equal(head(work), tip);
-  assert.equal(last, "Fresh: main, was 3 behind origin/main: fast-forwarded.");
+  assert.equal(
+    last,
+    `Fresh: "main", was 3 behind "origin/main": fast-forwarded.`
+  );
 });
 
 // --- FB2: merge ---
@@ -55,7 +61,7 @@ test("FB2: a clean branch with commits of its own gets a merge commit, and its o
   const local = commitFile(work, "src/c.ts", "export const c = 3;\n");
   const tip = advance(origin, 2);
   const { last } = fresh(work);
-  assert.equal(last, "Fresh: feat, was 2 behind origin/main: merged.");
+  assert.equal(last, `Fresh: "feat", was 2 behind "origin/main": merged.`);
   assert.equal(git(work, "rev-parse", "HEAD^1").trim(), local);
   assert.equal(git(work, "rev-parse", "HEAD^2").trim(), tip);
   assert.equal(git(work, "rev-parse", "HEAD^1^1").trim(), pushed);
@@ -113,7 +119,7 @@ test("FB4: a tree with changes in tracked files is never moved, every file stays
   assert.deepEqual([head(work), tree(work)], before);
   assert.equal(
     last,
-    "Fresh: feat is 2 behind origin/main. Tracked files have changes, so nothing was moved. Commit them, then run ad.ts fresh again."
+    `Fresh: "feat" is 2 behind "origin/main". Tracked files have changes, so nothing was moved. Commit them, then run ad.ts fresh again.`
   );
   assert.equal(git(work, "stash", "list").trim(), "", "nothing was put aside");
 });
@@ -126,7 +132,10 @@ test("FB4: untracked files alone do not hold a branch back", () => {
   const tip = advance(origin, 1);
   const { last } = fresh(work);
   assert.equal(head(work), tip);
-  assert.equal(last, "Fresh: main, was 1 behind origin/main: fast-forwarded.");
+  assert.equal(
+    last,
+    `Fresh: "main", was 1 behind "origin/main": fast-forwarded.`
+  );
   assert.equal(
     readFileSync(nodePath.join(work, "notes.txt"), "utf-8"),
     "untracked\n"
@@ -146,7 +155,7 @@ test("FB5: a conflict leaves the branch and the tree as before, exits 0, names t
   assert.equal(git(work, "status", "--porcelain").trim(), "");
   assert.equal(
     last,
-    "Fresh: feat, was 1 behind origin/main: left as it was (a conflict in src/a.ts)."
+    `Fresh: "feat", was 1 behind "origin/main": left as it was (a conflict in "src/a.ts").`
   );
 });
 
@@ -161,7 +170,7 @@ test("FB5: untracked files that a fast-forward would overwrite: nothing moved, r
   assert.deepEqual([head(work), tree(work)], before);
   assert.match(
     last,
-    /^Fresh: main, was 1 behind origin\/main: left as it was \(.*src\/new\.ts.*\)\.$/u
+    /^Fresh: "main", was 1 behind "origin\/main": left as it was \(.*src\/new\.ts.*\)\.$/u
   );
 });
 
@@ -180,7 +189,7 @@ test("FB5: untracked files that a merge would overwrite: nothing moved, nothing 
   assert.equal(isMerging(work), false);
   assert.match(
     last,
-    /^Fresh: feat, was 1 behind origin\/main: left as it was \(.*src\/new\.ts.*\)\.$/u
+    /^Fresh: "feat", was 1 behind "origin\/main": left as it was \(.*src\/new\.ts.*\)\.$/u
   );
 });
 
@@ -255,7 +264,7 @@ test("FB7: the default branch with commits of its own is never rewritten or merg
   assert.deepEqual(tree(work), before);
   assert.equal(
     last,
-    "Fresh: main, was 1 behind origin/main: left as it was (main has commits of its own, and the default branch is never merged into)."
+    `Fresh: "main", was 1 behind "origin/main": left as it was ("main" has commits of its own, and the default branch is never merged into).`
   );
 });
 
@@ -289,7 +298,7 @@ test("FB8: in observe, set by the session's hooks, nothing moves and one line go
   assert.equal(head(work), before);
   assert.equal(
     last,
-    "Fresh: feat, was 2 behind origin/main: left as it was (profile observe: it would have fast-forwarded)."
+    `Fresh: "feat", was 2 behind "origin/main": left as it was (profile observe: it would have fast-forwarded).`
   );
   assert.deepEqual(observeLines(home).map(withoutTime), [
     {
@@ -316,7 +325,7 @@ test("FB8: in observe from the environment, a branch with commits of its own log
   assert.equal(head(work), own);
   assert.equal(
     last,
-    "Fresh: feat, was 1 behind origin/main: left as it was (profile observe: it would have merged)."
+    `Fresh: "feat", was 1 behind "origin/main": left as it was (profile observe: it would have merged).`
   );
   assert.deepEqual(
     observeLines(home).map((entry) => {
@@ -357,7 +366,7 @@ test("FB8: in minimal nothing moves and nothing is written to observe.jsonl", ()
   assert.equal(head(work), before);
   assert.equal(
     last,
-    "Fresh: main, was 1 behind origin/main: left as it was (profile minimal: it would have fast-forwarded)."
+    `Fresh: "main", was 1 behind "origin/main": left as it was (profile minimal: it would have fast-forwarded).`
   );
   assert.deepEqual(observeLines(home), []);
 });

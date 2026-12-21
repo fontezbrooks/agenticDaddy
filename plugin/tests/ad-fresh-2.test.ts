@@ -29,7 +29,7 @@ test("a branch that is current says so and moves nothing", () => {
   const own = commitFile(work, "src/b.ts", "b\n");
   const { last } = fresh(work);
   assert.equal(head(work), own);
-  assert.equal(last, "Fresh: feat is current with origin/main.");
+  assert.equal(last, `Fresh: "feat" is current with "origin/main".`);
 });
 
 // Catches: a count that moves the branch, or one that does not fetch first.
@@ -41,7 +41,7 @@ test("--count fetches and counts behind and ahead, and moves nothing", () => {
   advance(origin, 2);
   const { last } = fresh(work, { args: ["--count"] });
   assert.equal(head(work), own);
-  assert.equal(last, "Fresh: feat is 2 behind and 1 ahead of origin/main.");
+  assert.equal(last, `Fresh: "feat" is 2 behind and 1 ahead of "origin/main".`);
 });
 
 // Catches: a count that refuses while a merge is in progress: reading is always allowed.
@@ -50,7 +50,7 @@ test("--count counts during a merge in progress too, and leaves the merge", () =
   assert.notEqual(gitStatus(work, "merge", "origin/main"), 0);
   const { last } = fresh(work, { args: ["--count"] });
   assert.equal(isMerging(work), true);
-  assert.equal(last, "Fresh: feat is 1 behind and 1 ahead of origin/main.");
+  assert.equal(last, `Fresh: "feat" is 1 behind and 1 ahead of "origin/main".`);
 });
 
 // Catches: a count whose fetch failed, reported as a count on old refs.
@@ -77,7 +77,7 @@ test("a detached HEAD is counted and not moved", () => {
   assert.equal(git(work, "branch", "--show-current").trim(), "");
   assert.equal(
     last,
-    "Fresh: HEAD, was 1 behind origin/main: left as it was (HEAD is detached, so no branch moves)."
+    `Fresh: HEAD, was 1 behind "origin/main": left as it was (HEAD is detached, so no branch moves).`
   );
 });
 
@@ -92,7 +92,10 @@ test("a main on another remote is not what the branch is compared with", () => {
   const tip = advance(origin, 1);
   const { last } = fresh(work);
   assert.equal(head(work), tip);
-  assert.equal(last, "Fresh: main, was 1 behind origin/main: fast-forwarded.");
+  assert.equal(
+    last,
+    `Fresh: "main", was 1 behind "origin/main": fast-forwarded.`
+  );
 });
 
 // Catches: a missing origin/HEAD that stops the command, or a fallback that is not named.
@@ -105,9 +108,12 @@ test("with no origin/HEAD it falls back to main and says so", () => {
   assert.equal(head(work), tip);
   assert.deepEqual(lines, [
     "Fresh: origin/HEAD is not set, so the default branch is taken to be main.",
-    "Fresh: main, was 1 behind origin/main: fast-forwarded.",
+    `Fresh: "main", was 1 behind "origin/main": fast-forwarded.`,
   ]);
-  assert.equal(last, "Fresh: main, was 1 behind origin/main: fast-forwarded.");
+  assert.equal(
+    last,
+    `Fresh: "main", was 1 behind "origin/main": fast-forwarded.`
+  );
 });
 
 // Catches: a default branch read from a fixed name instead of origin/HEAD.
@@ -123,7 +129,10 @@ test("the default branch is the one origin/HEAD names", () => {
   git(other, "push", "-q", "origin", "trunk");
   const { last } = fresh(work);
   assert.equal(head(work), tip);
-  assert.equal(last, "Fresh: feat, was 1 behind origin/trunk: fast-forwarded.");
+  assert.equal(
+    last,
+    `Fresh: "feat", was 1 behind "origin/trunk": fast-forwarded.`
+  );
 });
 
 // Catches: a path that the command splits or quotes wrongly.
@@ -135,7 +144,10 @@ test("a worktree whose path has spaces works", () => {
   const tip = advance(origin, 1);
   const { last } = fresh(work);
   assert.equal(head(work), tip);
-  assert.equal(last, "Fresh: main, was 1 behind origin/main: fast-forwarded.");
+  assert.equal(
+    last,
+    `Fresh: "main", was 1 behind "origin/main": fast-forwarded.`
+  );
 });
 
 // Catches: a crash, or an error text, outside a repository or with no origin.
@@ -191,7 +203,7 @@ test("FB5: a merge stopped by a hook of the repository is undone and reported", 
   assert.deepEqual(tree(work), before);
   assert.equal(
     last,
-    "Fresh: feat, was 1 behind origin/main: left as it was (the merge stopped and was undone)."
+    `Fresh: "feat", was 1 behind "origin/main": left as it was (the merge stopped and was undone).`
   );
 });
 
@@ -203,7 +215,7 @@ test("FB5: a merge that can't be undone says so and names the command for it", (
   const { last } = fresh(work);
   assert.match(
     last,
-    /^Fresh: feat, was 1 behind origin\/main: left as it was \(the merge stopped and could not be undone \(.+\); run git merge --abort\)\.$/u
+    /^Fresh: "feat", was 1 behind "origin\/main": left as it was \(the merge stopped and could not be undone \(.+\); run git merge --abort\)\.$/u
   );
 });
 
@@ -215,7 +227,7 @@ test("a branch with no commit yet: the count fails, it says so and moves nothing
   const { last } = fresh(work);
   assert.match(
     last,
-    /^Fresh: could not count against origin\/main \(.+\); nothing was moved\.$/u
+    /^Fresh: could not count against "origin\/main" \(.+\); nothing was moved\.$/u
   );
   assert.equal(git(work, "branch", "--show-current").trim(), "empty");
 });
@@ -228,7 +240,7 @@ test("with no HOME it exits 0 and says it could not run", () => {
   assert.equal(r.status, 0, r.stderr);
   assert.match(
     r.stdout,
-    /^Fresh: could not run \(HOME is not set.*\); nothing was moved\.\n$/u
+    /^Fresh: could not run \("HOME is not set.*\); nothing was moved\.\n$/u
   );
 });
 
@@ -255,7 +267,7 @@ test("FB4: an ignored file that a fast-forward would overwrite stays, and nothin
   );
   assert.match(
     last,
-    /^Fresh: main, was 1 behind origin\/main: left as it was \(.*local\.env.*\)\.$/u
+    /^Fresh: "main", was 1 behind "origin\/main": left as it was \(.*local\.env.*\)\.$/u
   );
 });
 
@@ -275,7 +287,7 @@ test("FB4: an ignored file that a merge would overwrite stays, and nothing moves
   );
   assert.match(
     last,
-    /^Fresh: feat, was 1 behind origin\/main: left as it was \(.*local\.env.*\)\.$/u
+    /^Fresh: "feat", was 1 behind "origin\/main": left as it was \(.*local\.env.*\)\.$/u
   );
 });
 
@@ -292,7 +304,10 @@ test("FB1: a fetch mapping that leaves out the default branch still brings origi
   const tip = advance(origin, 1);
   const { last } = fresh(work);
   assert.equal(head(work), tip);
-  assert.equal(last, "Fresh: main, was 1 behind origin/main: fast-forwarded.");
+  assert.equal(
+    last,
+    `Fresh: "main", was 1 behind "origin/main": fast-forwarded.`
+  );
   assert.equal(git(work, "rev-parse", "origin/main").trim(), tip);
 });
 
@@ -308,7 +323,7 @@ test("FB2: a branch whose mergeOptions say --no-commit or --squash still gets a 
     const { last } = fresh(work);
     assert.equal(
       last,
-      "Fresh: feat, was 1 behind origin/main: merged.",
+      `Fresh: "feat", was 1 behind "origin/main": merged.`,
       options
     );
     assert.equal(git(work, "rev-parse", "HEAD^1").trim(), own, options);
@@ -331,7 +346,7 @@ test("FB4: of many untracked files in the way, five are named and the rest count
   assert.equal(head(work), before);
   assert.equal(
     last,
-    "Fresh: main, was 7 behind origin/main: left as it was (untracked files are in the way: up/0.txt, up/1.txt, up/2.txt, up/3.txt, up/4.txt and 2 more)."
+    `Fresh: "main", was 7 behind "origin/main": left as it was (untracked files are in the way: "up/0.txt", "up/1.txt", "up/2.txt", "up/3.txt", "up/4.txt" and 2 more).`
   );
 });
 
@@ -352,7 +367,7 @@ test("FB5: while another git holds the index, neither a fast-forward nor a merge
     assert.equal(isMerging(work), false);
     assert.match(
       last,
-      /^Fresh: feat, was 1 behind origin\/main: left as it was \(.*index\.lock.*\)\.$/u
+      /^Fresh: "feat", was 1 behind "origin\/main": left as it was \(.*index\.lock.*\)\.$/u
     );
   }
 });

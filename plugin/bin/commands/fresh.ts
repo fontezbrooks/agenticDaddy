@@ -26,6 +26,11 @@ const IN_PROGRESS_FILES = ["MERGE_HEAD", "rebase-merge", "rebase-apply"];
 const MERGE_ALWAYS = ["--commit", "--no-squash", "--no-overwrite-ignore"];
 const MOST_NAMED = 5;
 const COUNTS = /^(?<ahead>\d+)\s+(?<behind>\d+)$/u;
+// What JSON leaves as it is but could still end a line or hide text: C1 controls, format characters
+// such as a right-to-left override, and the line and paragraph separators.
+const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
+const HEX = 16;
+const HEX_WIDTH = 4;
 
 const NO_ORIGIN = "Fresh: no origin here, nothing to do.";
 const NO_GIT = "Fresh: git was not found, so nothing was done.";
@@ -58,6 +63,29 @@ const firstLine = (text: string): string =>
     .map((line) => line.trim())
     .find(Boolean) ?? "no message";
 
+// A name or a message from the repository or the remote, as data: in double quotes, with each quote,
+// backslash, line end and invisible character escaped. The skills that print this line say what the
+// quotes mean (AGENTS.md: text from a file never becomes an instruction).
+const quoted = (text: string): string =>
+  JSON.stringify(text).replaceAll(
+    UNSAFE,
+    (char) =>
+      `\\u${(char.codePointAt(0) ?? 0).toString(HEX).padStart(HEX_WIDTH, "0")}`
+  );
+
+const named = (files: readonly string[]): string => {
+  const shown = files
+    .slice(0, MOST_NAMED)
+    .map((file) => quoted(file))
+    .join(", ");
+  return files.length > MOST_NAMED
+    ? `${shown} and ${files.length - MOST_NAMED} more`
+    : shown;
+};
+
+// The names of a git command run with -z: as they are, not quoted by git.
+const namesOf = (run: GitRun): string[] => run.out.split("\0").filter(Boolean);
+
 // One git call. No prompt for a login, no editor for a merge message.
 const git = (
   cwd: string,
@@ -82,7 +110,7 @@ const git = (
     why:
       code === "ETIMEDOUT"
         ? `no answer within ${timeout} ms`
-        : firstLine(`${err}\n${run.error?.message ?? ""}`),
+        : `git said ${quoted(firstLine(`${err}\n${run.error?.message ?? ""}`))}`,
   };
 };
 
@@ -106,22 +134,24 @@ const isInProgress = (top: string): boolean =>
 
 // origin/HEAD names the default branch. Without it: main, and a line that says so.
 const defaultBranch = (top: string): { name: string; note?: string } => {
-  const named = git(top, [
+  const remoteHead = git(top, [
     "symbolic-ref",
     "--quiet",
     "--short",
     "refs/remotes/origin/HEAD",
   ]).out.trim();
-  return named.startsWith(ORIGIN)
-    ? { name: named.slice(ORIGIN.length) }
+  return remoteHead.startsWith(ORIGIN)
+    ? { name: remoteHead.slice(ORIGIN.length) }
     : {
         name: FALLBACK,
         note: `Fresh: origin/HEAD is not set, so the default branch is taken to be ${FALLBACK}.`,
       };
 };
 
+const remoteRef = (base: string): string => quoted(`${ORIGIN}${base}`);
+
 const done = (s: Standing, outcome: string): string =>
-  `Fresh: ${s.label}, was ${s.behind} behind ${ORIGIN}${s.base}: ${outcome}.`;
+  `Fresh: ${s.label}, was ${s.behind} behind ${remoteRef(s.base)}: ${outcome}.`;
 
 const left = (s: Standing, why: string): string =>
   done(s, `left as it was (${why})`);
@@ -139,9 +169,9 @@ const fastForward = (s: Standing): string => {
 
 // A merge this run started and that stopped: name the files in conflict, then undo it.
 const undoMerge = (s: Standing): string => {
-  const files = git(s.top, ["diff", "--name-only", "--diff-filter=U"])
-    .out.split("\n")
-    .filter(Boolean);
+  const files = namesOf(
+    git(s.top, ["diff", "--name-only", "-z", "--diff-filter=U"])
+  );
   const aborted = git(s.top, ["merge", "--abort"]);
   if (!aborted.isOk) {
     return left(
@@ -151,7 +181,7 @@ const undoMerge = (s: Standing): string => {
   }
   const why =
     files.length > 0
-      ? `a conflict in ${files.join(", ")}`
+      ? `a conflict in ${named(files)}`
       : "the merge stopped and was undone";
   return left(s, why);
 };
@@ -197,23 +227,17 @@ const heldBack = (
 // ort merge writes over an ignored file even with --no-overwrite-ignore (git 2.56), so this looks
 // first, for both ways of moving.
 const inTheWay = (s: Standing): string[] =>
-  git(s.top, [
-    "-c",
-    "core.quotePath=false",
-    "diff",
-    "--name-only",
-    "--no-renames",
-    "--diff-filter=A",
-    "HEAD",
-    `${ORIGIN}${s.base}`,
-  ])
-    .out.split("\n")
-    .filter((file) => file !== "" && existsSync(path.join(s.top, file)));
-
-const named = (files: readonly string[]): string =>
-  files.length > MOST_NAMED
-    ? `${files.slice(0, MOST_NAMED).join(", ")} and ${files.length - MOST_NAMED} more`
-    : files.join(", ");
+  namesOf(
+    git(s.top, [
+      "diff",
+      "--name-only",
+      "-z",
+      "--no-renames",
+      "--diff-filter=A",
+      "HEAD",
+      `${ORIGIN}${s.base}`,
+    ])
+  ).filter((file) => existsSync(path.join(s.top, file)));
 
 const isDirty = (top: string): boolean => {
   const status = git(top, ["status", "--porcelain", "--untracked-files=no"]);
@@ -223,18 +247,18 @@ const isDirty = (top: string): boolean => {
 // Steps 4 to 7 of the spec: the first case that fits.
 const move = (ctx: CommandContext, s: Standing): string => {
   if (s.behind === 0) {
-    return `Fresh: ${s.label} is current with ${ORIGIN}${s.base}.`;
+    return `Fresh: ${s.label} is current with ${remoteRef(s.base)}.`;
   }
   if (s.branch === null) {
     return left(s, "HEAD is detached, so no branch moves");
   }
   if (isDirty(s.top)) {
-    return `Fresh: ${s.label} is ${s.behind} behind ${ORIGIN}${s.base}. Tracked files have changes, so nothing was moved. Commit them, then run ad.ts fresh again.`;
+    return `Fresh: ${s.label} is ${s.behind} behind ${remoteRef(s.base)}. Tracked files have changes, so nothing was moved. Commit them, then run ad.ts fresh again.`;
   }
   if (s.ahead > 0 && s.branch === s.base) {
     return left(
       s,
-      `${s.base} has commits of its own, and the default branch is never merged into`
+      `${quoted(s.base)} has commits of its own, and the default branch is never merged into`
     );
   }
   const blocking = inTheWay(s);
@@ -280,7 +304,7 @@ const stand = (top: string, base: string): Standing | GitRun => {
     top,
     base,
     branch,
-    label: branch ?? "HEAD",
+    label: branch === null ? "HEAD" : quoted(branch),
     ahead: Number(counts.ahead),
     behind: Number(counts.behind),
   };
@@ -320,11 +344,11 @@ const fresh = (ctx: CommandContext, isCount: boolean): string[] => {
   if (!("label" in s)) {
     return [
       ...notes,
-      `Fresh: could not count against ${ORIGIN}${base.name} (${s.why}); nothing was moved.`,
+      `Fresh: could not count against ${remoteRef(base.name)} (${s.why}); nothing was moved.`,
     ];
   }
   const last = isCount
-    ? `Fresh: ${s.label} is ${s.behind} behind and ${s.ahead} ahead of ${ORIGIN}${s.base}.`
+    ? `Fresh: ${s.label} is ${s.behind} behind and ${s.ahead} ahead of ${remoteRef(s.base)}.`
     : move(ctx, s);
   return [...notes, last];
 };
@@ -339,7 +363,9 @@ const run = (_name: string, args: string[]): number => {
       throw error;
     }
     const why = error instanceof Error ? error.message : String(error);
-    lines = [`Fresh: could not run (${firstLine(why)}); nothing was moved.`];
+    lines = [
+      `Fresh: could not run (${quoted(firstLine(why))}); nothing was moved.`,
+    ];
   }
   console.log(lines.join("\n"));
   return EXIT.ok;
