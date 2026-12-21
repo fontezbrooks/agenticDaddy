@@ -185,13 +185,14 @@ const readOption = (
 // What a segment runs: its words, read past the programs in front that start the command.
 export interface Command {
   readonly words: readonly string[];
-  // the folders env -C moves to before the command starts, in order
+  // the folders env -C moves to before the command starts, in order: one per env
   readonly dirs: readonly string[];
 }
 
-// The command one wrapper starts: the words after its options and its operands.
+// The command one wrapper starts: the words after its options and its operands. Of several
+// -C in one env only the last counts, from the folder env starts in, as env itself does.
 const unwrap = (tokens: readonly string[], wrapper: Wrapper): Command => {
-  const dirs: string[] = [];
+  let chdir: string | null = null;
   const split: string[] = [];
   let i = 1;
   while (i < tokens.length && (tokens[i] ?? "").startsWith("-")) {
@@ -204,11 +205,14 @@ const unwrap = (tokens: readonly string[], wrapper: Wrapper): Command => {
       split.push(...words(option.value));
     }
     if (option.value !== null && CHDIR.has(option.name)) {
-      dirs.push(option.value);
+      chdir = option.value;
     }
     i = option.next;
   }
-  return { dirs, words: [...split, ...tokens.slice(i + wrapper.operands)] };
+  return {
+    dirs: chdir === null ? [] : [chdir],
+    words: [...split, ...tokens.slice(i + wrapper.operands)],
+  };
 };
 
 // The command a segment runs, for guard: "timeout 5 env X=1 git push" runs git push. A cd

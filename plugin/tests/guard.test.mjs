@@ -305,3 +305,17 @@ test('a cd behind a wrapper does not move the folder the later checks look at', 
   assert.equal(guard(`timeout 5 cd ${clean} && git reset --hard`, dirty).allowed, false);
   assert.equal(guard(`env cd ${clean} && git reset --hard`, dirty).allowed, false);
 });
+
+// Catches: the -C options of one env read as steps one after the other. env takes only the last,
+// from the folder it starts in; a second env starts from where the first one moved to.
+// Found on 44b98af by Codex (PR 46).
+test('of several env -C in one env only the last counts, and nested envs move on from each other', () => {
+  const start = tmp();
+  const other = tmp();
+  gitRepo(join(start, 'repo'));
+  gitRepo(join(other, 'repo'));
+  write(join(other, 'repo', 'scratch.txt'), 'untracked\n');
+  assert.equal(guard(`env -C ${other} -C repo git reset --hard`, start).allowed, true, 'runs in start/repo, which is clean');
+  assert.equal(guard(`env -C ${start} --chdir=repo git reset --hard`, other).allowed, false, 'runs in other/repo, which is dirty');
+  assert.equal(guard(`env -C ${other} env -C repo git reset --hard`, start).allowed, false, 'the second env starts in other');
+});
