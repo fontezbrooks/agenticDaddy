@@ -1,0 +1,321 @@
+// ad.ts fresh (spec "Fresh branch at start"): feature work starts on a branch that holds everything
+// origin's default branch holds, and nothing a person wrote is lost on the way.
+//   ad.ts fresh           fetch, count, then fast-forward or merge origin/<default> in when that is safe
+//   ad.ts fresh --count   fetch and count only. /ad:pr reads it; it moves nothing
+// It always exits 0 and its last line starts with "Fresh:": a skill whose !-line exits otherwise does
+// not load (skills.test.ts, spike S3), and a conflict must not stop a verb. Never a stash, a reset, a
+// rebase or a forced push: a branch with commits of its own gets a merge commit, so nothing pushed
+// is rewritten.
+import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import path from "node:path";
+
+import { profile as profileOf } from "../../hooks/lib/flags.ts";
+import type { Profile } from "../../hooks/lib/flags.ts";
+import { observe } from "../../hooks/lib/state.ts";
+import { context, UsageError, EXIT } from "./context.ts";
+import type { CommandContext } from "./context.ts";
+
+// git fetch can wait on a slow network or a remote that hangs: work is never held up longer.
+const FETCH_LIMIT_MS = 20_000;
+const FALLBACK = "main";
+const ORIGIN = "origin/";
+const IN_PROGRESS_FILES = ["MERGE_HEAD", "rebase-merge", "rebase-apply"];
+const FILE_IN_MESSAGE = /^\t(?<file>.+)$/u;
+const COUNTS = /^(?<ahead>\d+)\s+(?<behind>\d+)$/u;
+
+const NO_ORIGIN = "Fresh: no origin here, nothing to do.";
+const NO_GIT = "Fresh: git was not found, so nothing was done.";
+const IN_PROGRESS =
+  "Fresh: a merge or rebase is in progress; nothing was moved.";
+
+interface GitRun {
+  readonly isOk: boolean;
+  readonly isMissing: boolean;
+  readonly out: string;
+  readonly err: string;
+  readonly why: string;
+}
+
+type Way = "fast-forward" | "merge";
+
+// Where the command stands after the fetch and the count.
+interface Standing {
+  readonly top: string;
+  readonly base: string;
+  readonly label: string;
+  readonly branch: string | null;
+  readonly ahead: number;
+  readonly behind: number;
+}
+
+const firstLine = (text: string): string =>
+  text
+    .split("\n")
+    .map((line) => line.trim())
+    .find(Boolean) ?? "no message";
+
+// One git call. No prompt for a login, no editor for a merge message.
+const git = (
+  cwd: string,
+  args: readonly string[],
+  timeout?: number
+): GitRun => {
+  const run = spawnSync("git", args, {
+    cwd,
+    encoding: "utf-8",
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_MERGE_AUTOEDIT: "no" },
+    maxBuffer: Number.POSITIVE_INFINITY,
+    stdio: ["ignore", "pipe", "pipe"],
+    timeout,
+  });
+  const code = run.error && "code" in run.error ? run.error.code : undefined;
+  const err = run.stderr ?? "";
+  return {
+    isOk: run.status === 0 && !run.error,
+    isMissing: code === "ENOENT",
+    out: run.stdout ?? "",
+    err,
+    why:
+      code === "ETIMEDOUT"
+        ? `no answer within ${timeout} ms`
+        : firstLine(`${err}\n${run.error?.message ?? ""}`),
+  };
+};
+
+const fetchLimit = (): number => {
+  const set = Number(process.env.AGENTICDADDY_FRESH_TIMEOUT_MS);
+  return Number.isFinite(set) && set > 0 ? set : FETCH_LIMIT_MS;
+};
+
+// The profile the session's hooks recorded: only a hook sees the plugin options. Else the variables.
+const profileNow = (ctx: CommandContext): Profile =>
+  ctx.state?.setup?.profile ?? profileOf(process.env);
+
+const isInProgress = (top: string): boolean =>
+  git(top, [
+    "rev-parse",
+    ...IN_PROGRESS_FILES.flatMap((name) => ["--git-path", name]),
+  ])
+    .out.split("\n")
+    .filter(Boolean)
+    .some((file) => existsSync(path.resolve(top, file)));
+
+// origin/HEAD names the default branch. Without it: main, and a line that says so.
+const defaultBranch = (top: string): { name: string; note?: string } => {
+  const named = git(top, [
+    "symbolic-ref",
+    "--quiet",
+    "--short",
+    "refs/remotes/origin/HEAD",
+  ]).out.trim();
+  return named.startsWith(ORIGIN)
+    ? { name: named.slice(ORIGIN.length) }
+    : {
+        name: FALLBACK,
+        note: `Fresh: origin/HEAD is not set, so the default branch is taken to be ${FALLBACK}.`,
+      };
+};
+
+// Why git refused: the files in the way when it names them, one per line after a tab.
+const refusal = (run: GitRun): string => {
+  const files = run.err
+    .split("\n")
+    .map((line) => line.match(FILE_IN_MESSAGE)?.groups?.file)
+    .filter((file): file is string => file !== undefined);
+  return files.length > 0
+    ? `untracked files are in the way: ${files.join(", ")}`
+    : run.why;
+};
+
+const done = (s: Standing, outcome: string): string =>
+  `Fresh: ${s.label}, was ${s.behind} behind ${ORIGIN}${s.base}: ${outcome}.`;
+
+const left = (s: Standing, why: string): string =>
+  done(s, `left as it was (${why})`);
+
+const fastForward = (s: Standing): string => {
+  const run = git(s.top, [
+    "merge",
+    "--ff-only",
+    "--quiet",
+    `${ORIGIN}${s.base}`,
+  ]);
+  return run.isOk ? done(s, "fast-forwarded") : left(s, refusal(run));
+};
+
+// A merge this run started and that stopped: name the files in conflict, then undo it.
+const undoMerge = (s: Standing): string => {
+  const files = git(s.top, ["diff", "--name-only", "--diff-filter=U"])
+    .out.split("\n")
+    .filter(Boolean);
+  const aborted = git(s.top, ["merge", "--abort"]);
+  if (!aborted.isOk) {
+    return left(
+      s,
+      `the merge stopped and could not be undone (${aborted.why}); run git merge --abort`
+    );
+  }
+  const why =
+    files.length > 0
+      ? `a conflict in ${files.join(", ")}`
+      : "the merge stopped and was undone";
+  return left(s, why);
+};
+
+// --ff overrides a merge.ff of the person's config: the branch has commits of its own, so this is a
+// merge commit either way.
+const merge = (s: Standing): string => {
+  const run = git(s.top, [
+    "merge",
+    "--ff",
+    "--no-edit",
+    "--quiet",
+    `${ORIGIN}${s.base}`,
+  ]);
+  if (run.isOk) {
+    return done(s, "merged");
+  }
+  // The run stopped first for a merge that was there before, so one that is there now is this run's.
+  return isInProgress(s.top) ? undoMerge(s) : left(s, refusal(run));
+};
+
+// What a profile that moves nothing says. observe also writes it down.
+const heldBack = (
+  ctx: CommandContext,
+  s: Standing,
+  way: Way,
+  p: Profile
+): string => {
+  if (p === "observe") {
+    observe({
+      ...(ctx.session ? { session: ctx.session } : {}),
+      rule: "fresh",
+      would: way,
+      behind: s.behind,
+    });
+  }
+  const would = way === "merge" ? "merged" : "fast-forwarded";
+  return left(s, `profile ${p}: it would have ${would}`);
+};
+
+const isDirty = (top: string): boolean => {
+  const status = git(top, ["status", "--porcelain", "--untracked-files=no"]);
+  return !status.isOk || status.out.trim() !== "";
+};
+
+// Steps 4 to 7 of the spec: the first case that fits.
+const move = (ctx: CommandContext, s: Standing): string => {
+  if (s.behind === 0) {
+    return `Fresh: ${s.label} is current with ${ORIGIN}${s.base}.`;
+  }
+  if (s.branch === null) {
+    return left(s, "HEAD is detached, so no branch moves");
+  }
+  if (isDirty(s.top)) {
+    return `Fresh: ${s.label} is ${s.behind} behind ${ORIGIN}${s.base}. Tracked files have changes, so nothing was moved. Commit them, then run ad.ts fresh again.`;
+  }
+  if (s.ahead > 0 && s.branch === s.base) {
+    return left(
+      s,
+      `${s.base} has commits of its own, and the default branch is never merged into`
+    );
+  }
+  const way: Way = s.ahead === 0 ? "fast-forward" : "merge";
+  const p = profileNow(ctx);
+  if (p !== "standard") {
+    return heldBack(ctx, s, way, p);
+  }
+  return way === "fast-forward" ? fastForward(s) : merge(s);
+};
+
+// The repository's top folder, or the one line that ends the run.
+const topOf = (cwd: string): { top: string } | { end: string } => {
+  const shown = git(cwd, ["rev-parse", "--show-toplevel"]);
+  if (shown.isMissing) {
+    return { end: NO_GIT };
+  }
+  const top = shown.out.trim();
+  if (!shown.isOk || !git(top, ["remote", "get-url", "origin"]).isOk) {
+    return { end: NO_ORIGIN };
+  }
+  return { top };
+};
+
+// After the fetch: behind and ahead, and the branch HEAD is on. null when git can't count.
+const stand = (top: string, base: string): Standing | GitRun => {
+  const counted = git(top, [
+    "rev-list",
+    "--left-right",
+    "--count",
+    `HEAD...${ORIGIN}${base}`,
+  ]);
+  const counts = counted.out.trim().match(COUNTS)?.groups;
+  if (!counts) {
+    return counted;
+  }
+  const on = git(top, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+  const branch = on.isOk ? on.out.trim() : null;
+  return {
+    top,
+    base,
+    branch,
+    label: branch ?? "HEAD",
+    ahead: Number(counts.ahead),
+    behind: Number(counts.behind),
+  };
+};
+
+const fresh = (ctx: CommandContext, isCount: boolean): string[] => {
+  const found = topOf(process.cwd());
+  if ("end" in found) {
+    return [found.end];
+  }
+  const { top } = found;
+  if (!isCount && isInProgress(top)) {
+    return [IN_PROGRESS];
+  }
+  const base = defaultBranch(top);
+  const notes = base.note ? [base.note] : [];
+  const fetched = git(
+    top,
+    ["fetch", "--quiet", "origin", base.name],
+    fetchLimit()
+  );
+  if (!fetched.isOk) {
+    return [
+      ...notes,
+      `Fresh: fetch failed (${fetched.why}). Working on what is here.`,
+    ];
+  }
+  // The due mark of "Index on first run" goes here, in every profile, once that feature is built.
+  const s = stand(top, base.name);
+  if (!("label" in s)) {
+    return [
+      ...notes,
+      `Fresh: could not count against ${ORIGIN}${base.name} (${s.why}); nothing was moved.`,
+    ];
+  }
+  const last = isCount
+    ? `Fresh: ${s.label} is ${s.behind} behind and ${s.ahead} ahead of ${ORIGIN}${s.base}.`
+    : move(ctx, s);
+  return [...notes, last];
+};
+
+const run = (_name: string, args: string[]): number => {
+  let lines: string[];
+  try {
+    const ctx = context(args, { count: { type: "boolean" } });
+    lines = fresh(ctx, ctx.values.count === true);
+  } catch (error) {
+    if (error instanceof UsageError) {
+      throw error;
+    }
+    const why = error instanceof Error ? error.message : String(error);
+    lines = [`Fresh: could not run (${firstLine(why)}); nothing was moved.`];
+  }
+  console.log(lines.join("\n"));
+  return EXIT.ok;
+};
+
+export default run;
