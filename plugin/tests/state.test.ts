@@ -11,7 +11,16 @@ import {
   project,
   currentSessionId,
 } from "../hooks/lib/state.ts";
-import { tmp, gitRepo, git, write, writeState } from "./helpers.ts";
+import {
+  tmp,
+  gitRepo,
+  git,
+  write,
+  writeState,
+  dispatch,
+  fixture,
+  SESSION,
+} from "./helpers.ts";
 
 const withHome = <T>(fn: (home: string) => T): T => {
   const before = process.env.HOME;
@@ -291,3 +300,58 @@ test("a state file written before this change reads with edited as an empty list
     const s = read("old-session");
     assert.deepEqual([s.edited, s.changed, s.notes], [[], ["/r/a.ts"], ["n1"]]);
   }));
+
+// The state file is written by the plugin, but anything can change it on disk. P3 of the port
+// spec: a reader that keeps a field of the wrong type.
+// Catches: a flag kept as the text "false", which every rule reads as true.
+test("a field of the wrong type reads as its default", () =>
+  withHome((home) => {
+    const defaults = read("never-written");
+    writeState(
+      home,
+      {
+        unverified: "false",
+        ended: 1,
+        isAutomation: "true",
+        isEnhancerSent: [],
+        isEnhancing: {},
+        isCarriedOn: "yes",
+        isBrainstorming: 0,
+        changed: "src/a.ts",
+        notes: [1, 2],
+        turn: 5,
+      },
+      "wrong-types"
+    );
+    const s = read("wrong-types");
+    for (const key of [
+      "unverified",
+      "ended",
+      "isAutomation",
+      "isEnhancerSent",
+      "isEnhancing",
+      "isCarriedOn",
+      "isBrainstorming",
+      "changed",
+      "notes",
+      "turn",
+    ] as const) {
+      assert.deepEqual(s[key], defaults[key], key);
+    }
+  }));
+
+// Catches: the same through the verify hook: a stop blocked for a check nobody owes.
+test("a Stop is not blocked by an unverified flag that is the text false", () => {
+  const repo = gitRepo();
+  const home = tmp();
+  writeState(home, {
+    changed: [path.join(repo, "src", "a.ts")],
+    unverified: "false",
+  });
+  const r = dispatch(
+    ["Stop", "verify"],
+    { ...fixture("Stop/stop.json"), session_id: SESSION, cwd: repo },
+    home
+  );
+  assert.deepEqual([r.status, r.stdout], [0, ""]);
+});

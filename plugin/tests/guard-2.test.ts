@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { clean, dirty, guard } from "./guard-run.ts";
-import { gitRepo, tmp, write } from "./helpers.ts";
+import { dispatch, gitRepo, tmp, write } from "./helpers.ts";
 
 // --- a program in front that starts the command (timeout, env, nice, nohup, time, exec) ---
 // xargs is not one of them: the words it adds come from standard input, which guard can't read.
@@ -454,4 +454,37 @@ test("a cd into a temp folder, then rm -rf of the temp folder itself, is denied"
     assert.equal(guard(command).allowed, false, command);
   }
   assert.equal(guard("cd /tmp && rm -rf ad-scratch-1").allowed, true);
+});
+
+// --- a second test for faults one test caught (F17 of the port spec) ---
+
+// K3. Catches: a cd after || counted as certain, so the command after it is judged only in the
+// folder the cd names, which the shell never enters when the command before || succeeds.
+test("after a cd that follows ||, git clean is still judged in the folder before the cd", () => {
+  assert.equal(
+    guard(`git status || cd ${clean} && git clean -fd`, dirty).allowed,
+    false,
+    "git status succeeds, so the cd never runs and git clean runs in dirty"
+  );
+  assert.equal(
+    guard(`git status && cd ${clean} && git clean -fd`, dirty).allowed,
+    true,
+    "joined by && the whole way, git clean runs only in clean"
+  );
+});
+
+// K4. Catches: guard failing open on input that is JSON but not an event: it can't read a
+// command out of it, so it can't say the command is safe.
+test("JSON that is not an object, given to guard, is denied, and given to another rule prints nothing", () => {
+  for (const input of ["null", "42", '"git push --force"', "true"]) {
+    const r = dispatch("PreToolUse", input, tmp());
+    assert.equal(r.status, 0, input);
+    assert.equal(
+      JSON.parse(r.stdout).hookSpecificOutput.permissionDecision,
+      "deny",
+      input
+    );
+    const other = dispatch(["PostToolUse", "edits"], input, tmp());
+    assert.deepEqual([other.status, other.stdout], [0, ""], input);
+  }
 });
