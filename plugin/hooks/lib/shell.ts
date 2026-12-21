@@ -189,29 +189,31 @@ export interface Command {
   readonly dirs: readonly string[];
 }
 
-// The command one wrapper starts: the words after its options and its operands. Of several
+// The command one wrapper starts: the words after its options and its operands. env -S puts the
+// words of its string where it stood, and they are read on from there, options too. Of several
 // -C in one env only the last counts, from the folder env starts in, as env itself does.
 const unwrap = (tokens: readonly string[], wrapper: Wrapper): Command => {
+  let rest = tokens.slice(1);
   let chdir: string | null = null;
-  const split: string[] = [];
-  let i = 1;
-  while (i < tokens.length && (tokens[i] ?? "").startsWith("-")) {
-    if (tokens[i] === "--") {
-      i += 1;
+  // Each round drops an option, or puts in its place the words of a string that is shorter.
+  while ((rest[0] ?? "").startsWith("-")) {
+    if (rest[0] === "--") {
+      rest = rest.slice(1);
       break;
     }
-    const option = readOption(tokens, i, wrapper);
-    if (option.value !== null && SPLIT.has(option.name)) {
-      split.push(...words(option.value));
-    }
+    const option = readOption(rest, 0, wrapper);
     if (option.value !== null && CHDIR.has(option.name)) {
       chdir = option.value;
     }
-    i = option.next;
+    const after = rest.slice(option.next);
+    rest =
+      option.value !== null && SPLIT.has(option.name)
+        ? [...words(option.value), ...after]
+        : after;
   }
   return {
     dirs: chdir === null ? [] : [chdir],
-    words: [...split, ...tokens.slice(i + wrapper.operands)],
+    words: rest.slice(wrapper.operands),
   };
 };
 

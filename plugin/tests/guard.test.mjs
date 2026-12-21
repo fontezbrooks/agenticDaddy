@@ -319,3 +319,14 @@ test('of several env -C in one env only the last counts, and nested envs move on
   assert.equal(guard(`env -C ${start} --chdir=repo git reset --hard`, other).allowed, false, 'runs in other/repo, which is dirty');
   assert.equal(guard(`env -C ${other} env -C repo git reset --hard`, start).allowed, false, 'the second env starts in other');
 });
+
+// Catches: the words of env -S set apart, so the words after its string are read as options of env.
+// env puts them where -S stood: what follows goes to the command, and an option inside the string
+// is one of env's. Found on 19dc941 by Codex (PR 46).
+test('env -S puts its words where it stood, so the words after it still reach the command', () => {
+  const bare = guard('git push --force origin main').reason;
+  assert.equal(guard("env -S 'git push' --force origin main").reason, bare);
+  assert.equal(guard("env -S '-i X=1 git push' --force origin main").reason, bare);
+  assert.equal(guard("env -S 'git reset' --hard", dirty).allowed, false);
+  assert.equal(guard("env -S 'git reset' --hard", clean).allowed, true);
+});
