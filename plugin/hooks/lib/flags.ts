@@ -15,7 +15,8 @@ export type Rule =
   | "learn"
   | "tell"
   | "enhance"
-  | "who";
+  | "who"
+  | "fresh";
 export type Profile = "minimal" | "standard" | "observe";
 
 const EVENT_RULES: Readonly<Record<string, readonly Rule[]>> = {
@@ -30,8 +31,8 @@ const EVENT_RULES: Readonly<Record<string, readonly Rule[]>> = {
   SessionEnd: ["save", "learn"],
   PreCompact: ["learn"],
   UserPromptExpansion: ["verb"],
-  // who first: the others ask who is there
-  UserPromptSubmit: ["who", "verb", "tell", "enhance"],
+  // who first: the others ask who is there. fresh after enhance: its line comes last
+  UserPromptSubmit: ["who", "verb", "tell", "enhance", "fresh"],
 };
 
 const MINIMAL: ReadonlySet<Rule> = new Set<Rule>([
