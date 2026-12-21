@@ -277,10 +277,10 @@ test("a SessionEnd event in an attended session starts the worker, and the worke
   const pid = workerPid(home);
   assert.deepEqual([r.status, r.stdout], [0, ""]);
   await finished(home, pid);
+  // no call
   assert.deepEqual(
     log(home).map((line) => [line.event, line.trigger, line.result]),
     [["SessionEnd", "other", "quiet"]]
-    // no call
   );
   assert.equal(calls(s.file), 0);
 });

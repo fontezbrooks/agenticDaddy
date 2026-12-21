@@ -206,12 +206,10 @@ test("a skill that a run is writing is not switched, and one that was switched o
   assert.ok(existsSync(path));
   rmSync(lock);
   assert.equal(off(env, "learned-date-in-utc").result, "disabled");
+  // its own lock is gone
   assert.deepEqual(
     readdirSync(nodePath.join(skillsDir(env), "learned-date-in-utc")),
-    [
-      "SKILL.md.disabled",
-      // its own lock is gone
-    ]
+    ["SKILL.md.disabled"]
   );
 });
 

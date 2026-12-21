@@ -159,13 +159,13 @@ test("a skill learned 91 days ago and never used is switched off as unused, and 
   assert.deepEqual(readdirSync(nodePath.join(skillsDir(env), "learned-old")), [
     "SKILL.md.unused",
   ]);
+  // the same bytes
   assert.equal(
     readFileSync(
       nodePath.join(skillsDir(env), "learned-old", "SKILL.md.unused"),
       "utf-8"
     ),
     old
-    // the same bytes
   );
 });
 

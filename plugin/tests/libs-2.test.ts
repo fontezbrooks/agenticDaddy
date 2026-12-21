@@ -294,10 +294,10 @@ test("buildRecord prints the learned names it is given, and parseRecord returns 
     ],
     "- none"
   );
+  // the section before it is as it was
   assert.equal(
     must(parseRecord(text), "a record").sections["Learned skills used"],
     "- learned-foo (2)"
-    // the section before it is as it was
   );
 });
 

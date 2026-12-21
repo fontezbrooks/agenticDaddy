@@ -142,10 +142,10 @@ test("a description that does not start with Use when, one over 300 characters, 
       description.slice(0, 30)
     );
   }
+  // exactly 300
   assert.equal(
     save(env, { description: `Use when ${"x".repeat(291)}` }).result,
     "new"
-    // exactly 300
   );
 });
 

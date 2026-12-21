@@ -217,10 +217,10 @@ test("a fault the person reported is debugging once an edit and a passing check,
     seen([user("Fix the typo in the README."), ...edit(), ...green()]),
     []
   );
+  // asked, nothing fixed
   assert.deepEqual(
     seen([report, says("An empty list has no first row."), user("Thanks.")]),
     []
-    // asked, nothing fixed
   );
 });
 
