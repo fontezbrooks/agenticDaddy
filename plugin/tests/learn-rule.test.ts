@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync, utimesSync } from "node:fs";
-import nodePath from "node:path";
 // Tests for the learn rule (Stop, PreCompact, SessionEnd), through the dispatcher (plan T7).
 // These are the only tests that start the worker detached. Each one waits for the worker's
 // line in learn.log, then shows that the process the lock named is gone. If it is not, the
 // test kills it and fails. The stub stands in for `claude`: no test makes a paid call.
+// That no worker started is read from what the dispatcher spawned (fixtures/spawn-log.ts),
+// written before the dispatcher exits: no test sleeps to give a worker time to show itself.
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, readdirSync, utimesSync } from "node:fs";
+import nodePath from "node:path";
 import test from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
 
 import { writeLearn } from "../hooks/lib/learn-state.ts";
 import {
@@ -56,6 +60,27 @@ const log = (home: string) =>
 const calls = (file: string) =>
   existsSync(file) ? readFileSync(file, "utf-8").trim().split("\n").length : 0;
 
+const SPAWN_LOG = nodePath.join(
+  import.meta.dirname,
+  "fixtures",
+  "spawn-log.ts"
+);
+const WORKER = nodePath.join(
+  import.meta.dirname,
+  "..",
+  "hooks",
+  "learn-worker.ts"
+);
+// The workers a stub's dispatchers started, read from the spawn log: complete as soon as the
+// dispatcher that would start one has exited.
+const workers = (s: { readonly spawns: string }): number =>
+  existsSync(s.spawns)
+    ? readFileSync(s.spawns, "utf-8")
+        .split("\n")
+        .filter(Boolean)
+        .filter((line) => JSON.parse(line).args?.[0] === WORKER).length
+    : 0;
+
 const PATTERN = {
   skip: false,
   title: "Dates built in local time",
@@ -96,10 +121,15 @@ interface StubOptions {
   readonly sleep?: number;
 }
 const stub = (o: StubOptions = {}) => {
-  const file = nodePath.join(tmp("ad-calls-"), "calls.jsonl");
+  const dir = tmp("ad-calls-");
+  const file = nodePath.join(dir, "calls.jsonl");
+  const spawns = nodePath.join(dir, "spawns.jsonl");
   return {
     file,
+    spawns,
     extra: {
+      NODE_OPTIONS: `--import=${pathToFileURL(SPAWN_LOG).href}`,
+      SPAWN_LOG: spawns,
       AGENTICDADDY_CLAUDE: STUB,
       STUB_CALLS: file,
       STUB_STDOUT: o.stdout ?? reply(PATTERN),
@@ -195,6 +225,8 @@ test("a PreCompact event exits 0 with empty standard output and leaves a skill, 
   assert.deepEqual([r.status, r.stdout, r.stderr], [0, "", ""]);
   // the lock names the worker, not the hook that is gone
   assert.equal(typeof pid, "number");
+  // the spawn log sees the worker: the tests that read "no worker" from it can trust it
+  assert.equal(workers(s), 1);
   await finished(home, pid);
   assert.deepEqual(readdirSync(skills(home)), ["learned-date-in-utc"]);
   assert.deepEqual(
@@ -206,17 +238,22 @@ test("a PreCompact event exits 0 with empty standard output and leaves a skill, 
 // The helper waits for the dispatcher's output to close. A worker started with an inherited
 // stream would keep it open until the stub is done, so this is the test that holds the
 // "up to 10 seconds" rule of the hooks reference.
+// The 700 ms are over a bare Node start, measured just before: on a busy machine Node's own
+// start can take most of them.
 test("it returns before the stub finishes", async () => {
   const home = tmp();
   const s = stub({ sleep: 1500 });
+  const bareStarted = Date.now();
+  spawnSync(process.execPath, ["-e", "0"]);
+  const bare = Date.now() - bareStarted;
   const started = Date.now();
   const r = dispatch("PreCompact", compact(transcript()), home, s.extra);
   const took = Date.now() - started;
   const pid = workerPid(home);
   assert.deepEqual([r.status, r.stdout], [0, ""]);
   assert.ok(
-    took < 700,
-    `the dispatcher took ${took} ms: it waited for the worker`
+    took - bare < 700,
+    `the dispatcher took ${took} ms, ${took - bare} ms over a bare Node start: it waited for the worker`
   );
   // the run is still going
   assert.equal(log(home).length, 0);
@@ -261,9 +298,9 @@ test("a second PreCompact event while the first worker runs starts no second wor
   assert.deepEqual([second.status, second.stdout], [0, ""]);
   // the first worker's lock, untouched
   assert.equal(workerPid(home), pid);
+  // both dispatchers have exited: what they started is all written down
+  assert.equal(workers(s), 1);
   await finished(home, pid);
-  // time for a second worker to show itself, if one had been started
-  await sleep(300);
   // one worker's two calls: the run and its second look
   assert.equal(calls(s.file), 2);
   assert.equal(log(home).length, 1);
@@ -298,21 +335,19 @@ test("a lock ten minutes old is taken over, and one a minute old is not", async 
   const lock = write(lockFile(home), '{"pid":999999}');
   const minuteAgo = new Date(Date.now() - 60 * 1000);
   utimesSync(lock, minuteAgo, minuteAgo);
-  dispatch("PreCompact", compact(transcript()), home, stub().extra);
+  const young = stub();
+  dispatch("PreCompact", compact(transcript()), home, young.extra);
   assert.equal(readFileSync(lock, "utf-8"), '{"pid":999999}');
-  await sleep(200);
+  assert.equal(workers(young), 0);
   assert.equal(log(home).length, 0);
 
   const old = new Date(Date.now() - 11 * 60 * 1000);
   utimesSync(lock, old, old);
-  dispatch(
-    "PreCompact",
-    compact(transcript()),
-    home,
-    stub({ sleep: 200 }).extra
-  );
+  const s = stub({ sleep: 200 });
+  dispatch("PreCompact", compact(transcript()), home, s.extra);
   const pid = workerPid(home);
   assert.notEqual(pid, 999_999);
+  assert.equal(workers(s), 1);
   await finished(home, pid);
   assert.deepEqual(
     log(home).map((line) => line.result),
@@ -350,49 +385,51 @@ test("a Stop after debugging, research or an answered correction starts the work
 // --- without a worker: the rule returns before it starts one ---
 
 // After the dispatcher returns there is no lock, because the rule makes the lock before it
-// starts the worker. A short wait then shows that no log line arrives either.
-const startedNothing = async (home: string, r: Run) => {
+// starts the worker, and the spawn log holds no worker. With no worker, nothing writes a log
+// line or a skill later.
+const startedNothing = (
+  home: string,
+  s: { readonly spawns: string },
+  r: Run
+) => {
   assert.deepEqual([r.status, r.stdout, r.stderr], [0, "", ""]);
   assert.equal(existsSync(lockFile(home)), false);
-  await sleep(250);
+  assert.equal(workers(s), 0);
   assert.equal(existsSync(logFile(home)), false);
   assert.equal(existsSync(skills(home)), false);
 };
+const nothing = (
+  home: string,
+  event: string | readonly string[],
+  input: unknown,
+  extra: Readonly<Record<string, string>> = {}
+) => {
+  const s = stub();
+  startedNothing(
+    home,
+    s,
+    dispatch(event, input, home, { ...s.extra, ...extra })
+  );
+};
 
 // Catches: a model call for each of the thousands of headless runs.
-test("a SessionEnd event in a headless session starts no process", async () => {
+test("a SessionEnd event in a headless session starts no process", () => {
   const home = tmp();
   writeState(home, { kind: "headless" });
-  await startedNothing(
-    home,
-    dispatch("SessionEnd", end(transcript()), home, stub().extra)
-  );
+  nothing(home, "SessionEnd", end(transcript()));
   // With no kind in the state, the environment decides: this one is `claude -p`.
   const fresh = tmp();
-  await startedNothing(
-    fresh,
-    dispatch("SessionEnd", end(transcript()), fresh, {
-      ...stub().extra,
-      CLAUDE_CODE_ENTRYPOINT: "sdk-cli",
-    })
-  );
+  nothing(fresh, "SessionEnd", end(transcript()), {
+    CLAUDE_CODE_ENTRYPOINT: "sdk-cli",
+  });
 });
 
 // Catches: a process for every turn of every session, and a log line for each.
-test("a Stop with no signal, one while the person still corrects, and one that was read already start no process", async () => {
+test("a Stop with no signal, one while the person still corrects, and one that was read already start no process", () => {
   for (const records of [plain(), correction()]) {
     const home = tmp();
     writeState(home, { kind: "attended" });
-    // oxlint-disable-next-line no-await-in-loop -- the cases run one after another, as before
-    await startedNothing(
-      home,
-      dispatch(
-        ["Stop", "save", "learn"],
-        stop(transcript(records)),
-        home,
-        stub().extra
-      )
-    );
+    nothing(home, ["Stop", "save", "learn"], stop(transcript(records)));
   }
   const home = tmp();
   writeState(home, { kind: "attended" });
@@ -402,24 +439,13 @@ test("a Stop with no signal, one while the person still corrects, and one that w
     { offset: readFileSync(path).length, written: [], tries: 0 },
     { HOME: home }
   );
-  await startedNothing(
-    home,
-    dispatch(["Stop", "save", "learn"], stop(path), home, stub().extra)
-  );
+  nothing(home, ["Stop", "save", "learn"], stop(path));
 });
 
-test("a Stop in a headless session, and one past a limit, start no process and write no log line", async () => {
+test("a Stop in a headless session, and one past a limit, start no process and write no log line", () => {
   const headless = tmp();
   writeState(headless, { kind: "headless" });
-  await startedNothing(
-    headless,
-    dispatch(
-      ["Stop", "save", "learn"],
-      stop(transcript()),
-      headless,
-      stub().extra
-    )
-  );
+  nothing(headless, ["Stop", "save", "learn"], stop(transcript()));
   const full = tmp();
   writeState(full, { kind: "attended" });
   const at = new Date().toISOString();
@@ -435,10 +461,7 @@ test("a Stop in a headless session, and one past a limit, start no process and w
     },
     { HOME: full }
   );
-  await startedNothing(
-    full,
-    dispatch(["Stop", "save", "learn"], stop(transcript()), full, stub().extra)
-  );
+  nothing(full, ["Stop", "save", "learn"], stop(transcript()));
 });
 
 // Who tells the person depends on it: an open session tells its own (rules/tell.mjs).
@@ -480,7 +503,7 @@ test("a compaction in a headless session does start one", async () => {
   );
 });
 
-test("an event with no transcript_path, no cwd or a bad session id starts no process and exits 0", async () => {
+test("an event with no transcript_path, no cwd or a bad session id starts no process and exits 0", () => {
   for (const more of [
     { transcript_path: undefined },
     { transcript_path: "" },
@@ -488,27 +511,23 @@ test("an event with no transcript_path, no cwd or a bad session id starts no pro
     { session_id: "../x" },
     { session_id: undefined },
   ]) {
-    const home = tmp();
-    // oxlint-disable-next-line no-await-in-loop -- the cases run one after another, as before
-    await startedNothing(
-      home,
-      dispatch("PreCompact", compact(transcript(), more), home, stub().extra)
-    );
+    nothing(tmp(), "PreCompact", compact(transcript(), more));
   }
 });
 
 // The state folder is a file, so the lock can't be made.
-test("an unwritable state folder exits 0 with nothing printed", async () => {
+test("an unwritable state folder exits 0 with nothing printed", () => {
   const home = tmp();
   write(nodePath.join(root(home), "state"), "not a folder");
-  const r = dispatch("PreCompact", compact(transcript()), home, stub().extra);
+  const s = stub();
+  const r = dispatch("PreCompact", compact(transcript()), home, s.extra);
   assert.deepEqual([r.status, r.stdout, r.stderr], [0, "", ""]);
-  await sleep(250);
+  assert.equal(workers(s), 0);
   assert.equal(existsSync(logFile(home)), false);
 });
 
 // Catches: a learning run that starts another one. The worker's run has AGENTICDADDY=off.
-test("AGENTICDADDY=off, and DISABLED=learn, start no process", async () => {
+test("AGENTICDADDY=off, and DISABLED=learn, start no process", () => {
   for (const off of [
     { AGENTICDADDY: "off" },
     { AGENTICDADDY_DISABLED: "learn" },
@@ -518,13 +537,8 @@ test("AGENTICDADDY=off, and DISABLED=learn, start no process", async () => {
       ["PreCompact", compact(transcript())],
       ["SessionEnd", end(transcript())],
       ["Stop", stop(transcript())],
-    ]) {
-      const home = tmp();
-      // oxlint-disable-next-line no-await-in-loop -- the cases run one after another, as before
-      await startedNothing(
-        home,
-        dispatch(event, input, home, { ...stub().extra, ...off })
-      );
+    ] as const) {
+      nothing(tmp(), event, input, off);
     }
   }
 });

@@ -446,6 +446,17 @@ test("when the first call leaves under 5 cents of the cap, no second call is mad
   assert.equal(log(home)[0].cost, 0.46);
 });
 
+// K16 of the port spec's F17, at its edge. Catches: a second look made with nothing left, or with
+// a cent: the run would pass its cap.
+test("a first call that spends the whole cap, or all but a cent, leaves no second call", () => {
+  for (const cost of [0.5, 0.49]) {
+    const home = tmp();
+    const s = stub({ stdout: reply(PATTERN, { total_cost_usd: cost }) });
+    run(home, event("PreCompact", transcript()), s.extra);
+    failedRun(home, s, /^the second look: under \$0\.05 of the cap was left$/u);
+  }
+});
+
 // --- a skill the person switched off ---
 
 // Catches: a skill a person switched off, back after the next session like the one that made it.

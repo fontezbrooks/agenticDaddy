@@ -62,6 +62,18 @@ test("done leaves the plan byte-for-byte unchanged when the check exits 1, and e
   assert.match(r.stdout, /not ok 1/u);
 });
 
+// K7 of the port spec's F17. Catches: exit 1 read as a pass on the last task, so the plan is
+// called done while its check fails.
+test("done on the last task whose check exits 1 says it is not ticked and leaves the plan open", () => {
+  const home = tmp();
+  const file = plan(home, [task(1, { check: "test -f no-such-file" })]);
+  const r = run(home, ["done", "T1"]);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /T1 is not ticked: its check exited 1\./u);
+  assert.doesNotMatch(read(file), /^status: done$/mu);
+  assert.doesNotMatch(read(file), /- \[x\] T1/u);
+});
+
 test("done exits with the check's own exit code", () => {
   const home = tmp();
   plan(home, [task(1, { check: "exit 7" })]);
@@ -192,6 +204,22 @@ test("a token in the check's last line is masked in the plan, and the line is cu
   assert.equal(text.includes("ghp_"), false);
   assert.match(text, /exit 0 token \[masked\]$/mu);
   assert.match(text, /exit 0 z{200}$/mu);
+});
+
+// P4 of the port spec: the u flag of D8 changes how a class reads a character beyond U+FFFF.
+// Catches: a value class that stops at an emoji, so the rest of the password reaches the plan.
+test("a password that holds a character beyond U+FFFF in the check's last line is masked in the plan", () => {
+  const home = tmp();
+  const secret = write(
+    path.join(tmp(), "out.txt"),
+    "PASSWORD=hunter\u{1F984}2secret\n"
+  );
+  const file = plan(home, [task(1, { check: `cat ${secret}` })]);
+  run(home, ["done", "T1"]);
+  const text = read(file);
+  assert.equal(text.includes("2secret"), false);
+  assert.equal(text.includes("hunter"), false);
+  assert.match(text, /exit 0 PASSWORD=\[masked\]$/mu);
 });
 
 test("the check's standard output and standard error are both printed", () => {
