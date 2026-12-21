@@ -103,7 +103,7 @@ test("no tool is matched by more than one registration per event", () => {
 });
 
 // Catches: a rule wired straight into hooks.json, skipping the switches.
-test("every registration runs dispatch.mjs with its own event name", () => {
+test("every registration runs dispatch.ts with its own event name", () => {
   for (const [event, regs] of Object.entries(config)) {
     for (const reg of regs) {
       for (const hook of reg.hooks) {
@@ -180,7 +180,7 @@ test("dispatch with malformed input on an advisory event exits 0 with empty outp
 });
 
 // Catches: learning that never starts at an automatic compaction, and a tool call that gains a process.
-test("PreCompact is registered for manual and auto and runs dispatch.mjs", () => {
+test("PreCompact is registered for manual and auto and runs dispatch.ts", () => {
   const preCompact = must(config.PreCompact, "the PreCompact registrations");
   assert.equal(preCompact.length, 1);
   const reg = must(preCompact[0], "the registration");

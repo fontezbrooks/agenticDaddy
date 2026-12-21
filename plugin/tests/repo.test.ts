@@ -71,7 +71,7 @@ const TEST_FILE = /\.test\.[a-z]+$/u;
 
 // Catches: a new JavaScript file in a repository that was ported to TypeScript. The list of files the
 // port had still to move is empty since step 9, and gone.
-test("every tracked JavaScript file is on the list of files the port has still to move", () => {
+test("no tracked file is JavaScript: the port moved every one to TypeScript", () => {
   const extra = tracked().filter((file) => JAVASCRIPT_FILE.test(file));
   assert.deepEqual(extra, [], "write these in TypeScript");
 });
