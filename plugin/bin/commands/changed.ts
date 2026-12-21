@@ -1,4 +1,4 @@
-// ad.mjs changed [--stage [<path>...]] (plugin spec 6.10): what this session's edit tools
+// ad.ts changed [--stage [<path>...]] (plugin spec 6.10): what this session's edit tools
 // changed in this worktree, and the one way /ad:git stages. It lists only what git still
 // reports as changed, so a file that was committed or edited back is not offered again.
 // Without --stage it exits 0 whenever it can print: the git skill opens with its output.
@@ -348,7 +348,7 @@ const stage = (ctx: ChangedContext, status: Status): number => {
 const changed = async (_name: string, args: string[]): Promise<number> => {
   const ctx = context(args, { stage: { type: "boolean" } });
   if (!ctx.values.stage && ctx.positionals.length) {
-    throw new UsageError("Usage: ad.mjs changed [--stage [<path>...]]");
+    throw new UsageError("Usage: ad.ts changed [--stage [<path>...]]");
   }
   const own = ctx.git ? await memoryFolder(realDir(ctx.worktree)) : null;
   const isMemory = (file: string): boolean =>

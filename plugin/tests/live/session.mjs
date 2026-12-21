@@ -1,6 +1,6 @@
 // One headless Claude Code session in a scratch repo, for the live tests. The plugin is a copy of
-// this workspace's, whose hooks, ad.mjs and scripts use a temporary HOME, and whose texts name that one, so none of
-// them sends the model to the person's ~/.claude. (`ad.mjs doctor` prints the temporary home as ~, to be read only.)
+// this workspace's, whose hooks, ad.ts and scripts use a temporary HOME, and whose texts name that one, so none of
+// them sends the model to the person's ~/.claude. (`ad.ts doctor` prints the temporary home as ~, to be read only.)
 // No transcript is kept, and no settings, plugins or MCP servers of theirs load. The model's own shell keeps their
 // HOME, for the login: a path there that the model makes up by itself is held back by Claude Code alone.
 // What keeps a session from the person's GitHub sign-in, with the plugin or without: `gh` is a stand-in, the real gh by
@@ -38,7 +38,7 @@ export function pluginCopy(home) {
   const atHome = `HOME=${quoted(home)}`;
   const change = (file, to) => writeFileSync(file, to(readFileSync(file, 'utf8')));
   change(join(dir, 'hooks', 'hooks.json'), (text) => JSON.stringify(JSON.parse(text), (key, value) => (key === 'command' ? `${atHome} CLAUDE_CONFIG_DIR= ${value}` : value), 2));
-  const [cli, main] = [join(dir, 'bin', 'ad.mjs'), join(dir, 'bin', 'ad-main.mjs')];
+  const [cli, main] = [join(dir, 'bin', 'ad.ts'), join(dir, 'bin', 'ad-main.ts')];
   renameSync(cli, main);
   writeFileSync(cli, `#!/bin/sh\n${atHome} CLAUDE_CONFIG_DIR= exec node ${quoted(main)} "$@"\n`);
   chmodSync(cli, 0o755);

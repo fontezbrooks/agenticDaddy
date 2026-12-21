@@ -1,4 +1,4 @@
-// ad.mjs rules: install, list and uninstall rule packs (docs/plans/2026-12-14-coding-rules.md).
+// ad.ts rules: install, list and uninstall rule packs (docs/plans/2026-12-14-coding-rules.md).
 // Every test runs the command the way a person or the model does, in a temporary HOME, against
 // a small set of packs made here. The packs the plugin ships are tested in rule-packs.test.mjs.
 import test from 'node:test';
@@ -481,7 +481,7 @@ test('list suggests the packs a project shows and prints the command, and instal
   write(join(repo, 'web', 'package.json'), JSON.stringify({ devDependencies: { typescript: '^5' } }));
   const run = (...args) => ad(['rules', ...args], { home: t.home, cwd: repo, extra: { AGENTICDADDY_RULES_DIR: t.packs } });
 
-  assert.match(run('list').stdout, /^This project shows: python, typescript\nTo install them here: ad\.mjs rules install --project python typescript$/m);
+  assert.match(run('list').stdout, /^This project shows: python, typescript\nTo install them here: ad\.ts rules install --project python typescript$/m);
   assert.deepEqual(tree(t.home), []);
 
   run('install', 'python');
@@ -538,12 +538,64 @@ test('a pack marked for one project says so when it is installed for the user, a
   assert.doesNotMatch(here.stdout, /Note:/);
 });
 
+// Catches: uninstall --all with nothing installed read as a failure, or printing an empty table.
+test('uninstall --all with nothing installed says so, exits 0 and writes nothing', () => {
+  const t = setup();
+  const r = t.rules('uninstall', '--all');
+  assert.deepEqual([r.status, r.stdout, r.stderr], [0, `No packs are installed in ${t.base}.\n`, '']);
+  assert.deepEqual(tree(t.home), []);
+});
+
+// Catches: uninstall that stops or calls a pack kept when the person already deleted one of its files.
+test('a file the person deleted is counted as already gone, and the pack is still uninstalled', () => {
+  const t = setup();
+  t.rules('install', 'typescript');
+  rmSync(join(t.base, 'typescript', 'testing.md'));
+  const r = t.rules('uninstall', 'typescript');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^ {2}typescript\s+1 removed, 1 already gone$/m);
+  assert.equal(existsSync(join(t.base, 'typescript')), false);
+  assert.equal(t.record().packs.typescript, undefined);
+});
+
+// Catches: a write into a folder path that is a file, or a stack trace instead of the reason.
+test('a file where rules/agenticdaddy should be is refused, and nothing is written', () => {
+  const t = setup();
+  write(t.base, 'a file of the person\'s own\n');
+  const before = tree(t.home);
+  const r = t.rules('install', 'typescript');
+  assert.deepEqual([r.status, r.stdout, r.stderr], [1, '', `${t.base} is a file, not a folder. Nothing was changed.\n`]);
+  assert.deepEqual(tree(t.home), before);
+});
+
+// Catches: list failing as a whole, or hiding a pack, when the record cannot be read. A record
+// that cannot be read cannot say a pack is not installed either.
+test('list says the record is unreadable in place of each state, and still lists every pack', () => {
+  const t = setup();
+  t.rules('install', 'typescript');
+  write(join(t.base, 'installed.json'), '{ not json');
+  const r = t.rules('list');
+  assert.equal(r.status, 0, r.stderr);
+  for (const pack of ['common', 'python', 'typescript']) {
+    assert.match(r.stdout, new RegExp(`^ {2}${pack} .* user: record unreadable$`, 'm'));
+  }
+});
+
+// Catches: a pack with files for every file and files for some counted as only one of the two.
+test('list prices a pack with an always-loaded file and a scoped one as both', () => {
+  const t = setup();
+  const always = '# Always\n- One.\n';
+  write(join(t.packs, 'python', 'always.md'), always);
+  const line = t.rules('list').stdout.split('\n').find((text) => text.startsWith('  python '));
+  assert.ok(line.includes(`~${Math.round(always.length / 4)} tokens always, ~${Math.round(PY.length / 4)} on matching files`), line);
+});
+
 test('a wrong call exits 2 with the usage', () => {
   const t = setup();
   for (const args of [['install'], ['install', '--all'], ['install', 'python', '--all'], ['uninstall'], ['uninstall', '--all', 'python'], ['frobnicate'], ['list', 'python']]) {
     const r = t.rules(...args);
     assert.equal(r.status, 2, args.join(' '));
-    assert.match(r.stderr, /Usage: ad\.mjs rules/);
+    assert.match(r.stderr, /Usage: ad\.ts rules/);
   }
   assert.deepEqual(tree(t.home), [], 'a wrong call writes nothing');
 });

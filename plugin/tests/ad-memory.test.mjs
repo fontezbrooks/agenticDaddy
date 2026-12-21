@@ -1,4 +1,4 @@
-// Tests for `ad.mjs memory` (plugin spec 8.1, 8.4): list, load and migrate. Phase 4 plan T2, T8, T9, T10.
+// Tests for `ad.ts memory` (plugin spec 8.1, 8.4): list, load and migrate. Phase 4 plan T2, T8, T9, T10.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join, basename } from 'node:path';
@@ -117,7 +117,7 @@ for (const name of BACKENDS) {
     const [a, b] = [seen(home), seen(home)];
     assert.equal(ad(['remember', 'The staging API needs the VPN.'], { home, cwd: a, extra }).status, 0);
     const found = ad(['search', 'vpn'], { home, cwd: b, extra }).stdout;
-    const command = found.match(/^ {2}read it: ad\.mjs (memory load .+)$/m)[1];
+    const command = found.match(/^ {2}read it: ad\.ts (memory load .+)$/m)[1];
     assert.equal(command, `memory load ad/notes/the-staging-api-needs-the-vpn --project ${basename(a)}`);
     const r = ad(command.split(' '), { home, cwd: b, extra });
     assert.equal(r.status, 0, r.stderr);
@@ -197,7 +197,7 @@ test('a dry run from files to serena lists each ad/ key as copy, with its size',
   assert.deepEqual(lines.slice(2, 6), ['project  ad/handoff  20 bytes  copy', 'project  ad/notes/vpn  14 bytes  copy', 'global  ad/notes/everywhere  17 bytes  copy', 'copy 3, same 0, differs 0']);
   // Catches: a person's own memory put on the list to copy.
   assert.equal(lines[6], 'Passed over: 1 memory outside ad/. Not copied, not changed.');
-  assert.equal(lines[8], `To copy what is listed: ad.mjs memory migrate --to serena --apply ${planId(r.stdout)}`);
+  assert.equal(lines[8], `To copy what is listed: ad.ts memory migrate --to serena --apply ${planId(r.stdout)}`);
   assert.ok(r.stdout.endsWith('\nDry run. Nothing was written.\n'));
 });
 
@@ -248,7 +248,7 @@ test('--scope global lists no project key, and --scope project no global one', a
   assert.deepEqual(rows(['--scope', 'global']), ['global  ad/notes/everywhere  17 bytes  copy']);
   assert.deepEqual(rows(['--scope', 'project']), ['project  ad/handoff  20 bytes  copy', 'project  ad/notes/vpn  14 bytes  copy']);
   // The command to copy keeps the scope.
-  assert.match(migrate(s, ['--to', 'serena', '--scope', 'global']).stdout, /^To copy what is listed: ad\.mjs memory migrate --to serena --scope global --apply [0-9a-f]{12}$/m);
+  assert.match(migrate(s, ['--to', 'serena', '--scope', 'global']).stdout, /^To copy what is listed: ad\.ts memory migrate --to serena --scope global --apply [0-9a-f]{12}$/m);
 });
 
 test('the plan id is the same for two runs over the same stores, and changes when a source text changes', async () => {

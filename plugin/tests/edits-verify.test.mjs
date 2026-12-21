@@ -228,6 +228,25 @@ test('a Bash command that runs ad.mjs red from a path that holds the word test d
   assert.equal(readState(home).unverified, false);
 });
 
+// The entry is ad.ts since the TypeScript port; the test above keeps ad.mjs for old records.
+// Catches: runsAd knowing only the old name, so ad.ts red reads as a passed check.
+test('a Bash command that runs ad.ts red from a path that holds the word test does not clear unverified', () => {
+  for (const command of ['/Users/dev/test/plugin/bin/ad.ts red T1', 'node "/Users/dev/tests/plugin/bin/ad.ts" done T2', 'ad.ts note "run the test again"']) {
+    const home = tmp();
+    edit(home, join(repo, 'src', 'a.ts'));
+    bash(home, command);
+    const s = readState(home);
+    assert.deepEqual([command, s.unverified, s.checks], [command, true, []]);
+  }
+  // A file whose name only ends in ad.ts is no entry, and a real check joined to the entry still counts.
+  for (const command of ['node /Users/dev/test/bad.ts', '/Users/dev/test/plugin/bin/ad.ts note x && npm test']) {
+    const home = tmp();
+    edit(home, join(repo, 'src', 'a.ts'));
+    bash(home, command);
+    assert.equal(readState(home).unverified, false, command);
+  }
+});
+
 // Seen live in phase 7: an apostrophe in the plan's text made the rest of it one segment that holds
 // "node --test". Catches: writing a plan, a note or a file taken for a check that passed.
 test('the text of a heredoc is no check, and a check beside one still is', () => {

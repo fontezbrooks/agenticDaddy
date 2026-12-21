@@ -65,16 +65,16 @@ test('load at startup prints one /ad: line per skill folder, each with its whole
 // Spike S3 (phase 2): a command that holds a shell variable is refused, and a non-zero exit replaces the whole skill with an error.
 // Each row: the skill, the command it opens with, and what that command prints in a clean worktree with no session state.
 const INJECTED = [
-  ['git', 'ad.mjs changed', 'Changed: none\n'],
-  ['implement', 'ad.mjs plan status', 'Plan: none\n'],
-  ['panel', 'ad.mjs plan status', 'Plan: none\n'],
-  ['save', 'ad.mjs changed', 'Changed: none\n'],
-  ['task', 'ad.mjs plan status', 'Plan: none\n'],
-  ['troubleshoot', 'ad.mjs note --list --tried', 'Tried: none\n'],
-  ['verify', 'ad.mjs plan status', 'Plan: none\n'],
+  ['git', 'ad.ts changed', 'Changed: none\n'],
+  ['implement', 'ad.ts plan status', 'Plan: none\n'],
+  ['panel', 'ad.ts plan status', 'Plan: none\n'],
+  ['save', 'ad.ts changed', 'Changed: none\n'],
+  ['task', 'ad.ts plan status', 'Plan: none\n'],
+  ['troubleshoot', 'ad.ts note --list --tried', 'Tried: none\n'],
+  ['verify', 'ad.ts plan status', 'Plan: none\n'],
 ];
 
-// Catches: a skill that opens with an error instead of its plan or its log, and ad.mjs losing its executable bit.
+// Catches: a skill that opens with an error instead of its plan or its log, and ad.ts losing its executable bit.
 test('every command a skill injects holds no variable and exits 0 in a clean worktree', () => {
   const injected = names.flatMap((name) => [...readFileSync(join(SKILLS, name, 'SKILL.md'), 'utf8').matchAll(/^!`(.+)`$/gm)].map((m) => [name, m[1]]));
   assert.deepEqual(injected, INJECTED.map(([name, command]) => [name, command]), 'the skills that open with a command, and the command each opens with');
@@ -96,8 +96,8 @@ test('save is typed only, and save and load can\'t edit', () => {
   assert.equal(front('save')['disable-model-invocation'], 'true');
   assert.equal(front('load')['disable-model-invocation'], undefined, 'the model may start load');
   for (const name of ['save', 'load']) assert.equal(front(name)['disallowed-tools'], 'Edit, Write, MultiEdit, NotebookEdit', name);
-  assert.equal(front('save')['allowed-tools'], 'Bash(ad.mjs:*)');
-  assert.equal(front('load')['allowed-tools'], 'Bash(ad.mjs:*), Read');
+  assert.equal(front('save')['allowed-tools'], 'Bash(ad.ts:*)');
+  assert.equal(front('load')['allowed-tools'], 'Bash(ad.ts:*), Read');
 });
 
 // A phase 1 test checks that an unattended session's start text never says "ask". That text holds every description.
@@ -106,13 +106,13 @@ test('no description holds the word ask', () => {
 });
 
 // Catches: a skill naming a command or an option the CLI does not have.
-test('every ad.mjs command the save, load and learn skills name is one the CLI has', () => {
-  const help = spawnSync(process.execPath, [join(PLUGIN, 'bin', 'ad.mjs'), 'help'], { env: env(tmp()), encoding: 'utf8' }).stdout;
+test('every ad.ts command the save, load and learn skills name is one the CLI has', () => {
+  const help = spawnSync(process.execPath, [join(PLUGIN, 'bin', 'ad.ts'), 'help'], { env: env(tmp()), encoding: 'utf8' }).stdout;
   for (const name of ['save', 'load', 'learn']) {
     const text = readFileSync(join(SKILLS, name, 'SKILL.md'), 'utf8');
-    const commands = [...text.matchAll(/ad\.mjs ([a-z]+)/g)].map((m) => m[1]);
+    const commands = [...text.matchAll(/ad\.ts ([a-z]+)/g)].map((m) => m[1]);
     assert.ok(commands.length > 0, name);
-    for (const command of commands) assert.match(help, new RegExp(`^  ${command}\\s`, 'm'), `${name}: ad.mjs ${command}`);
+    for (const command of commands) assert.match(help, new RegExp(`^  ${command}\\s`, 'm'), `${name}: ad.ts ${command}`);
   }
 });
 
@@ -122,14 +122,14 @@ test('no skill says a command arrives in a later version', () => {
 });
 
 // Catches: /ad:learn writing a skill file by hand, past the checks, or running a command when it loads.
-test('learn can\'t edit, may run only ad.mjs, injects no command, and the model may start it', () => {
+test('learn can\'t edit, may run only ad.ts, injects no command, and the model may start it', () => {
   const f = front('learn');
   assert.equal(f['disallowed-tools'], 'Edit, Write, MultiEdit, NotebookEdit');
-  assert.equal(f['allowed-tools'], 'Bash(ad.mjs:*)');
+  assert.equal(f['allowed-tools'], 'Bash(ad.ts:*)');
   assert.equal(f['disable-model-invocation'], undefined);
   const text = readFileSync(join(SKILLS, 'learn', 'SKILL.md'), 'utf8');
   assert.equal(/!`|```!/.test(text), false);
-  for (const part of ['ad.mjs learn overlap', 'ad.mjs learn save', 'ad.mjs learn list', 'ad.mjs learn disable', 'ad.mjs learn enable', 'nothing worth keeping', '$ARGUMENTS']) assert.ok(text.includes(part), part);
+  for (const part of ['ad.ts learn overlap', 'ad.ts learn save', 'ad.ts learn list', 'ad.ts learn disable', 'ad.ts learn enable', 'nothing worth keeping', '$ARGUMENTS']) assert.ok(text.includes(part), part);
 });
 
 // Catches: a skill text that still saves first and tells afterwards, or that leaves the choice of place or the warning out.
@@ -152,7 +152,7 @@ test('panel can\'t edit or start a subagent, and the model may start it', () => 
   const f = front('panel');
   const off = f['disallowed-tools'].split(', ');
   for (const tool of ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Agent']) assert.ok(off.includes(tool), tool);
-  assert.equal(f['allowed-tools'], 'Bash(ad.mjs:*), Bash(grep:*), Read, Grep, Glob');
+  assert.equal(f['allowed-tools'], 'Bash(ad.ts:*), Bash(grep:*), Read, Grep, Glob');
   assert.equal(f['disable-model-invocation'], undefined);
 });
 
@@ -637,5 +637,5 @@ test('pr: an agent alone can run it, and only reading is allowed beforehand', ()
   assert.equal(f['disable-model-invocation'], undefined);
   assert.equal(/!`|```!/.test(prText()), false, 'it runs a command when it loads');
   assert.match(prText(), /\*\*Ask nobody\b/);
-  assert.equal(f['allowed-tools'], 'Bash(ad.mjs:*), Bash(gh pr view:*), Bash(gh pr checks:*), Bash(gh run view:*), Bash(gh api user --jq .login), Bash(git status:*), Bash(git log:*), Bash(git worktree list:*), Read, Grep, Glob');
+  assert.equal(f['allowed-tools'], 'Bash(ad.ts:*), Bash(gh pr view:*), Bash(gh pr checks:*), Bash(gh run view:*), Bash(gh api user --jq .login), Bash(git status:*), Bash(git log:*), Bash(git worktree list:*), Read, Grep, Glob');
 });

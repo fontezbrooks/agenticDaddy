@@ -2,7 +2,7 @@
 name: panel
 description: Use when a spec, design doc, plan or product note needs a critical review from several angles before anyone builds on it.
 disallowed-tools: Edit, Write, MultiEdit, NotebookEdit, Agent, Task
-allowed-tools: Bash(ad.mjs:*), Bash(grep:*), Read, Grep, Glob
+allowed-tools: Bash(ad.ts:*), Bash(grep:*), Read, Grep, Glob
 ---
 
 # /ad:panel
@@ -13,7 +13,7 @@ Request: $ARGUMENTS
 
 The plan for this worktree, read from disk just now. It counts only when the request names no path:
 
-!`ad.mjs plan status`
+!`ad.ts plan status`
 
 ## Rules
 

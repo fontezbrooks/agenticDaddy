@@ -22,7 +22,7 @@ Every pack but `common` extends it, and every one of its files starts with `path
 
 A Claude Code plugin cannot ship rules that load by themselves, so a pack is copied to where Claude Code reads rules: `~/.claude/rules/agenticdaddy/<pack>/` for you, or `<project>/.claude/rules/agenticdaddy/<pack>/` for one project. Nothing is copied until you ask.
 
-In a session, type `/ad:rules`, `/ad:rules install typescript react`, or `/ad:rules uninstall react`. From a shell, with `ad` standing for `node <plugin>/bin/ad.mjs`:
+In a session, type `/ad:rules`, `/ad:rules install typescript react`, or `/ad:rules uninstall react`. From a shell, with `ad` standing for `node <plugin>/bin/ad.ts`:
 
 ```
 ad rules list                                  every pack, what is installed where, what each costs

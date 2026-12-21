@@ -1,6 +1,6 @@
 // Learned skills on disk (plugin spec 10.3 step 8, 10.4, 10.5). saveLearned() is the one
 // function that writes one and addToLearned() the one that adds to one. The worker calls them
-// after its second look, and `ad.mjs learn save` after the one a session makes. Nobody reads
+// after its second look, and `ad.ts learn save` after the one a session makes. Nobody reads
 // a skill before it is saved, so the checks are the last thing in front of every later
 // session. Node builds the file from ten checked fields (learned-checks.ts), so a reply can't
 // add a frontmatter key, run a command when the skill loads, or reach a file outside

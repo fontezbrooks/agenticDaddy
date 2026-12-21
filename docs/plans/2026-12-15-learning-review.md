@@ -18,15 +18,15 @@ This reverses plugin spec question 18 ("review moves from before to after") on h
    - Every pattern becomes a **draft**: one JSON file in `~/.claude/agenticdaddy/learned-drafts/`. That folder is outside every skills folder and a draft is not a `SKILL.md`, so no session loads it as a skill.
    - The automatic run writes a draft and stops. The next session start that a person reads says how many drafts wait and names `/ad:learn review`.
    - `/ad:learn review` shows each draft as the skill it would become, with its verdict, the place it is recommended for, and the line to type for each choice.
-   - **A draft is saved or dropped only by a command a person typed:** `/ad:learn save <name>`, `/ad:learn save <name> --project` or `/ad:learn drop <name>`. The `verb` rule sees a typed command and nothing else (phase 1, spike S2), and it leaves a grant for that one draft and that one choice. `ad.mjs learn save` and `ad.mjs learn drop` refuse without the grant, and refuse in a bot or headless session whatever was typed. This is how a typed `/ad:implement` approves a plan.
-   - To change a draft the person says what to change. The model writes the draft again (`ad.mjs learn draft --replace <name>`), Node checks it again, and it still waits for a typed save.
+   - **A draft is saved or dropped only by a command a person typed:** `/ad:learn save <name>`, `/ad:learn save <name> --project` or `/ad:learn drop <name>`. The `verb` rule sees a typed command and nothing else (phase 1, spike S2), and it leaves a grant for that one draft and that one choice. `ad.ts learn save` and `ad.ts learn drop` refuse without the grant, and refuse in a bot or headless session whatever was typed. This is how a typed `/ad:implement` approves a plan.
+   - To change a draft the person says what to change. The model writes the draft again (`ad.ts learn draft --replace <name>`), Node checks it again, and it still waits for a typed save.
    - A typed `/ad:learn` goes the same way: draft, second look, shown, then it waits.
 4. **A second look.** After a run drafts a pattern, Node searches for overlap with no model: the learned skills with their bodies, the hand-written skills in `~/.claude/skills/` and in the project's `.claude/skills/`, the skills of every installed plugin, and memory in the project and global scopes. The best matches go to a second model call with the draft. It fills ecc's checklist (overlap with a skill, overlap with memory, reusable, specific) and picks one verdict with a reason:
    - **save**: kept as drafted.
    - **improve**: the second look returns better fields. Node checks them and the draft holds them.
    - **absorb**: the draft becomes an addition to one existing skill. The review shows the file and the added text. A plugin's file is never a target: Node takes only a file whose real path is inside `~/.claude/skills/` or the project's `.claude/skills/`.
    - **drop**: no draft is kept. The log says which checklist item decided it.
-   A typed `/ad:learn` does the same inside the session: `ad.mjs learn overlap` prints the matches, and the model reads them and picks the verdict.
+   A typed `/ad:learn` does the same inside the session: `ad.ts learn overlap` prints the matches, and the model reads them and picks the verdict.
 5. **A skill stored in the project.** `/ad:learn save <name> --project` writes `<repo>/.claude/skills/learned-<name>/SKILL.md`. The review recommends a place from the draft's scope, and prints at that moment that a file in the repo can be committed and seen by others. `load`, `learn list` and the overlap search read that folder too.
 6. **The whole session.** The digest now holds every tool result, the content of every edit and write, and the model's text in full. Each field is masked whole before any cut.
    - A short stretch goes whole.
@@ -42,7 +42,7 @@ Removed, because it only served saving first and telling afterwards:
 - The announcement at session start ("New learned skill …"), the folder `learned-new/` and the `new` mark in `learn list`.
 - The second write of the session record after a session-end run. A run no longer writes a skill, so there is nothing to add.
 - "Nobody reviewed it" in a skill's first line and in the session-start header.
-- `ad.mjs learn save` reading fields from standard input. It now takes the name of a draft.
+- `ad.ts learn save` reading fields from standard input. It now takes the name of a draft.
 - The 60% rule at the moment of writing. It now runs when a draft is made and marks it "replaces `<skill>`", so the review shows it.
 - The limit of two new skills a session. It becomes two drafts a session.
 
@@ -76,7 +76,7 @@ Test first for each. The tests use a temporary `HOME` and a stub for `claude`.
 4. Drafts: write, list, limit, render (point 3).
 5. The overlap search and the second-look brief (point 4).
 6. The worker: draft instead of skill, second call, budget, log.
-7. The grant in `verb`, and `ad.mjs learn overlap | draft | review | save | drop`.
+7. The grant in `verb`, and `ad.ts learn overlap | draft | review | save | drop`.
 8. `load`: the waiting line. Removal of the announcement.
 9. The skill text, README, `NOTICE`, the plugin description.
 10. The live check, with a temporary `HOME`: a compaction leaves a draft and no skill, the next start mentions it, the review saves one, drops one and stores one in a project. Then the cost of one run and of a month.
@@ -88,7 +88,7 @@ Recorded on 2026-12-15, on Claude Code 2.1.347 and Node 24.16.
 **What changed from the plan while building, and why.**
 
 - **The default digest is 50,000 characters, not 60,000.** Session-end runs are fuller than before, because tool output now fills them. At 60,000 a busy month could pass $20. 180,000 is the most the option `learn_digest` allows.
-- **`ad.mjs learn draft` and `overlap` take plain `key: value` text.** Claude Code refuses a Bash command whose heredoc holds JSON ("Contains brace with quote character"), so in the live check a typed `/ad:learn` could not hand its fields over. JSON still works from a file or a pipe.
+- **`ad.ts learn draft` and `overlap` take plain `key: value` text.** Claude Code refuses a Bash command whose heredoc holds JSON ("Contains brace with quote character"), so in the live check a typed `/ad:learn` could not hand its fields over. JSON still works from a file or a pipe.
 - **A draft is compared with the drafts that wait too.** Two live sessions drafted the same pattern before either was reviewed.
 - **The overlap search ranks with BM25 over names, descriptions and bodies.** Sharing words with the description only, as first built, never showed a hand-written "Running Node tests" skill for a `node --test` pattern. After the change the second look chose to absorb into it.
 - **A title or context that is too long is shortened, not refused.** A live run lost a pattern that was paid for over a title of more than 80 characters.
@@ -115,7 +115,7 @@ What the digest leaves out of that 9 MB transcript (166 tool results and edits, 
 - `learn_digest` at 180,000: about $28, between $17 and $63.
 - The most the cap allows is unchanged: $90.
 
-**The live check.** Scratch repo `tax-service`, a copy of the plugin whose hooks and `ad.mjs` set a temporary `HOME`, outer sessions on `haiku`, learning runs on `sonnet`. Every call, outer and nested, had `--setting-sources ""` and a cap.
+**The live check.** Scratch repo `tax-service`, a copy of the plugin whose hooks and `ad.ts` set a temporary `HOME`, outer sessions on `haiku`, learning runs on `sonnet`. Every call, outer and nested, had `--setting-sources ""` and a cap.
 
 1. `/compact` left a draft and no skills folder. The log line has the cost of both calls.
 2. The next session quoted its start text: "1 learned draft is waiting for your review. To see it: /ad:learn review".

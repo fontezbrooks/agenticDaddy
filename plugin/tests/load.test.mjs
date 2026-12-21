@@ -222,7 +222,7 @@ test('compact prints the plan line and notes and nothing else', () => {
     `---\nstatus: approved\napproved: 2026-12-10T00:00:00.000Z, by: typed\nsize: standard\nworktree: ${own}   branch: main   design: none\n---\n# X\n- [x] T1 a\n- [ ] T2 b\n- [ ] T3 c\n`);
   writeState(home, { activePlan: plan, notes: ['tried: restarting the daemon, no change', 'ruling: keep the old flag'] });
   const out = load(home, { source: 'compact', cwd: own });
-  assert.equal(out, `agenticDaddy, after compaction.\nPlan: ${plan} (status: approved, 1/3 tasks done, next: T2 b)\nRun \`ad.mjs plan status\` before going on with the plan.\nNotes:\n- tried: restarting the daemon, no change\n- ruling: keep the old flag\n`);
+  assert.equal(out, `agenticDaddy, after compaction.\nPlan: ${plan} (status: approved, 1/3 tasks done, next: T2 b)\nRun \`ad.ts plan status\` before going on with the plan.\nNotes:\n- tried: restarting the daemon, no change\n- ruling: keep the old flag\n`);
 });
 
 test('compact with no plan and no notes says so in one short block', () => {
@@ -235,7 +235,7 @@ test('compact finds the newest open plan for this worktree when the state names 
     `---\nstatus: draft\napproved:\nsize: standard\nworktree: ${repo}   branch: main   design: none\n---\n# Y\n- [ ] T1 a\n`);
   write(join(home, '.claude', 'agenticdaddy', 'plans', project, '2026-12-11-done.md'),
     `---\nstatus: done\napproved: x\nsize: small\nworktree: ${repo}   branch: main   design: none\n---\n# Z\n- [x] T1 a\n`);
-  assert.equal(load(home, { source: 'compact' }), `agenticDaddy, after compaction.\nPlan: ${plan} (status: draft, 0/1 tasks done, next: T1 a)\nRun \`ad.mjs plan status\` before going on with the plan.\n`);
+  assert.equal(load(home, { source: 'compact' }), `agenticDaddy, after compaction.\nPlan: ${plan} (status: draft, 0/1 tasks done, next: T1 a)\nRun \`ad.ts plan status\` before going on with the plan.\n`);
 });
 
 // --- phase 2, T5: the plan line names the next task, and is printed at session start ---
@@ -337,10 +337,10 @@ function saved(home, text, { cwd = repo, session = 'saving-session', lastMessage
 }
 
 // Catches: a person saying "remember this" in a session whose start text never named the command.
-test('startup names ad.mjs remember, in an attended and in a bot session', () => {
+test('startup names ad.ts remember, in an attended and in a bot session', () => {
   for (const extra of [{}, { CLAUDE_CODE_ENTRYPOINT: 'orca', ORCA_AGENT_SESSION_ID: 'x', ORCA_TERMINAL_HANDLE: 'structworker_1' }]) {
     const out = load(tmp(), { extra });
-    assert.match(out, /^- When the person says to remember something, run `ad\.mjs remember "<it>"`\. Add `--global` when it is not about this project\.$/m);
+    assert.match(out, /^- When the person says to remember something, run `ad\.ts remember "<it>"`\. Add `--global` when it is not about this project\.$/m);
   }
 });
 

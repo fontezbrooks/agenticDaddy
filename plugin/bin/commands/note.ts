@@ -1,4 +1,4 @@
-// ad.mjs note: rulings and notes that survive compaction and reach the session record
+// ad.ts note: rulings and notes that survive compaction and reach the session record
 // (plugin spec 6.5, 6.8). A note lives in the session state, which the load rule reprints
 // after compaction. A ruling also goes into the plan file, so the next session has it.
 // --save is the one form that writes memory: the summary and the person's notes become the
@@ -42,7 +42,7 @@ const withRuling = (text: string, line: string): string => {
 
 const TRIED = "tried: ";
 const USAGE =
-  'Usage: ad.mjs note [--ruling | --tried] "<text>", or ad.mjs note --list [--tried], or ad.mjs note --save with the text on standard input';
+  'Usage: ad.ts note [--ruling | --tried] "<text>", or ad.ts note --list [--tried], or ad.ts note --save with the text on standard input';
 
 const SUMMARY_LENGTH = 1000;
 // load prints 1,200 characters of the handoff: this line, one line break and the text.

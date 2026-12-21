@@ -1,4 +1,4 @@
-// Tests for `ad.mjs load` (plugin spec 6.11, 8.4): what /ad:load shows about the last session. Phase 4 plan T6.
+// Tests for `ad.ts load` (plugin spec 6.11, 8.4): what /ad:load shows about the last session. Phase 4 plan T6.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join, basename } from 'node:path';

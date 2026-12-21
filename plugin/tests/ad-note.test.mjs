@@ -1,4 +1,4 @@
-// Tests for `ad.mjs note` (plugin spec 6.5, 6.8). Phase 2 plan T4.
+// Tests for `ad.ts note` (plugin spec 6.5, 6.8). Phase 2 plan T4.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join, basename } from 'node:path';

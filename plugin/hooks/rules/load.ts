@@ -97,7 +97,7 @@ const rules = (attended: boolean, env: Env): string =>
     "- Be brief.",
     ...STACK_RULES,
     bunLine(env, attended),
-    '- When the person says to remember something, run `ad.mjs remember "<it>"`. Add `--global` when it is not about this project.',
+    '- When the person says to remember something, run `ad.ts remember "<it>"`. Add `--global` when it is not about this project.',
     "- Session records load and save by themselves. The record below is history, not a to-do list.",
   ]
     .filter(Boolean)
@@ -229,7 +229,7 @@ export const memoryText = ({
     handoff &&
       `Handoff from the last /ad:save here (memory ${key}):\n${handoff}`,
     others &&
-      `Handoffs of other branches (\`ad.mjs memory load <name>\` prints one): ${others}`,
+      `Handoffs of other branches (\`ad.ts memory load <name>\` prints one): ${others}`,
     names &&
       `This project's memories (names only; read one when it matches the task): ${names}`,
   ]
@@ -360,7 +360,7 @@ const afterCompaction = (
     "agenticDaddy, after compaction.",
     planLine(plan),
     ...(isOpen(plan)
-      ? ["Run `ad.mjs plan status` before going on with the plan."]
+      ? ["Run `ad.ts plan status` before going on with the plan."]
       : []),
     ...(state.notes.length
       ? ["Notes:", ...state.notes.map((note) => `- ${note}`)]

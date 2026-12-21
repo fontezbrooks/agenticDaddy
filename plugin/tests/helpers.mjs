@@ -75,9 +75,9 @@ export function writeState(home, state, session = SESSION) {
 
 // --- phase 2: the CLI and plan bodies ---
 
-export const AD = join(PLUGIN, 'bin', 'ad.mjs');
+export const AD = join(PLUGIN, 'bin', 'ad.ts');
 
-// Runs ad.mjs the way the model's Bash tool does: a working folder, a session id in the environment.
+// Runs ad.ts the way the model's Bash tool does: a working folder, a session id in the environment.
 export function ad(args, { home, cwd, input = '', extra = {} } = {}) {
   const r = spawnSync(process.execPath, [AD, ...args], { cwd, input, env: env(home, { CLAUDE_CODE_SESSION_ID: SESSION, ...extra }), encoding: 'utf8' });
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
@@ -89,7 +89,7 @@ export function task(n, o = {}) {
   return `- [ ] T${n} ${t.title}\n  Files: ${t.files}\n  Change: ${t.change}\n  Test: ${t.test}   Catches: ${t.catches}\n  Check: ${t.check}   Expected: ${t.expected}\n  Review focus: ${t.focus}\n`;
 }
 
-// A plan body as a skill pipes it to `ad.mjs plan new`: no front matter.
+// A plan body as a skill pipes it to `ad.ts plan new`: no front matter.
 export function body(tasks, title = 'Add slugify') {
   return `# ${title}\nGoal: a goal.\nConstraints: none.\n\n${tasks.join('\n')}\nRulings:\n`;
 }

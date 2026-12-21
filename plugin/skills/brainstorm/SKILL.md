@@ -2,7 +2,7 @@
 name: brainstorm
 description: Use when something needs thinking through before any change, such as a question, a choice between approaches or an idea that is not decided yet.
 disallowed-tools: Edit, Write, MultiEdit, NotebookEdit
-allowed-tools: Bash(ad.mjs:*), Read, Grep, Glob
+allowed-tools: Bash(ad.ts:*), Read, Grep, Glob
 ---
 
 # /ad:brainstorm
@@ -15,7 +15,7 @@ Request: $ARGUMENTS
 
 1. **Change nothing.** Write no file with any tool, and not through a shell command either. The edit tools are off while this skill runs. If the request is to make the change ("it's small, just make it"), say that `/ad:implement` or `/ad:task` makes changes, and stop with the block.
 
-2. **Read first.** Open the code the question touches. The last session record, the handoff and the plan line are in the session-start text. Run `ad.mjs plan status` only when that plan line names an open plan.
+2. **Read first.** Open the code the question touches. The last session record, the handoff and the plan line are in the session-start text. Run `ad.ts plan status` only when that plan line names an open plan.
 
 3. **Ask one question at a time,** and only when the answer changes what gets built and neither the conversation nor the code answers it. Otherwise decide, and say what you decided and why.
 

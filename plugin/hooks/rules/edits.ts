@@ -122,10 +122,11 @@ const INSTALL_WORDS: ReadonlySet<string | undefined> = new Set([
   "get",
 ]);
 
-// ad.mjs runs a task's check itself and records the result (lib/checks.ts). Its own exit
-// code is not the check's: `ad.mjs red` exits 0 when the check failed.
+// ad.ts runs a task's check itself and records the result (lib/checks.ts). Its own exit
+// code is not the check's: `ad.ts red` exits 0 when the check failed. ad.mjs is its name
+// before the TypeScript port, and a call of it in an old record still counts.
 const runsAd = (all: readonly string[]): boolean =>
-  all.some((word) => /(?:^|\/)ad\.mjs$/u.test(word));
+  all.some((word) => /(?:^|\/)ad\.(?:ts|mjs)$/u.test(word));
 
 const isCheckSegment = (text: string): boolean => {
   const all = words(text);

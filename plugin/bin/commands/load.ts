@@ -1,4 +1,4 @@
-// ad.mjs load (plugin spec 6.11, 8.4): what the load rule prints about the last session, on
+// ad.ts load (plugin spec 6.11, 8.4): what the load rule prints about the last session, on
 // request, for the /ad:load skill. The record for this worktree, the handoff, the names of this
 // project's memories, the learned skills and the plan line. Not the rules and the verbs: those are in the session.
 // It exits 0 whenever it can print.
@@ -22,7 +22,7 @@ const load = async (_name: string, args: string[]): Promise<number> => {
   const ctx = context(args);
   if (ctx.positionals.length) {
     throw new UsageError(
-      "Usage: ad.mjs load. To search every record: ad.mjs search <words>"
+      "Usage: ad.ts load. To search every record: ad.ts search <words>"
     );
   }
   const kept = await fromMemory(process.cwd(), process.env);

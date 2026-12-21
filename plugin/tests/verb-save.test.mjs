@@ -48,7 +48,7 @@ test('a command that is not the plugin\'s own is ignored', () => {
   assert.equal(readState(home), null);
 });
 
-// A draft written by the real CLI: `ad.mjs plan new`, standard size, attended. `daysOld` moves the date in its file name back.
+// A draft written by the real CLI: `ad.ts plan new`, standard size, attended. `daysOld` moves the date in its file name back.
 function draft(home, { daysOld = 0, title = 'Add slugify' } = {}) {
   const r = ad(['plan', 'new', '--size', 'standard'], { home, cwd: repo, input: body([task(1), task(2)], title), extra: { CLAUDE_CODE_SESSION_ID: 'planner' } });
   assert.equal(r.status, 0, r.stderr);
@@ -71,7 +71,7 @@ test('a bare /ad:implement stamps a draft that plan new wrote, by: typed', () =>
   const before = text.split('\n');
   assert.deepEqual(lines.filter((_, i) => i !== 1 && i !== 2), before.filter((_, i) => i !== 1 && i !== 2), 'only those two lines change');
   assert.equal(readState(home).activePlan, file);
-  // The plan is now one that ad.mjs done accepts.
+  // The plan is now one that ad.ts done accepts.
   assert.equal(ad(['done', 'T1'], { home, cwd: repo }).status, 0);
 });
 

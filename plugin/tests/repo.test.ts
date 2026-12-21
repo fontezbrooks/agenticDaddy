@@ -12,13 +12,6 @@ const TOP = path.join(import.meta.dirname, "..", "..");
 // The JavaScript of main before the port, and golden.test, which records main's outputs. Each step
 // takes away the files it ports; step 9 takes away the last, and this list with them.
 const JAVASCRIPT = [
-  "plugin/bin/ad.mjs",
-  "plugin/bin/commands/doctor.mjs",
-  "plugin/bin/commands/learn.mjs",
-  "plugin/bin/commands/memory.mjs",
-  "plugin/bin/commands/rulepacks.mjs",
-  "plugin/bin/commands/rules.mjs",
-  "plugin/bin/commands/search.mjs",
   "plugin/tests/ad-changed.test.mjs",
   "plugin/tests/ad-cli.test.mjs",
   "plugin/tests/ad-learn.test.mjs",

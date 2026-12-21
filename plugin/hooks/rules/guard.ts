@@ -338,7 +338,7 @@ export const reasonToDeny = (
   return reason;
 };
 
-// The same rules for a command a plan makes ad.mjs run. The guard hook sees only "ad.mjs done T1",
+// The same rules for a command a plan makes ad.ts run. The guard hook sees only "ad.ts done T1",
 // so without this a plan's check gets past it. A check runs after its task's change and before
 // any commit, so the work tree counts as changed whatever it is right now. The switches for the
 // hook don't count here: they would come from the environment of a command the model writes.

@@ -1,4 +1,4 @@
-// Tests for `ad.mjs changed` (plugin spec 6.10). Phase 3 plan T3.
+// Tests for `ad.ts changed` (plugin spec 6.10). Phase 3 plan T3.
 // Every test runs the real CLI in a real git repo, with the session state written by the real edits rule.
 import test from 'node:test';
 import assert from 'node:assert/strict';

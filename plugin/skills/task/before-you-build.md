@@ -27,8 +27,8 @@ Look once more, in the one place most likely to hold the answer. Still open:
    | 4 | Go by the files, not by the request. The cause of a fault is open: find it first, the way `/ad:troubleshoot` does, and fix nothing on a guess |
    | 5 | Use only what already works in this repo or what you saw work in a scratch folder. Leave the rest out |
 
-**No safe option is left** when anything you build would be your own invention. Then build nothing. Nobody here: run `ad.mjs note "stopped: <what is not known>"` and end the run.
+**No safe option is left** when anything you build would be your own invention. Then build nothing. Nobody here: run `ad.ts note "stopped: <what is not known>"` and end the run.
 
 ## In the report
 
-One line for each answer that was not "yes": what was open, what you took, and what is different if that was wrong. Log the same with `ad.mjs note --ruling`, once this job's own plan is written, or right away when it needs no plan. Before that, the ruling would go into an older plan that is still open.
+One line for each answer that was not "yes": what was open, what you took, and what is different if that was wrong. Log the same with `ad.ts note --ruling`, once this job's own plan is written, or right away when it needs no plan. Before that, the ruling would go into an older plan that is still open.

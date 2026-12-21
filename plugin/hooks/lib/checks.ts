@@ -1,5 +1,5 @@
 // The one place a check's result goes into the session state. The edits rule calls it
-// for a check the model ran through Bash, and `ad.mjs done` calls it for a task's check.
+// for a check the model ran through Bash, and `ad.ts done` calls it for a task's check.
 import { maskCommand } from "./mask.ts";
 import { update } from "./state.ts";
 import type { Check } from "./state.ts";

@@ -1,7 +1,7 @@
 ---
 name: troubleshoot
 description: Use when something fails or behaves wrongly and the root cause is not known yet. It diagnoses, and fixes only when the request holds --fix.
-allowed-tools: Bash(ad.mjs:*), Read, Grep, Glob
+allowed-tools: Bash(ad.ts:*), Read, Grep, Glob
 ---
 
 # /ad:troubleshoot
@@ -12,7 +12,7 @@ Request: $ARGUMENTS
 
 What this session already tried, read from its log just now:
 
-!`ad.mjs note --list --tried`
+!`ad.ts note --list --tried`
 
 ## Rules
 
@@ -27,18 +27,18 @@ What this session already tried, read from its log just now:
    - Only then fix, and only under rule 5.
 
 3. **Log every hypothesis and its result,** as soon as the result is known:
-   `ad.mjs note --tried "<hypothesis> -> <result>"`
+   `ad.ts note --tried "<hypothesis> -> <result>"`
    Log a fix that did not work:
-   `ad.mjs note --tried "fix: <what> -> failed: <what happened>"`
+   `ad.ts note --tried "fix: <what> -> failed: <what happened>"`
 
 4. **Without `--fix` in the request: diagnose and stop.** An edit made for an experiment, such as a log line, is taken out before the stop: `git status` must show the code as it was found. Report the root cause, the evidence for it, and the fix you would make. Last line: "Next: /ad:troubleshoot --fix."
 
 5. **With `--fix`: size the fix first.** Fix the root cause, not the symptom. One change, with nothing else bundled in.
    - Trivial (one file, a few lines): read `${CLAUDE_PLUGIN_ROOT}/skills/verify/writing-good-tests.md`. Write the regression test. Run it and show it fail. Make the fix. Run the verify skill. No plan file.
-   - Small (up to 3 tasks and 5 files): read `${CLAUDE_PLUGIN_ROOT}/skills/plan/SKILL.md` and write the plan with `ad.mjs plan new --size small`. It comes back approved. The regression test is a `Test: new` task: `ad.mjs red T1` before the fix, then `ad.mjs done T1`, as rule 6 of `${CLAUDE_PLUGIN_ROOT}/skills/implement/SKILL.md` says. Then run the verify skill.
+   - Small (up to 3 tasks and 5 files): read `${CLAUDE_PLUGIN_ROOT}/skills/plan/SKILL.md` and write the plan with `ad.ts plan new --size small`. It comes back approved. The regression test is a `Test: new` task: `ad.ts red T1` before the fix, then `ad.ts done T1`, as rule 6 of `${CLAUDE_PLUGIN_ROOT}/skills/implement/SKILL.md` says. Then run the verify skill.
    - Bigger: write the plan, show it, and stop with "Type /ad:implement to approve." Typing `--fix` does not approve a standard plan.
 
-6. **Three fixes that failed: stop fixing.** Count the `fix:` lines in the log above, plus this run. At three, do not try a fourth. Say what the three had in common, and question the approach with the person: is the design sound, or is each fix moving the problem? Nobody here: run `ad.mjs note "stopped: three fixes failed"` and end.
+6. **Three fixes that failed: stop fixing.** Count the `fix:` lines in the log above, plus this run. At three, do not try a fourth. Say what the three had in common, and question the approach with the person: is the design sound, or is each fix moving the problem? Nobody here: run `ad.ts note "stopped: three fixes failed"` and end.
 
 7. **Never weaken, skip or delete a test to get a pass.** Never commit.
 

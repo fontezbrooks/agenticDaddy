@@ -250,7 +250,7 @@ export const backend = (
   };
   return {
     name,
-    // Not one of the six functions: where each scope keeps the keys under ad/. `ad.mjs changed`
+    // Not one of the six functions: where each scope keeps the keys under ad/. `ad.ts changed`
     // reads it, so a memory file inside a repo is never offered for a commit.
     ownDirs: Object.fromEntries(
       Object.entries(stores).map(([scope, each]) => [scope, each.ownDir])

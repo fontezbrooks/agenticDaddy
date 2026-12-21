@@ -1,7 +1,7 @@
 ---
 name: design
 description: Use when large work needs a design doc before a plan, or when a design doc should be written or revised.
-allowed-tools: Bash(ad.mjs:*), Read, Grep, Glob
+allowed-tools: Bash(ad.ts:*), Read, Grep, Glob
 ---
 
 # /ad:design

@@ -17,6 +17,6 @@ Two cases look like your own turn, so there the plan waits:
 - In a terminal, an event that arrives during your turn, too late for Claude to read it, starts the next turn unseen. That turn counts as yours.
 - An older Claude Code sends its hooks no `prompt_id`. Once you have written in a chat there, every later turn in it counts as yours.
 
-**With nobody there** small and standard plans run. A large plan stops and waits: the next session in that worktree shows it, and you approve it by typing `/ad:implement`. An automation can't run `ad.mjs memory migrate --apply`.
+**With nobody there** small and standard plans run. A large plan stops and waits: the next session in that worktree shows it, and you approve it by typing `/ad:implement`. An automation can't run `ad.ts memory migrate --apply`.
 
 **A typed `/ad:task`.** The approval from `/ad:task` ends with its turn. If you press Escape before the plan is written, your next message cancels it, and a standard plan waits for you again. Answering a question it asks, or writing to it while it works, changes nothing.

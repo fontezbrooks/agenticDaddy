@@ -1,4 +1,4 @@
-// Tests for `ad.mjs doctor` (plugin spec 13): one line a check, what to do under each that fails,
+// Tests for `ad.ts doctor` (plugin spec 13): one line a check, what to do under each that fails,
 // and nothing changed. Every test runs the real CLI with its own HOME.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -6,7 +6,7 @@ import { join, basename } from 'node:path';
 import { chmodSync, cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { PLUGIN, ad, dispatch, env, fixture, gitRepo, snapshot, tmp, write, writeState, SESSION } from './helpers.mjs';
-import { isNewEnough } from '../bin/commands/doctor.mjs';
+import { isNewEnough } from '../bin/commands/doctor.ts';
 
 const repo = gitRepo();
 const VERSION = JSON.parse(readFileSync(join(PLUGIN, '.claude-plugin', 'plugin.json'), 'utf8')).version;
@@ -79,7 +79,7 @@ test('the hooks line runs the registered command, and fails when guard does not 
     const copy = join(tmp(), 'plugin');
     cpSync(PLUGIN, copy, { recursive: true, filter: (path) => !path.includes('tests') });
     writeFileSync(join(copy, file), text);
-    const r = spawnSync(process.execPath, [join(copy, 'bin', 'ad.mjs'), 'doctor'], { cwd: repo, env: env(tmp()), encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [join(copy, 'bin', 'ad.ts'), 'doctor'], { cwd: repo, env: env(tmp()), encoding: 'utf8' });
     assert.equal(r.status, 1, r.stdout + r.stderr);
     assert.match(line(r, 'Hooks'), /^FAIL .*guard did not/, file);
     assert.match(advice(r, 'Hooks'), /install the plugin again/);

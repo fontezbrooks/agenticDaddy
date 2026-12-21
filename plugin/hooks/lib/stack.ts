@@ -20,7 +20,7 @@ export const STACK_RULES: readonly string[] = [
   "- An existing project keeps its framework, lockfile and packageManager field. Never convert it.",
 ];
 
-// The person said no to installing bun. `ad.mjs bun no` writes it, `ad.mjs bun ask` removes it.
+// The person said no to installing bun. `ad.ts bun no` writes it, `ad.ts bun ask` removes it.
 export const declinedPath = (env: Env = process.env): string =>
   path.join(root(env), "no-bun");
 
@@ -85,5 +85,5 @@ export const bunLine = (env: Env, isAttended: boolean): string => {
   if (!isAttended) {
     return "- bun is not installed, and nobody is here to ask. Do not install it. Use npm in this run, and say so.";
   }
-  return `- bun is not installed on this computer. In your first reply, ask the person once whether to install it. Yes: run \`${INSTALL}\`, then call it by its full path in this session. No: run \`ad.mjs bun no\`, which ends this question for good, and use npm. Never install it without a yes.`;
+  return `- bun is not installed on this computer. In your first reply, ask the person once whether to install it. Yes: run \`${INSTALL}\`, then call it by its full path in this session. No: run \`ad.ts bun no\`, which ends this question for good, and use npm. Never install it without a yes.`;
 };

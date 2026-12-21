@@ -1,4 +1,4 @@
-// Per-session state, shared by every rule and by bin/ad.mjs. Also the small facts
+// Per-session state, shared by every rule and by bin/ad.ts. Also the small facts
 // rules need about where they are: the git repo, the project name, the session kind.
 // Nothing here starts a process.
 import {
@@ -38,7 +38,7 @@ export interface Setup {
 export interface SessionState {
   // files edited this session, outside Markdown and text. The verify rule reads it.
   readonly changed: readonly string[];
-  // every file an edit tool wrote this session, in a git repo. `ad.mjs changed` reads it.
+  // every file an edit tool wrote this session, in a git repo. `ad.ts changed` reads it.
   readonly edited: readonly string[];
   // an edit happened and no check has passed since
   readonly unverified: boolean;
@@ -51,7 +51,7 @@ export interface SessionState {
   readonly rulings: readonly string[];
   readonly summary: string;
   readonly kind: Kind | null;
-  // the switches this session's hooks run with. Only a hook sees the plugin options, and `ad.mjs doctor` reads them here.
+  // the switches this session's hooks run with. Only a hook sees the plugin options, and `ad.ts doctor` reads them here.
   readonly setup: Setup | null;
   readonly activePlan: string | null;
   // when a person typed /ad:task this turn. It approves one standard plan (plugin spec 6.9).
