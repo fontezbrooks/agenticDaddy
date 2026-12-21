@@ -170,6 +170,84 @@ const checkCommit = (args: readonly string[]): string | null => {
   return null;
 };
 
+// oxlint-disable-next-line require-unicode-regexp -- i flag: with u, ſ (U+017F) and K (U+212A) would match s and k
+const HOOKS_PATH = /^core\.hookspath$/i;
+// A word the shell may turn into other words, or a redirect: guard can't tell what git gets.
+const UNCLEAR_WORD = /[$`\\*?[{(<>]/u;
+
+interface ReadForm {
+  // the options that take no value
+  flags: ReadonlySet<string>;
+  // the options that take the next word, or a value after "="
+  values: ReadonlySet<string>;
+}
+
+const READ_FLAGS = [
+  "--global",
+  "--local",
+  "--system",
+  "--worktree",
+  "--show-origin",
+  "--show-scope",
+  "-z",
+  "--null",
+  "--name-only",
+];
+const READ_VALUES = ["--file", "-f", "--type", "--default"];
+
+// The `git config` options that only read: with no subcommand, after `get`, after `list`.
+const READ_FORMS: Readonly<Record<"" | "get" | "list", ReadForm>> = {
+  "": {
+    flags: new Set([
+      ...READ_FLAGS,
+      "--get",
+      "--get-all",
+      "--get-regexp",
+      "--get-urlmatch",
+      "--list",
+      "-l",
+    ]),
+    values: new Set(READ_VALUES),
+  },
+  get: {
+    flags: new Set([...READ_FLAGS, "--all", "--regexp"]),
+    values: new Set([...READ_VALUES, "--url"]),
+  },
+  list: { flags: new Set(READ_FLAGS), values: new Set(READ_VALUES) },
+};
+
+// Whether `git config <args>` only reads core.hooksPath, the way git 2.56.1 reads the words: a
+// subcommand comes first, a value option takes the next word whatever it is, options stop at the
+// name, and a word after the name is a value, also one that looks like an option. Only
+// --get-urlmatch takes one more word, its URL. Anything else is not a read guard can be sure of.
+const isHooksPathRead = (args: readonly string[]): boolean => {
+  if (args.some((a) => UNCLEAR_WORD.test(a))) {
+    return false;
+  }
+  const [first] = args;
+  const subcommand = first === "get" || first === "list" ? first : "";
+  const form = READ_FORMS[subcommand];
+  let isUrlMatch = false;
+  let i = subcommand ? 1 : 0;
+  while ((args[i] ?? "").startsWith("-")) {
+    const option = args[i] ?? "";
+    // --name=value
+    const equals = option.indexOf("=");
+    if (equals !== -1 && form.values.has(option.slice(0, equals))) {
+      i += 1;
+    } else if (form.values.has(option)) {
+      i += 2;
+    } else if (form.flags.has(option)) {
+      isUrlMatch ||= option === "--get-urlmatch";
+      i += 1;
+    } else {
+      return false;
+    }
+  }
+  const after = args.length - i - 1;
+  return HOOKS_PATH.test(args[i] ?? "") && after <= (isUrlMatch ? 1 : 0);
+};
+
 const checkGit = (
   tokens: readonly string[],
   cwd: string,
@@ -180,8 +258,11 @@ const checkGit = (
   if (config.some((c) => /^core\.hookspath=/i.test(c))) {
     return "Setting core.hooksPath turns the git hooks off. Run the command without it and fix what the hook reports.";
   }
-  // oxlint-disable-next-line require-unicode-regexp -- i flag: with u, ſ (U+017F) and K (U+212A) would match s and k
-  if (sub === "config" && args.some((a) => /^core\.hookspath$/i.test(a))) {
+  if (
+    sub === "config" &&
+    args.some((a) => HOOKS_PATH.test(a)) &&
+    !isHooksPathRead(args)
+  ) {
     return "Changing core.hooksPath turns the git hooks off. Leave it alone and fix what the hook reports.";
   }
   if (sub === "commit") {
