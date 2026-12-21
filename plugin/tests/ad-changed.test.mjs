@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { rmSync, mkdirSync, symlinkSync } from 'node:fs';
 import { memory } from '../memory/index.ts';
-import { ad, dispatch, fixture, git, gitRepo, tmp, write, writeState, SESSION } from './helpers.mjs';
+import { ad, dispatch, fixture, git, gitRepo, tmp, write, writeState, SESSION } from './helpers.ts';
 
 const editEvent = fixture('PostToolUse/edit.json');
 const bashOk = fixture('PostToolUse/bash-exit0.json');

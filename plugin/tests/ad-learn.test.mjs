@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { ad, dispatch, fixture, gitRepo, tmp, write, writeState, snapshot, SESSION } from './helpers.mjs';
+import { ad, dispatch, fixture, gitRepo, tmp, write, writeState, snapshot, SESSION } from './helpers.ts';
 
 const FIELDS = {
   title: 'Dates built in local time shift by a day',

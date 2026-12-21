@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { join, relative } from 'node:path';
 import { readFileSync, readdirSync, lstatSync, mkdirSync, symlinkSync, existsSync, rmSync, statSync } from 'node:fs';
-import { ad, tmp, write, gitRepo } from './helpers.mjs';
+import { ad, tmp, write, gitRepo } from './helpers.ts';
 
 const COMMON = '# Common\n- Be clear.\n';
 const STYLE = '---\npaths:\n  - "**/*.ts"\n---\n# TypeScript\n- No any.\n';

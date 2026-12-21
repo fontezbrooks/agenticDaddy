@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { join, basename } from 'node:path';
 import { readFileSync, readdirSync, existsSync, mkdirSync, chmodSync } from 'node:fs';
 import { memory } from '../memory/index.ts';
-import { ad, body, task, plansDir, dispatch, fixture, gitRepo, tmp, readState, writeState, SESSION } from './helpers.mjs';
+import { ad, body, task, plansDir, dispatch, fixture, gitRepo, tmp, readState, writeState, SESSION } from './helpers.ts';
 
 const repo = gitRepo();
 const project = basename(repo);

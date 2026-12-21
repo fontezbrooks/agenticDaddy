@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { basename, delimiter, dirname, join } from 'node:path';
 import { chmodSync, cpSync, readFileSync, readdirSync, rmSync, existsSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { PLUGIN, ad, dispatch, env, fixture, git, gitRepo, snapshot, tmp, write, SESSION } from './helpers.mjs';
+import { PLUGIN, ad, dispatch, env, fixture, git, gitRepo, snapshot, tmp, write, SESSION } from './helpers.ts';
 
 const SKILLS = join(PLUGIN, 'skills');
 const MAX_BYTES = 8 * 1024;

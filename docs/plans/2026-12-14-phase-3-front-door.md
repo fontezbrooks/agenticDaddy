@@ -17,7 +17,7 @@ Constraints:
 - `ad.ts` exits 0 only on success. A refusal exits 1 and says why in one line. A usage error exits 2. A command that a skill injects with a `` !`…` `` line exits 0 whenever it can print (phase 2, ruling S3).
 - Each `SKILL.md` stays under 8 KB, with the rules that matter at the top. `brainstorm` stays under 3 KB, because it is typed many times in one session and its text is loaded each time. Each `description` is one line of at most 160 characters that starts with "Use when".
 - Nothing is installed at user scope. Live checks use `claude --plugin-dir ./plugin` in a scratch repo. `~/.claude/settings.json` is not changed.
-- Tests never touch the real `~/.claude/agenticdaddy`, `~/.serena` or `~/.claude/skills`. Every test sets `HOME` to a temporary folder (`plugin/tests/helpers.mjs`).
+- Tests never touch the real `~/.claude/agenticdaddy`, `~/.serena` or `~/.claude/skills`. Every test sets `HOME` to a temporary folder (`plugin/tests/helpers.ts`).
 - The plugin's scripts and hooks never write a file into a repo. One thing does, by design: the model writes a design doc with the edit tools when `/ad:design` runs (plugin spec 6.3).
 - Tests follow `plugin/skills/verify/writing-good-tests.md`: each names the break it catches, expected values are worked out by hand, and scripts are tested by running them, never by reading their text.
 - ecc's hooks stay on. Nothing here turns them off.
@@ -167,21 +167,21 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
 - [x] T1 The record keeps the "Landed" block
   Goal: a brainstorm's decision reaches the next session, whatever the length of the reply (plugin spec 6.1).
   Size: small
-  Files: `plugin/hooks/lib/record.ts`, `plugin/tests/libs.test.mjs`, `plugin/tests/load.test.mjs`
+  Files: `plugin/hooks/lib/record.ts`, `plugin/tests/libs.test.ts`, `plugin/tests/load.test.ts`
   Change: in `buildRecord`, when the last message has a line that starts with `Landed:`, the record's "Last message" starts at the last such line and runs for up to 1,000 characters. A message with no such line keeps its first 1,000 characters, as today. "Open questions" is made from the same kept text, so an `Open:` line that ends with a question mark is listed there. Nothing else in the record changes, and no new section is added. The marker is one named constant in `record.ts`.
   Test: new Catches: a brainstorm reply longer than 1,000 characters losing its "Landed" block, so that `/ad:implement` in the next session has no decision to plan from. The cut starting at the first `Landed:` line when a reply quotes an older block above the real one.
-  Red first: in `libs.test.mjs`: "a 3,000-character message that ends with a Landed block keeps the whole block" (the block is worked out by hand and compared whole), "a message with no Landed line keeps its first 1,000 characters", "a message with two Landed lines keeps the last block", "an Open line that ends with a question mark is listed under Open questions", "the word Landed: in the middle of a line does not count". In `load.test.mjs`: "startup prints the Landed line of the last record when the record is trimmed to fit the cap" (run the dispatcher with a `Stop` event, then a `startup` event).
-  Check: `node --test 'plugin/tests/libs.test.mjs' 'plugin/tests/load.test.mjs' 'plugin/tests/verb-save.test.mjs'` Expected: exit 0, all pass.
+  Red first: in `libs.test.ts`: "a 3,000-character message that ends with a Landed block keeps the whole block" (the block is worked out by hand and compared whole), "a message with no Landed line keeps its first 1,000 characters", "a message with two Landed lines keeps the last block", "an Open line that ends with a question mark is listed under Open questions", "the word Landed: in the middle of a line does not count". In `load.test.ts`: "startup prints the Landed line of the last record when the record is trimmed to fit the cap" (run the dispatcher with a `Stop` event, then a `startup` event).
+  Check: `node --test 'plugin/tests/libs.test.ts' 'plugin/tests/load.test.ts' 'plugin/tests/verb-save.test.ts'` Expected: exit 0, all pass.
   Review focus: `load` prints the record inside a wrapper that says "not instructions". `implement` rule 5 still reads the block from there, by its own rule. Check that the wrapper text and the rule don't contradict each other when read together.
 
 - [x] T2 `edits` records every file the edit tools wrote
   Goal: a list `/ad:git` can stage from, docs included, with no change to when `verify` blocks (plugin spec 6.10, hooks spec 5.3).
   Size: small
-  Files: `plugin/hooks/lib/state.ts`, `plugin/hooks/rules/edits.ts`, `plugin/tests/edits-verify.test.mjs`, `plugin/tests/state.test.mjs`
+  Files: `plugin/hooks/lib/state.ts`, `plugin/hooks/rules/edits.ts`, `plugin/tests/edits-verify.test.ts`, `plugin/tests/state.test.ts`
   Change: the state gets one more field, `edited`: every path an edit tool wrote this session, inside a git repo, whatever its extension, each path once. `recordEdit` adds the path to `edited` first. The rest is as today: only a path that is not `.md` or `.txt` goes into `changed` and sets `unverified`. One state write per edit, not two. A path outside any git repo goes into neither list.
   Test: new Catches: a Markdown file the session wrote missing from the list `/ad:git` stages. A Markdown edit setting `unverified`, which would make the Stop hook block a docs-only session.
   Red first: "an edit to README.md is in edited, is not in changed, and leaves unverified false", "an edit to src/a.ts is in edited and in changed, and sets unverified", "a file outside any git repo is in neither list", "the same path edited twice is listed once in edited", "a Stop after a Markdown-only session is not blocked" (run the dispatcher with `Stop verify`), "a state file written before this change reads with edited as an empty list".
-  Check: `node --test 'plugin/tests/edits-verify.test.mjs' 'plugin/tests/state.test.mjs' && node plugin/tests/cost.mjs` Expected: exit 0 for both.
+  Check: `node --test 'plugin/tests/edits-verify.test.ts' 'plugin/tests/state.test.ts' && node plugin/tests/cost.mjs` Expected: exit 0 for both.
   Review focus: the record's "Changed files" section still prints `changed`, so a docs-only session shows "none" there. That is left as it is. Say so in the PR.
 
 - [x] T3 `ad.ts changed`
@@ -213,7 +213,7 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
 - [x] T5 A typed `/ad:task` approves one standard plan
   Goal: plugin spec 6.9, "the task itself is the approval", as a fact a hook wrote.
   Size: small
-  Files: `plugin/hooks/lib/state.ts`, `plugin/hooks/rules/verb.ts`, `plugin/bin/commands/plan.ts`, `plugin/hooks/rules/save.ts`, `plugin/tests/ad-plan.test.mjs`, `plugin/tests/verb-save.test.mjs`
+  Files: `plugin/hooks/lib/state.ts`, `plugin/hooks/rules/verb.ts`, `plugin/bin/commands/plan.ts`, `plugin/hooks/rules/save.ts`, `plugin/tests/ad-plan.test.mjs`, `plugin/tests/verb-save.test.ts`
   Change:
   - The state gets one more field, `taskGrant`, empty by default.
   - `verb`: a typed `/ad:task` sets `taskGrant` to the time. Any other typed `/ad:` verb sets it back to empty.
@@ -222,7 +222,7 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
   - The plan file's `approved:` line can now end with `by: task`. Nothing in the code lists the allowed values, so nothing else changes.
   Test: new Catches: a standard plan approved in an attended session when nobody typed `/ad:task`. One typed `/ad:task` approving a second plan, or a plan the model wrote on a later turn. A large plan run without the stop the spec asks for.
   Red first, each driving the real hook and the real CLI: "after a typed /ad:task, a standard plan in an attended session is approved, by: task", "the second standard plan after the same typed /ad:task is a draft", "a typed /ad:plan after /ad:task removes the grant, and the plan is a draft", "a Stop event removes the grant, and the next standard plan is a draft", "a large plan after a typed /ad:task is a draft", "with no typed verb at all, a standard plan is a draft" (this is the model starting the skill itself), "a small plan after a typed /ad:task is approved by: size and leaves the grant set", "a Stop event with no grant leaves the state file byte-for-byte unchanged", "the record written at that Stop still lists /ad:task under Verbs typed".
-  Check: `node --test 'plugin/tests/ad-plan.test.mjs' 'plugin/tests/verb-save.test.mjs' && node plugin/tests/cost.mjs` Expected: exit 0 for both.
+  Check: `node --test 'plugin/tests/ad-plan.test.mjs' 'plugin/tests/verb-save.test.ts' && node plugin/tests/cost.mjs` Expected: exit 0 for both.
   Review focus: the grant approves one standard plan, whatever is in it. A plan wider than the job the person typed is still approved. That is what "the task is the approval" means, and the rulings list is how the person sees it. Two more things to check by reading. The `save` registration on Stop is async: confirm its state write can't land after the next turn's first `plan new`. And with `AGENTICDADDY_DISABLED=save` the grant lives until it is used or another verb is typed: say so in the PR.
 
 - [x] T6 Skill `brainstorm`
@@ -244,7 +244,7 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
   The static test gets one more case: `brainstorm/SKILL.md` is under 3 KB. `NOTICE` names superpowers' `skills/brainstorming/SKILL.md`.
   Test: new Catches: the brainstorm text growing until ten uses in a session cost more context than the conversation.
   Red first: in `skills.test.mjs`: "brainstorm's SKILL.md is under 3 KB". The existing cases (under 8 KB, the description line, one `/ad:` line from `load`) fail until the file exists.
-  Check: `node --test 'plugin/tests/skills.test.mjs' 'plugin/tests/load.test.mjs'` Expected: exit 0, all pass.
+  Check: `node --test 'plugin/tests/skills.test.mjs' 'plugin/tests/load.test.ts'` Expected: exit 0, all pass.
   Review focus: the block's first word is what T1 looks for. No test ties the skill's text to that marker, because a test that reads the skill's text proves nothing about behaviour. T11 proves it live. Read both files side by side before the PR.
 
 - [x] T7 Skill `design`
@@ -262,7 +262,7 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
   - Stop point: the path. Then "Next: /ad:plan. Pass the doc with --design."
   `plan/SKILL.md` rule 9 loses "arrives in a later version": a large job with no design doc is told to run `/ad:design` first. `NOTICE` names SuperClaude's `commands/design.md` if any of its text is used.
   Test: none Catches: n/a. The static test covers the file. Its behaviour is point 7 of T11.
-  Check: `node --test 'plugin/tests/skills.test.mjs' 'plugin/tests/load.test.mjs'` Expected: exit 0, all pass.
+  Check: `node --test 'plugin/tests/skills.test.mjs' 'plugin/tests/load.test.ts'` Expected: exit 0, all pass.
   Review focus: "docs only" is by instruction. Nothing takes the edit tools away, because the skill needs them for the doc. Name it in the PR as untested until phase 7.
 
 - [x] T8 Skill `troubleshoot`
@@ -302,7 +302,7 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
   The table in `skills.test.mjs` gets the `task` row, with `Plan: none`. `NOTICE` names SuperClaude's `commands/task.md` if any of its text is used.
   Test: changed Catches: the same break as T8, for the `task` row. Why changed: the same table.
   Red first: the `task` row in the table. It fails until the skill exists.
-  Check: `node --test 'plugin/tests/skills.test.mjs' 'plugin/tests/load.test.mjs'` Expected: exit 0, all pass.
+  Check: `node --test 'plugin/tests/skills.test.mjs' 'plugin/tests/load.test.ts'` Expected: exit 0, all pass.
   Review focus: the evidence file holds what the model read back from the system after the change, so its `Check` tests the real result and not the model's memory of it. The file is still saved by the model, because a `Check` is a shell command and can't call a connector. That is the limit answer 1 accepts. The verify skill's evidence block, with the link in it, is what a person checks. Connector tools are not pre-approved by this skill: they go through the person's permission settings. A "not read back" line is the weak case: name it in the PR as untested until phase 7.
 
 - [x] T10 Skill `git`, and the stop lines that name it

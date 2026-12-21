@@ -26,50 +26,22 @@ const JAVASCRIPT = [
   "plugin/tests/brainstorm.test.mjs",
   "plugin/tests/cost.mjs",
   "plugin/tests/doctor.test.mjs",
-  "plugin/tests/edits-verify.test.mjs",
-  "plugin/tests/enhance.test.mjs",
   "plugin/tests/fixtures/claude-stubs/exit-97.mjs",
   "plugin/tests/fixtures/claude-stubs/reply.mjs",
-  "plugin/tests/flags.test.mjs",
-  "plugin/tests/golden.test.mjs",
-  "plugin/tests/guard.test.mjs",
-  "plugin/tests/handoff.test.mjs",
-  "plugin/tests/helpers.mjs",
-  "plugin/tests/hooks-config.test.mjs",
-  "plugin/tests/learn-brief.test.mjs",
-  "plugin/tests/learn-rule.test.mjs",
-  "plugin/tests/learn-worker.test.mjs",
-  "plugin/tests/learned.test.mjs",
-  "plugin/tests/libs.test.mjs",
   "plugin/tests/live-judges.test.mjs",
   "plugin/tests/live/budget.mjs",
   "plugin/tests/live/cases.mjs",
   "plugin/tests/live/run.mjs",
   "plugin/tests/live/session.mjs",
-  "plugin/tests/load.test.mjs",
-  "plugin/tests/long-session.test.mjs",
-  "plugin/tests/memory-contract.test.mjs",
-  "plugin/tests/memory-serena.test.mjs",
-  "plugin/tests/overlap.test.mjs",
-  "plugin/tests/plans.test.mjs",
   "plugin/tests/rule-packs.test.mjs",
-  "plugin/tests/signals.test.mjs",
   "plugin/tests/skills.test.mjs",
-  "plugin/tests/stack.test.mjs",
-  "plugin/tests/state.test.mjs",
-  "plugin/tests/stretches.mjs",
   "plugin/tests/task-approval.test.mjs",
-  "plugin/tests/tell.test.mjs",
-  "plugin/tests/verb-save.test.mjs",
-  "plugin/tests/who.test.mjs",
 ];
 
 const MAX_LINES = 800;
-// Over the limit today. Step 8 splits both by moving whole tests.
-const LONG = new Map([
-  ["plugin/tests/learn-worker.test.mjs", 845],
-  ["plugin/tests/learned.test.mjs", 898],
-]);
+// A file over the limit, with the lines it may keep. Step 8 split the last two (learn-worker and
+// learned) by moving whole tests, so none is left.
+const LONG = new Map<string, number>();
 const DEV_DEPENDENCIES = new Map([
   ["@types/node", "26.6.12"],
   ["husky", null],

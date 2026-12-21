@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { join, basename } from 'node:path';
 import { chmodSync, cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { PLUGIN, ad, dispatch, env, fixture, gitRepo, snapshot, tmp, write, writeState, SESSION } from './helpers.mjs';
+import { PLUGIN, ad, dispatch, env, fixture, gitRepo, snapshot, tmp, write, writeState, SESSION } from './helpers.ts';
 import { isNewEnough } from '../bin/commands/doctor.ts';
 
 const repo = gitRepo();

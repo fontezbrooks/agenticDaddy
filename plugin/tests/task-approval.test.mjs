@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join, basename } from 'node:path';
 import { readFileSync } from 'node:fs';
-import { ad, body, task, dispatch, fixture, gitRepo, tmp, readState, SESSION } from './helpers.mjs';
+import { ad, body, task, dispatch, fixture, gitRepo, tmp, readState, SESSION } from './helpers.ts';
 
 const repo = gitRepo();
 const [FIRST, SECOND, THIRD] = ['turn-1', 'turn-2', 'turn-3'];

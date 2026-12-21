@@ -5,7 +5,7 @@ import { join, basename } from 'node:path';
 import { rmSync, mkdirSync } from 'node:fs';
 import { buildRecord } from '../hooks/lib/record.ts';
 import { memory } from '../memory/index.ts';
-import { ad, git, gitRepo, tmp, write } from './helpers.mjs';
+import { ad, git, gitRepo, tmp, write } from './helpers.ts';
 
 const DAY_MS = 86400000;
 const FILES = { AGENTICDADDY_MEMORY: 'files' };
