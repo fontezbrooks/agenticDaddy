@@ -86,6 +86,61 @@ test("a check that still fails, one that passed with no edit, and one whose fail
   );
 });
 
+// Catches: signals taking timeout for the program, or skipping env as plumbing, so a wrapped check is
+// another check than the bare one, or none at all.
+const failed = (command: string, output = "Exit code 1\nℹ fail 1") =>
+  bash(command, output, true);
+
+test("a check behind timeout, env, nice, nohup, time, sudo or command is the same check as the bare one", () => {
+  for (const [first, second, third] of [
+    ["timeout 600 bun run test", "env CI=1 bun run test", "nice bun run test"],
+    ["nohup bun run test", "time bun run test", "sudo -u ci bun run test"],
+    ["command bun run test", "env -i CI=1 bun run test", "bun run test"],
+  ] as const) {
+    assert.deepEqual(
+      seen([
+        ...failed(first),
+        ...edit(),
+        ...failed(second),
+        ...edit(),
+        ...failed(third),
+        ...edit(),
+        ...bash("bun run test", "ℹ pass 1\nℹ fail 0"),
+      ]),
+      ["debugging"],
+      first
+    );
+  }
+  assert.deepEqual(
+    seen([
+      ...failed("env CI=1 node --test"),
+      ...edit(),
+      ...failed("env CI=1 node --test"),
+      ...edit(),
+      ...failed("env CI=1 node --test"),
+      ...edit(),
+      ...bash("env CI=1 node --test", "ℹ pass 1\nℹ fail 0"),
+    ]),
+    ["debugging"]
+  );
+});
+
+// Catches: a wrapper that runs nothing (command -v) read as the program it names.
+test("a wrapper that runs nothing, or runs plumbing, is no check", () => {
+  assert.deepEqual(
+    seen([
+      ...failed("command -v pytest"),
+      ...edit(),
+      ...failed("command -v pytest"),
+      ...edit(),
+      ...failed("timeout 5 cat pytest.ini"),
+      ...edit(),
+      ...bash("pytest", "4 passed"),
+    ]),
+    []
+  );
+});
+
 const piped = (output: string) =>
   bash("cd /repo && node --test 2>&1 | tail -5", output);
 
