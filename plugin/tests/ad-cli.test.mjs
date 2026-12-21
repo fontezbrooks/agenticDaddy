@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { PLUGIN, env, tmp } from './helpers.mjs';
+import { PLUGIN, env, tmp } from './helpers.ts';
 
 const ad = (args, extra = {}) => spawnSync(process.execPath, [join(PLUGIN, 'bin', 'ad.ts'), ...args], { env: env(tmp(), extra), encoding: 'utf8' });
 

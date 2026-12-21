@@ -4,7 +4,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, basename } from 'node:path';
-import { ad, body, gitRepo, git, plansDir, task, write, writeState } from '../helpers.mjs';
+import { ad, body, gitRepo, git, plansDir, task, write, writeState } from '../helpers.ts';
 
 const SLUG = {
   'package.json': '{ "name": "slugs", "type": "module", "scripts": { "test": "node --test" } }\n',

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { join, basename } from 'node:path';
 import { existsSync, readFileSync, chmodSync, mkdirSync } from 'node:fs';
 import { memory } from '../memory/index.ts';
-import { gitRepo, git, tmp, write, snapshot } from './helpers.mjs';
+import { gitRepo, git, tmp, write, snapshot } from './helpers.ts';
 
 async function open({ serenaFolder }) {
   const home = tmp();

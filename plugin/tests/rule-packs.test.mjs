@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join, dirname } from 'node:path';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
-import { PLUGIN, ad, tmp } from './helpers.mjs';
+import { PLUGIN, ad, tmp } from './helpers.ts';
 
 const RULES = join(PLUGIN, 'rules');
 // common is in context for the whole of every session. ECC's is about 19,900 bytes (docs/framework_profiles/ecc.md).

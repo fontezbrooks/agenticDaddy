@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { memory, BACKENDS as NAMES } from '../memory/index.ts';
 import { plan, apply } from '../memory/migrate.ts';
-import { gitRepo, tmp } from './helpers.mjs';
+import { gitRepo, tmp } from './helpers.ts';
 
 const BACKENDS = ['files', 'serena'];
 

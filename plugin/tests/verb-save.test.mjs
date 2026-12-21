@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { join, basename } from 'node:path';
 import { readFileSync, readdirSync, existsSync, utimesSync, renameSync } from 'node:fs';
 import { parseHeader } from '../hooks/lib/record.ts';
-import { ad, body, task, plansDir, dispatch, fixture, gitRepo, tmp, write, readState, writeState, statePath, SESSION } from './helpers.mjs';
+import { ad, body, task, plansDir, dispatch, fixture, gitRepo, tmp, write, readState, writeState, statePath, SESSION } from './helpers.ts';
 
 const expansion = fixture('verb/user-prompt-expansion.json');
 const stopEvent = fixture('Stop/stop.json');

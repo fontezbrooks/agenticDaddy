@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { dispatch, fixture, gitRepo, tmp, SESSION } from './helpers.mjs';
+import { dispatch, fixture, gitRepo, tmp, SESSION } from './helpers.ts';
 
 const repo = gitRepo();
 const typed = (home, name, args = '') => assert.equal(dispatch('UserPromptExpansion', { ...fixture('verb/user-prompt-expansion.json'), session_id: SESSION, cwd: repo, command_name: name, command_args: args, prompt: `/${name} ${args}` }, home).status, 0);

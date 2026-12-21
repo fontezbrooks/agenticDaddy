@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, join, relative } from 'node:path';
-import { PLUGIN, SESSION, ad, body, env, fixture, gitRepo, task, tmp, write } from './helpers.mjs';
+import { PLUGIN, SESSION, ad, body, env, fixture, gitRepo, task, tmp, write } from './helpers.ts';
 
 const GOLDEN = join(import.meta.dirname, 'fixtures', 'golden');
 const isRecording = process.env.GOLDEN === 'record';

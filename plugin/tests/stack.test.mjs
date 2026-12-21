@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { join, basename } from 'node:path';
 import { chmodSync, existsSync, readdirSync } from 'node:fs';
 import { buildRecord } from '../hooks/lib/record.ts';
-import { ad, dispatch, fixture, gitRepo, tmp, write, SESSION } from './helpers.mjs';
+import { ad, dispatch, fixture, gitRepo, tmp, write, SESSION } from './helpers.ts';
 
 const start = fixture('SessionStart/startup.json');
 const repo = gitRepo();

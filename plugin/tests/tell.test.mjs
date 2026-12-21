@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { saveLearned, switchSkill } from '../hooks/lib/learned.ts';
 import { noticesDir } from '../hooks/lib/learn-state.ts';
-import { tmp, write, dispatch, writeState, gitRepo, SESSION } from './helpers.mjs';
+import { tmp, write, dispatch, writeState, gitRepo, SESSION } from './helpers.ts';
 
 const FIELDS = {
   title: 'Dates in UTC', context: 'Date tests.', name: 'date-in-utc', description: 'Use when a date test fails only near midnight. Build the date in UTC.', scope: 'global',

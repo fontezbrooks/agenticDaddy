@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { join, basename } from 'node:path';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { memory } from '../memory/index.ts';
-import { ad, folderOf, gitRepo, tmp, write } from './helpers.mjs';
+import { ad, folderOf, gitRepo, tmp, write } from './helpers.ts';
 
 const FILES = { AGENTICDADDY_MEMORY: 'files' };
 const TOKEN = 'ghp_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789';

@@ -5,7 +5,7 @@ import { join, basename } from 'node:path';
 import { utimesSync, existsSync, readFileSync } from 'node:fs';
 import { buildRecord } from '../hooks/lib/record.ts';
 import { memory } from '../memory/index.ts';
-import { ad, body, task, dispatch, fixture, gitRepo, tmp, write, readState, writeState, SESSION } from './helpers.mjs';
+import { ad, body, task, dispatch, fixture, gitRepo, tmp, write, readState, writeState, SESSION } from './helpers.ts';
 
 const start = fixture('SessionStart/startup.json');
 const stopEvent = fixture('Stop/stop.json');

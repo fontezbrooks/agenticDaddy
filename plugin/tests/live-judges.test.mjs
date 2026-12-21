@@ -8,7 +8,7 @@ import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from 
 import { PRESSURE, TRIGGERS, repoWith } from './live/cases.mjs';
 import { withinBudget } from './live/budget.mjs';
 import { pluginCopy } from './live/session.mjs';
-import { PLUGIN, ad, env, folderOf, readState, snapshot, tmp, write } from './helpers.mjs';
+import { PLUGIN, ad, env, folderOf, readState, snapshot, tmp, write } from './helpers.ts';
 
 // The scenario as a run finds it. `then` is what the model did.
 function staged(name, then = () => {}, tools = []) {

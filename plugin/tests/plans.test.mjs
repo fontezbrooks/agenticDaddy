@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { parsePlan, validatePlan, readPlan } from '../hooks/lib/plans.ts';
-import { task, body, tmp, write } from './helpers.mjs';
+import { task, body, tmp, write } from './helpers.ts';
 
 const front = (worktree = '/w') => `---\nstatus: draft\napproved:\nsize: standard\nworktree: ${worktree}\nbranch: main\ndesign: none\n---\n`;
 const problems = (text, size = 'standard') => validatePlan(parsePlan(text), size);

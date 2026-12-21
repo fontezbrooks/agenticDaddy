@@ -7,7 +7,7 @@ import { existsSync, readFileSync, readdirSync, cpSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { saveLearned } from '../hooks/lib/learned.ts';
 import { typedByPerson } from '../hooks/lib/prompt.ts';
-import { PLUGIN, SESSION, tmp, dispatch, env, folderOf, readState, writeState, fixture } from './helpers.mjs';
+import { PLUGIN, SESSION, tmp, dispatch, env, folderOf, readState, writeState, fixture } from './helpers.ts';
 
 const CLAUDE = join(PLUGIN, 'enhancer', 'claude.md');
 const CHATGPT = join(PLUGIN, 'enhancer', 'chatgpt.md');

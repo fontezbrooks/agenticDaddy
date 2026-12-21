@@ -8,9 +8,9 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { existsSync, readFileSync, readdirSync, statSync, appendFileSync } from 'node:fs';
-import { tmp, write, env, snapshot, gitRepo, PLUGIN } from './helpers.mjs';
+import { tmp, write, env, snapshot, gitRepo, PLUGIN } from './helpers.ts';
 import { saveLearned, switchSkill, listLearned } from '../hooks/lib/learned.ts'; import { readLearn } from '../hooks/lib/learn-state.ts';
-import { user, says, bash, debugging, research, correction, accepted, plain, lines } from './stretches.mjs';
+import { user, says, bash, debugging, research, correction, accepted, plain, lines } from './stretches.ts';
 
 const WORKER = join(PLUGIN, 'hooks', 'learn-worker.ts');
 const STUB = join(import.meta.dirname, 'fixtures', 'claude-stubs', 'reply.mjs');

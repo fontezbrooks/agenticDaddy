@@ -6,7 +6,7 @@ import { readFileSync, statSync, appendFileSync, writeFileSync } from 'node:fs';
 import { mask, maskCommand } from '../hooks/lib/mask.ts';
 import { readTranscript, readFrom, digest } from '../hooks/lib/transcript.ts';
 import { buildRecord, parseHeader, parseRecord } from '../hooks/lib/record.ts';
-import { tmp, write } from './helpers.mjs';
+import { tmp, write } from './helpers.ts';
 
 const TRANSCRIPT = join(import.meta.dirname, 'fixtures', 'transcript', 'session.jsonl');
 

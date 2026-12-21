@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { existsSync, readFileSync, readdirSync, mkdirSync, rmSync, renameSync, utimesSync, writeFileSync, chmodSync, symlinkSync, appendFileSync } from 'node:fs';
 import { saveLearned, addToLearned, switchSkill, switchLine, switchedOff, listLearned, skillsDir, reasonNotToRun, startRun, ORIGIN } from '../hooks/lib/learned.ts'; import { readLearn, writeLearn, noticesDir, readLog, spentThisMonth, logPath } from '../hooks/lib/learn-state.ts'; import { uses, retireUnused, retireDue } from '../hooks/lib/learned-retire.ts';
-import { tmp, write, snapshot, PLUGIN } from './helpers.mjs';
+import { tmp, write, snapshot, PLUGIN } from './helpers.ts';
 
 const SESSION = 'learn-session-1';
 const FIELDS = {

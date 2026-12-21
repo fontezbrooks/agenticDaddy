@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
-import { dispatch, fixture, gitRepo, tmp, write, readState, writeState, statePath, folderOf, SESSION } from './helpers.mjs';
+import { dispatch, fixture, gitRepo, tmp, write, readState, writeState, statePath, folderOf, SESSION } from './helpers.ts';
 
 const editEvent = fixture('PostToolUse/edit.json');
 const bashOk = fixture('PostToolUse/bash-exit0.json');

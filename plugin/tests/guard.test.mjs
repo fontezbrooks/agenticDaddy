@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { readFileSync, existsSync } from 'node:fs';
-import { dispatch, fixture, gitRepo, git, tmp, write } from './helpers.mjs';
+import { dispatch, fixture, gitRepo, git, tmp, write } from './helpers.ts';
 
 const base = fixture('PreToolUse/bash.json');
 const clean = gitRepo();

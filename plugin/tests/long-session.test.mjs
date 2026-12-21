@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { openSync, writeSync, closeSync, rmSync, statSync, readdirSync, readFileSync } from 'node:fs';
 import { readTranscript } from '../hooks/lib/transcript.ts';
-import { tmp, write, dispatch, fixture, gitRepo, SESSION } from './helpers.mjs';
+import { tmp, write, dispatch, fixture, gitRepo, SESSION } from './helpers.ts';
 
 const MB = 1024 * 1024;
 const FILLER_LINES = 560;

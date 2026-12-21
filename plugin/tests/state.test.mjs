@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { read, update, kind, gitInfo, project, currentSessionId } from '../hooks/lib/state.ts';
-import { tmp, gitRepo, git, write, writeState } from './helpers.mjs';
+import { tmp, gitRepo, git, write, writeState } from './helpers.ts';
 
 function withHome(fn) {
   const before = process.env.HOME;

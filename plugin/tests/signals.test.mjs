@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { signals, around } from '../hooks/lib/signals.ts';
-import { user, says, call, bash, edit, search, debugging, research, correction, accepted, plain } from './stretches.mjs';
+import { user, says, call, bash, edit, search, debugging, research, correction, accepted, plain } from './stretches.ts';
 
 const seen = (records, options) => signals(records, options).seen;
 const red = (output = 'Exit code 1\nℹ fail 1') => bash('node --test', output, true);

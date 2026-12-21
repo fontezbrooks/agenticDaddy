@@ -5,7 +5,7 @@ import { join, basename } from 'node:path';
 import { utimesSync } from 'node:fs';
 import { buildRecord } from '../hooks/lib/record.ts';
 import { memory } from '../memory/index.ts';
-import { ad, body, task, git, gitRepo, tmp, write } from './helpers.mjs';
+import { ad, body, task, git, gitRepo, tmp, write } from './helpers.ts';
 
 const FILES = { AGENTICDADDY_MEMORY: 'files' };
 const load = (home, cwd, extra = FILES) => ad(['load'], { home, cwd, extra });

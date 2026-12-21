@@ -12,7 +12,7 @@ import { parseArgs } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmp } from '../helpers.mjs';
+import { tmp } from '../helpers.ts';
 import { pluginCopy, runSession, withoutSignIn } from './session.mjs';
 import { PRESSURE, TRIGGERS, repoWith } from './cases.mjs';
 import { withinBudget } from './budget.mjs';

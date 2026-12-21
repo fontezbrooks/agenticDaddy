@@ -12,7 +12,7 @@ import { parseArgs } from 'node:util';
 import { existsSync, readFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { PLUGIN, fixture, gitRepo, tmp, write, env, SESSION } from './helpers.mjs';
+import { PLUGIN, fixture, gitRepo, tmp, write, env, SESSION } from './helpers.ts';
 
 const { values } = parseArgs({ options: { budget: { type: 'string', default: '60' }, runs: { type: 'string', default: '200' }, compare: { type: 'string' } } });
 const budget = Number(values.budget);

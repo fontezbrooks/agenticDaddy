@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { join, basename } from 'node:path';
 import { readFileSync, readdirSync } from 'node:fs';
 import { memory } from '../memory/index.ts';
-import { ad, body, task, plansDir, dispatch, fixture, gitRepo, tmp, write, readState, SESSION } from './helpers.mjs';
+import { ad, body, task, plansDir, dispatch, fixture, gitRepo, tmp, write, readState, SESSION } from './helpers.ts';
 
 const repo = gitRepo();
 // What an Orca chat and an Orca automation both have (pull request 16).
