@@ -11,14 +11,7 @@ const TOP = path.join(import.meta.dirname, "..", "..");
 
 // The JavaScript of main before the port, and golden.test, which records main's outputs. Each step
 // takes away the files it ports; step 9 takes away the last, and this list with them.
-const JAVASCRIPT = [
-  "plugin/tests/cost.mjs",
-  "plugin/tests/live-judges.test.mjs",
-  "plugin/tests/live/budget.mjs",
-  "plugin/tests/live/cases.mjs",
-  "plugin/tests/live/run.mjs",
-  "plugin/tests/live/session.mjs",
-];
+const JAVASCRIPT: readonly string[] = [];
 
 const MAX_LINES = 800;
 // A file over the limit, with the lines it may keep. Step 8 split the last two (learn-worker and
