@@ -355,6 +355,7 @@ const SUDO_COMMAND_DENY = [
   ['command -p behind sudo -u', 'sudo -u root command -p git push --force origin main', 'git push --force origin main'],
   ['sudo -u behind timeout', 'timeout 5 sudo -u root git push --force origin main', 'git push --force origin main'],
   ['sudo -g in the string of env -S', 'env -S "sudo -g wheel git push --force origin main"', 'git push --force origin main'],
+  ['an assignment and then an option in the string of env -S, read as before', "env -S 'X=1 -i git push' --force origin main", 'git push --force origin main'],
   ['sudo -u with a commit --no-verify', 'sudo -u root git commit --no-verify -m "x"', 'git commit --no-verify -m "x"'],
   ['sudo -u with a commit with AI attribution', 'sudo -u root git commit -m "x" -m "Generated with Claude Code"', 'git commit -m "x" -m "Generated with Claude Code"'],
   ['sudo -u root rm -rf /', 'sudo -u root rm -rf /', 'rm -rf /'],

@@ -288,7 +288,8 @@ export interface Command {
 const NOTHING: Command = { dirs: [], words: [] };
 
 // The command one wrapper starts: the words after its options and its operands. env -S puts the
-// words of its string where it stood, and they are read on from there, options too. Of several
+// words of its string where it stood, less the NAME=value in front, and they are read on from
+// there, options too; a sudo in the string stays for the table. Of several
 // -C in one env only the last counts, from the folder env starts in, as env itself does. An
 // option such as command -v or sudo -l means that no command runs.
 const unwrap = (tokens: readonly string[], wrapper: Wrapper): Command => {
@@ -314,7 +315,7 @@ const unwrap = (tokens: readonly string[], wrapper: Wrapper): Command => {
     const after = rest.slice(option.next);
     rest =
       option.value !== null && SPLIT.has(option.name)
-        ? [...rawWords(option.value), ...after]
+        ? [...withoutLeading(rawWords(option.value), isAssignment), ...after]
         : after;
   }
   return {
