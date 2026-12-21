@@ -6,9 +6,9 @@
 // An event counts only when it starts the turn. One that arrives during a turn changes nothing: a
 // person who started it, or wrote in it, is still waiting for the result.
 // A worker and a headless run have no person, whatever a prompt says.
-import { read, update, kind } from '../lib/state.mjs';
-import { writerOf } from '../lib/prompt.mjs';
-import { holdsTurn } from '../lib/transcript.mjs';
+import { read, update, kind } from '../lib/state.ts';
+import { writerOf } from '../lib/prompt.ts';
+import { holdsTurn } from '../lib/transcript.ts';
 
 const NO_ID = 'unknown'; // an older Claude Code sends no prompt_id
 const NOBODY = 'agenticDaddy: an automation started this turn, and nobody is here to answer. This replaces the working rule about asking: when unsure, record the question and move on. Skills run the way they do unattended.';

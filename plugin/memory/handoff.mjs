@@ -7,7 +7,7 @@
 // five newest. Clean up with the branch if the folder ever gets in the way.
 import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
-import { gitInfo, branchName } from '../hooks/lib/state.mjs';
+import { gitInfo, branchName } from '../hooks/lib/state.ts';
 import { isKey, OURS } from './store.mjs';
 
 const HANDOFF = `${OURS}handoff`;

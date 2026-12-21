@@ -8,7 +8,7 @@
 // Fail open: a rule that throws allows the call with no output. The one exception is
 // guard, the safety rule: if its input can't be parsed, the call is denied.
 import { readFileSync } from 'node:fs';
-import { rulesFor } from './lib/flags.mjs';
+import { rulesFor } from './lib/flags.ts';
 
 const [event, ...only] = process.argv.slice(2);
 const rules = rulesFor(event, process.env, only);

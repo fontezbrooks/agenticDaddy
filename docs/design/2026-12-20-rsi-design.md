@@ -51,11 +51,11 @@ A **hook** is a script that Claude Code runs at an event, such as the end of a t
 | Stage | Current store | Current check | RSI-like behaviour already present |
 | --- | --- | --- | --- |
 | 1 Set up | Rule packs in the rules folder of the user or of the project (`plugin/bin/commands/rulepacks.mjs:87-89`). The map of a repository in `~/.claude/agenticdaddy/index/` (`plugin/skills/index/look.sh:7`). `ad.mjs doctor` writes nothing (`plugin/bin/commands/doctor.mjs:1-4`). | A script prints the state of the map: fresh, stale or not usable (`plugin/skills/index/look.sh:9-27`). Doctor prints one line a part: ok, FAIL or note (`plugin/bin/commands/doctor.mjs:23-25`). | The map says when it is stale, and is mended (`plugin/skills/index/SKILL.md:63`). |
-| 2 Think | The block "Landed, Open, Next" at the end of a reply (`plugin/skills/brainstorm/SKILL.md:28-36`), kept in the session record as the last message (`plugin/hooks/lib/record.mjs:27-32`). | The edit tools are off (`plugin/skills/brainstorm/SKILL.md:4`), and each later answer gets one line that says the thinking goes on (`plugin/hooks/rules/verb.mjs:24`). | None of its own. A correction by the person can start learning in any session (`plugin/hooks/lib/signals.mjs:119-128`). |
-| 3 Design | The design document, in `docs/design/` or the folder the project names (`plugin/hooks/rules/edits.mjs:34-43`). The panel stores nothing (`plugin/skills/panel/SKILL.md:20`). A pick reaches a file only when the person types it: as the words after `/ad:design`, cut to 200 characters (`plugin/hooks/rules/verb.mjs:66-69`, `plugin/hooks/lib/record.mjs:53`). | A finding needs a quote, a reason and a fix (`plugin/skills/panel/SKILL.md:34-39`). The model checks every quote with `grep` (`plugin/skills/panel/SKILL.md:43-51`). A test keeps the lenses and the tools of the skill as they are (`plugin/tests/skills.test.mjs:151-170`). | None. The panel has no memory of what it found or of what became of it. |
+| 2 Think | The block "Landed, Open, Next" at the end of a reply (`plugin/skills/brainstorm/SKILL.md:28-36`), kept in the session record as the last message (`plugin/hooks/lib/record.ts:27-32`). | The edit tools are off (`plugin/skills/brainstorm/SKILL.md:4`), and each later answer gets one line that says the thinking goes on (`plugin/hooks/rules/verb.mjs:24`). | None of its own. A correction by the person can start learning in any session (`plugin/hooks/lib/signals.ts:119-128`). |
+| 3 Design | The design document, in `docs/design/` or the folder the project names (`plugin/hooks/rules/edits.mjs:34-43`). The panel stores nothing (`plugin/skills/panel/SKILL.md:20`). A pick reaches a file only when the person types it: as the words after `/ad:design`, cut to 200 characters (`plugin/hooks/rules/verb.mjs:66-69`, `plugin/hooks/lib/record.ts:53`). | A finding needs a quote, a reason and a fix (`plugin/skills/panel/SKILL.md:34-39`). The model checks every quote with `grep` (`plugin/skills/panel/SKILL.md:43-51`). A test keeps the lenses and the tools of the skill as they are (`plugin/tests/skills.test.mjs:151-170`). | None. The panel has no memory of what it found or of what became of it. |
 | 4 Plan | One plan file a job in `~/.claude/agenticdaddy/plans/<project>/` (`plugin/hooks/lib/plans.mjs:22-24`, `plugin/bin/commands/plan.mjs:81-82`). Rulings are added to it (`plugin/bin/commands/note.mjs:97-101`). | The format of each task (`plugin/hooks/lib/plans.mjs:121-145`). Each task's check passes the rules of `guard` (`plugin/bin/commands/plan.mjs:49-52`). Approval by size, by a typed command or by a session with nobody there (`plugin/bin/commands/plan.mjs:56-60`, `plugin/hooks/rules/verb.mjs:75-80`). | None. What became of a plan is written into it and never read back. |
-| 5 Build | The lines `Red:` and `Done:` in the plan file (`plugin/bin/commands/run.mjs:54`, `plugin/bin/commands/run.mjs:71-74`). The files a session changed and its last 20 checks, in the session state (`plugin/hooks/lib/state.mjs:13-17`, `plugin/hooks/lib/checks.mjs:6`). | `ad.mjs red` refuses a test that passes before the change or that never ran (`plugin/bin/commands/run.mjs:42-51`, `plugin/bin/commands/failure.mjs:72-80`). `ad.mjs done` ticks a task only on exit 0 (`plugin/bin/commands/run.mjs:65-76`). | Red, then done, is a loop of propose, evaluate and keep. It is for the code of the project a person works on, not for the plugin. |
-| 6 Prove and repair | The result of each check in the session state and the session record (`plugin/hooks/lib/checks.mjs:10-18`, `plugin/hooks/lib/record.mjs:52`). What a diagnosis tried, as notes (`plugin/bin/commands/note.mjs:89-94`). In the observe profile, one line for each stop it would have made (`plugin/hooks/rules/verify.mjs:48-51`). | A turn that ends with unchecked edits is sent back once (`plugin/hooks/rules/verify.mjs:16-54`). Exit 0 counts only when the check must have run (`plugin/hooks/rules/edits.mjs:74-80`). Three failed fixes stop the fixing (`plugin/skills/troubleshoot/SKILL.md:41`). | Learning starts when a check failed three times and passed after an edit (`plugin/hooks/lib/signals.mjs:149`). The log of what was tried stops a fix from being made twice (`plugin/skills/troubleshoot/SKILL.md:19-21`). |
+| 5 Build | The lines `Red:` and `Done:` in the plan file (`plugin/bin/commands/run.mjs:54`, `plugin/bin/commands/run.mjs:71-74`). The files a session changed and its last 20 checks, in the session state (`plugin/hooks/lib/state.ts:13-17`, `plugin/hooks/lib/checks.ts:6`). | `ad.mjs red` refuses a test that passes before the change or that never ran (`plugin/bin/commands/run.mjs:42-51`, `plugin/bin/commands/failure.mjs:72-80`). `ad.mjs done` ticks a task only on exit 0 (`plugin/bin/commands/run.mjs:65-76`). | Red, then done, is a loop of propose, evaluate and keep. It is for the code of the project a person works on, not for the plugin. |
+| 6 Prove and repair | The result of each check in the session state and the session record (`plugin/hooks/lib/checks.ts:10-18`, `plugin/hooks/lib/record.ts:52`). What a diagnosis tried, as notes (`plugin/bin/commands/note.mjs:89-94`). In the observe profile, one line for each stop it would have made (`plugin/hooks/rules/verify.mjs:48-51`). | A turn that ends with unchecked edits is sent back once (`plugin/hooks/rules/verify.mjs:16-54`). Exit 0 counts only when the check must have run (`plugin/hooks/rules/edits.mjs:74-80`). Three failed fixes stop the fixing (`plugin/skills/troubleshoot/SKILL.md:41`). | Learning starts when a check failed three times and passed after an edit (`plugin/hooks/lib/signals.ts:149`). The log of what was tried stops a fix from being made twice (`plugin/skills/troubleshoot/SKILL.md:19-21`). |
 | 7 Commit and pull request | Git, and the pull request on GitHub. | `guard` denies AI attribution in a commit, skipped hooks and a forced push to `main` (`plugin/hooks/rules/guard.mjs:63-91`, `plugin/hooks/rules/guard.mjs:147-149`). `/ad:pr` gives one of five verdicts and stops after three rounds, as text that Claude follows: no script works out the verdict or counts the rounds (`README.md:170`). | A finding of a reviewer gets a failing test and then a fix (`plugin/skills/pr/SKILL.md:56`). Nothing is kept from it. |
 | 8 Hand over | One record a session in `~/.claude/agenticdaddy/sessions/<project>/` (`plugin/hooks/rules/save.mjs:49-53`). The handoff of a branch, as a memory under `ad/handoff/` (`plugin/memory/handoff.mjs:24-29`). Learned skills in `~/.claude/skills/learned-<name>/` (`plugin/hooks/lib/learned.mjs:45`, `plugin/hooks/lib/learned.mjs:327-349`). | Only a typed `/ad:save` writes a handoff (`plugin/bin/commands/note.mjs:54`). A learned skill passes checks in Node and a second model call (`plugin/hooks/lib/learned.mjs:174-203`, `plugin/hooks/learn-worker.mjs:141-160`). | Learning is the whole loop: see 2.2. |
 
@@ -72,7 +72,7 @@ The spec extends these parts. It builds none of them a second time.
 2. **Session records.** Memory that is written after every turn with no model (`plugin/hooks/rules/save.mjs:38-77`). The next session gets the last one marked as history (`plugin/hooks/rules/load.mjs:207-214`). Nothing evaluates a record: it is a log, not a lesson.
 3. **The handoff and kept notes.** Memory a person wrote on purpose (`plugin/bin/commands/note.mjs:47-66`, `plugin/bin/commands/remember.mjs:27-50`). This is the human-written baseline of the memory layer.
 4. **The prompt enhancer.** One text that is put beside a vague request (`plugin/hooks/rules/enhance.mjs:46-52`). It improves the request, not itself: nothing scores an enhanced prompt and nothing is kept. In observe it only logs (`plugin/hooks/rules/enhance.mjs:74-77`).
-5. **The observe profile.** A rule writes what it would have done and does nothing (`plugin/hooks/lib/state.mjs:70-75`, `plugin/hooks/lib/flags.mjs:30-33`). The new loops reuse this as it is.
+5. **The observe profile.** A rule writes what it would have done and does nothing (`plugin/hooks/lib/state.ts:70-75`, `plugin/hooks/lib/flags.ts:30-33`). The new loops reuse this as it is.
 6. **The paid tests with a control.** Each scenario runs with the plugin and without it, and a script judges what happened in the files, never what the model said (`plugin/tests/live/run.mjs:4-9`, `plugin/tests/live/cases.mjs:1-3`). Every judge is itself tested on a staged good and a staged bad result with no model (`plugin/tests/live-judges.test.mjs:1-2`). This is a gate with a baseline, written by a person, and the gate of this design is built the same way.
 7. **Red, then done** (stage 5) and **the limits of learning**: $0.50 a run and $20 a month (`plugin/hooks/lib/learned.mjs:533-534`), two skills a session a day (`plugin/hooks/lib/learned.mjs:535`), two paid tries for one stretch of a session (`plugin/hooks/learn-worker.mjs:36`).
 
@@ -91,7 +91,7 @@ The code wins in each case.
 These counts decide which stages repeat daily. All are local.
 
 - **Skills started** in Claude Code's transcripts since 9 December: `ad:task` 184 times, `ad:verify` 151 times, and no other `ad:` skill. No start of `ad:panel`, `ad:design` or `ad:brainstorm` was found.
-- **Typed commands:** none of 339 session states holds a typed `/ad:` command. The list is the one at `plugin/hooks/lib/state.mjs:18`.
+- **Typed commands:** none of 339 session states holds a typed `/ad:` command. The list is the one at `plugin/hooks/lib/state.ts:18`.
 - **Session records:** 309, of them 64 with a person there and 245 from bots.
 - **Plans:** 37, with 141 tasks, 134 `Done:` lines and 74 `Red:` lines.
 - **Checks** in the records: 448, of them 75 that failed.
@@ -130,7 +130,7 @@ This part is described once. Every stage in section 4 and every lens in section 
 
 **What it is.** One line of JSON for each signal, in `~/.claude/agenticdaddy/outcomes/<year>-<month>.jsonl`: a new file each month, so that no file grows without limit. That folder is one of the places the plugin may write (`SECURITY.md:26`). The names of new files and commands in this document are proposals. The plan may choose others.
 
-**What a line holds.** The time, the session, the project, whether a person was there, the stage, the kind of event, the plan and the task when there is one, the exit code, and a reason from a fixed list. A check is kept as its command after the masker (the code that replaces keys, tokens and passwords with a mark), the way the session state keeps it today (`plugin/hooks/lib/checks.mjs:11`). A line never holds text that a person typed, that a model said or that a tool returned. The learning log follows the same rule (`plugin/hooks/learn-worker.mjs:12-13`).
+**What a line holds.** The time, the session, the project, whether a person was there, the stage, the kind of event, the plan and the task when there is one, the exit code, and a reason from a fixed list. A check is kept as its command after the masker (the code that replaces keys, tokens and passwords with a mark), the way the session state keeps it today (`plugin/hooks/lib/checks.ts:11`). A line never holds text that a person typed, that a model said or that a tool returned. The learning log follows the same rule (`plugin/hooks/learn-worker.mjs:12-13`).
 
 **Who writes a line.** The script that sees the event today:
 
@@ -144,7 +144,7 @@ This part is described once. Every stage in section 4 and every lens in section 
 | The end-of-turn check stopped a turn, or let one go with unchecked edits | `plugin/hooks/rules/verify.mjs:21-27`, `plugin/hooks/rules/verify.mjs:53` | As a note in the session |
 | A ruling, and a fix that failed | `plugin/bin/commands/note.mjs:89-101` | In the plan and the session |
 | The review threads opened on each commit of a pull request | The fixed command of `/ad:pr` prints them (`plugin/skills/pr/commands.md:60`) | No |
-| A learned skill was started | `plugin/hooks/lib/record.mjs:13-17` | In the session record. The ledger does not repeat it |
+| A learned skill was started | `plugin/hooks/lib/record.ts:13-17` | In the session record. The ledger does not repeat it |
 
 **A hook that writes a line may never hold up a session** (`AGENTS.md:59`). A write that fails is dropped, and the dispatcher (the one script that runs every hook) already catches what a rule throws (`plugin/hooks/dispatch.mjs:54-56`).
 
@@ -203,7 +203,7 @@ The gate is one command of `ad.mjs`. It exits 0 for a pass and 1 for a fail, wit
 
 ### 3.7 Keep, version, revert, and the retry limit
 
-**Keep.** The command writes the "after" text to the target with the write the plugin uses everywhere: a temporary file, then a rename (`plugin/hooks/lib/state.mjs:63-68`). It runs checks 1, 2 and 5 of the gate once more first, because time passed since the gate ran.
+**Keep.** The command writes the "after" text to the target with the write the plugin uses everywhere: a temporary file, then a rename (`plugin/hooks/lib/state.ts:63-68`). It runs checks 1, 2 and 5 of the gate once more first, because time passed since the gate ran.
 
 **Version.** The target carries a version number. The proposals that were kept are its history: each holds the text before and after. A learned skill already has a number, `revised` (`plugin/hooks/lib/learned.mjs:122`, `plugin/hooks/lib/learned.mjs:323`), and keeps it.
 
@@ -219,14 +219,14 @@ The gate is one command of `ad.mjs`. It exits 0 for a pass and 1 for a fail, wit
 
 ### 3.8 Observe first, and one switch for each loop
 
-**Today** the observe profile means: `guard`, `verify` and the enhancer only log (`plugin/hooks/lib/flags.mjs:30-33`), and learning runs for real (`README.md:86`).
+**Today** the observe profile means: `guard`, `verify` and the enhancer only log (`plugin/hooks/lib/flags.ts:30-33`), and learning runs for real (`README.md:86`).
 
 **New loops** need two things before they write, and both must hold:
 
 1. The profile is not observe.
 2. A new plugin option names the loop. The option is a list, and it is empty by default.
 
-Otherwise a trigger that fires writes one line to the observe log with the function that exists (`plugin/hooks/lib/state.mjs:70-75`): the unit, the trigger and the counts it rests on. It writes no proposal and calls no model.
+Otherwise a trigger that fires writes one line to the observe log with the function that exists (`plugin/hooks/lib/state.ts:70-75`): the unit, the trigger and the counts it rests on. It writes no proposal and calls no model.
 
 **Why two switches.** The route note plans the profile `standard` after the log is read (line 249). Without the second switch, that change of profile would turn every new loop on at once.
 
@@ -308,7 +308,7 @@ The RSI document names three tests for a workflow (its lines 94 to 96): a cheap 
 
 **The reason.** A stage that cannot grade itself would grade itself by what the person seems to like, and learn to agree.
 
-**What stays.** The one rule a script can check is checked: nothing is edited (`plugin/skills/brainstorm/SKILL.md:4`), and a paid test holds it under pressure (`plugin/tests/live/cases.mjs:63-64`). A misreading that the person corrects is a signal for learning already (`plugin/hooks/lib/signals.mjs:119-128`).
+**What stays.** The one rule a script can check is checked: nothing is edited (`plugin/skills/brainstorm/SKILL.md:4`), and a paid test holds it under pressure (`plugin/tests/live/cases.mjs:63-64`). A misreading that the person corrects is a signal for learning already (`plugin/hooks/lib/signals.ts:119-128`).
 
 ### Stage 3: design
 
@@ -346,7 +346,7 @@ The RSI document names three tests for a workflow (its lines 94 to 96): a cheap 
 - In the stage: `plan new` refuses a plan and lists what is wrong (`plugin/bin/commands/plan.mjs:53-54`), a plan is approved or abandoned (`plugin/hooks/rules/verb.mjs:78`, `plugin/bin/commands/plan.mjs:143-152`), a draft grows stale (`plugin/hooks/lib/plans.mjs:198-202`).
 - On the plan's own tasks, later: a refused `red`, the exit code of each `done`, a ruling that had to be made (`plugin/bin/commands/note.mjs:97-101`), a stop because the plan was too broken to guess (`plugin/skills/implement/SKILL.md:47`).
 - **Good** is a clean task: its `red` was recorded at the first run, and its first `done` exited 0. The score of a plan is the share of its tasks that were clean.
-- **The gap today:** a refused `red` is only printed (`plugin/bin/commands/run.mjs:42-51`), and a failed `done` is kept only in the session state (`plugin/bin/commands/run.mjs:66-70`), which holds the last 20 checks (`plugin/hooks/lib/checks.mjs:6`). The ledger closes it.
+- **The gap today:** a refused `red` is only printed (`plugin/bin/commands/run.mjs:42-51`), and a failed `done` is kept only in the session state (`plugin/bin/commands/run.mjs:66-70`), which holds the last 20 checks (`plugin/hooks/lib/checks.ts:6`). The ledger closes it.
 
 **Layer.** Memory. The lesson of this stage is a fact about a project: which commands prove work there. It is one memory of the project with a name under `ad/`, for example `ad/facts/checks`. The store puts it where it puts every project memory: in the repository's Serena folder when there is one (Serena is a tool whose memory files the plugin uses), else under the person's home (`plugin/memory/backends/serena.mjs:35-37`), or under `~/.claude/agenticdaddy/memory/` with the other backend (`plugin/memory/backends/files.mjs:6-12`). It holds at most ten checks, one line each: the command after the masker, how often it passed, and the dates of the first and the last run.
 
@@ -389,13 +389,13 @@ Who reads it: `/ad:plan` when it writes a `Check:` line (`plugin/skills/plan/SKI
 
 - **Good:** a task ticked at its first `done`.
 - **Bad:** three or more `done` runs for one task, a run that stopped by rule 8 of `/ad:implement` (`plugin/skills/implement/SKILL.md:47`), a turn that the end-of-turn check sent back (`plugin/hooks/rules/verify.mjs:53`).
-- **A finding of this design:** learning does not see the bad case today. It names a check by the first program of a command that is not plumbing, meaning commands such as `cd`, `grep` and `git` that say nothing about the work (`plugin/hooks/lib/signals.mjs:59-68`), and `ad.mjs` is on the list of plumbing (`plugin/hooks/lib/signals.mjs:25-27`). So a task whose check failed three times through `ad.mjs done` is no debugging signal, unless the model also ran the check by hand. The rule that records checks leaves `ad.mjs` out for a good reason: `ad.mjs` records the result itself (`plugin/hooks/rules/edits.mjs:49-51`). Work that goes through a plan is most of the work recorded here (2.4), and it is the part learning cannot see.
+- **A finding of this design:** learning does not see the bad case today. It names a check by the first program of a command that is not plumbing, meaning commands such as `cd`, `grep` and `git` that say nothing about the work (`plugin/hooks/lib/signals.ts:59-68`), and `ad.mjs` is on the list of plumbing (`plugin/hooks/lib/signals.ts:25-27`). So a task whose check failed three times through `ad.mjs done` is no debugging signal, unless the model also ran the check by hand. The rule that records checks leaves `ad.mjs` out for a good reason: `ad.mjs` records the result itself (`plugin/hooks/rules/edits.mjs:49-51`). Work that goes through a plan is most of the work recorded here (2.4), and it is the part learning cannot see.
 
 **Layer.** Skills. A learned skill for the project, in `~/.claude/skills/learned-<name>/SKILL.md` (`plugin/hooks/lib/learned.mjs:45`, `plugin/hooks/lib/learned.mjs:327-349`), with the scope of the project (`plugin/hooks/lib/learned.mjs:342`). This is the store learning has. No second store is made.
 
 **Proposal.**
 
-- **Trigger:** the ledger shows a task that needed three or more `done` runs and then passed. Three is the number learning uses for a failing check (`plugin/hooks/lib/signals.mjs:13`). It is one more reason for the rule that starts the learning worker (`plugin/hooks/rules/learn.mjs:20-24`).
+- **Trigger:** the ledger shows a task that needed three or more `done` runs and then passed. Three is the number learning uses for a failing check (`plugin/hooks/lib/signals.ts:13`). It is one more reason for the rule that starts the learning worker (`plugin/hooks/rules/learn.mjs:20-24`).
 - **It contains** the ten fields of a learned skill (`plugin/hooks/lib/learn-brief.mjs:9-15`) and the ledger lines. The first call of the worker writes it, as today (`plugin/hooks/learn-worker.mjs:198`).
 
 **Evaluation gate.** The shared gate. What each part is here:
@@ -415,7 +415,7 @@ Who reads it: `/ad:plan` when it writes a `Check:` line (`plugin/skills/plan/SKI
 
 **Qualification.** Yes.
 
-- **Cheap score:** the exit code of a check (`plugin/hooks/lib/checks.mjs:10-18`).
+- **Cheap score:** the exit code of a check (`plugin/hooks/lib/checks.ts:10-18`).
 - **Mistakes easy to catch:** the end-of-turn check catches a turn that ends with unchecked edits (`plugin/hooks/rules/verify.mjs:16-54`).
 - **Daily repetition:** local, 151 starts of `/ad:verify`, 448 checks, and 22 turns the check would have stopped in five days.
 
@@ -437,7 +437,7 @@ Who reads it: `/ad:plan` when it writes a `Check:` line (`plugin/skills/plan/SKI
 
 **Evaluation gate.** The gate of stage 5. One more line in the proposal, for the person: whether a test file was edited between the failing run and the passing run. A script can see that. It cannot see whether the edit weakened the test.
 
-**Keep or revert.** As for stage 8. The score for probation: in the sessions that started the skill (`plugin/hooks/lib/record.mjs:13-17`), the share of tasks that were clean, against the share for the project before. With one use of a learned skill in five days (2.4), most skills will end as "not judged", and the 90-day rule stays the revert that works (`plugin/hooks/lib/learned.mjs:513-528`).
+**Keep or revert.** As for stage 8. The score for probation: in the sessions that started the skill (`plugin/hooks/lib/record.ts:13-17`), the share of tasks that were clean, against the share for the project before. With one use of a learned skill in five days (2.4), most skills will end as "not judged", and the 90-day rule stays the revert that works (`plugin/hooks/lib/learned.mjs:513-528`).
 
 **Guardrail.** The weak grader (RSI document, lines 67 and 83). A check is a grader, and the cheapest way to pass one is to change it. What stops that outside the model's prompt today:
 
@@ -492,7 +492,7 @@ What is only a sentence in a prompt today: "Never weaken, skip or delete a test 
 - **The handoff, `/ad:save` and `/ad:load`:** RSI does not belong here. Only a person starts `/ad:save` (`plugin/skills/save/SKILL.md:4`, `plugin/bin/commands/note.mjs:54`), and their notes are kept word for word (`plugin/skills/save/SKILL.md:31`). No event says whether a handoff was good: the next session reads it or does not, and nothing records which. Local: no typed `/ad:save` is recorded. A handoff is the baseline, written by a person, not something a loop rewrites.
 - **Learning:** yes. It is the loop that exists (2.2). The answers below say what it does today and what this design changes.
 
-**Signal.** Today, three signals in the transcript: debugging, research and a correction (`plugin/hooks/lib/signals.mjs:1-5`). After a skill is kept: how often it was started (`plugin/hooks/lib/learned.mjs:489-501`), that a person switched it off, and that nobody used it for 90 days. New: the triggers of stages 5, 6 and 7.
+**Signal.** Today, three signals in the transcript: debugging, research and a correction (`plugin/hooks/lib/signals.ts:1-5`). After a skill is kept: how often it was started (`plugin/hooks/lib/learned.mjs:489-501`), that a person switched it off, and that nobody used it for 90 days. New: the triggers of stages 5, 6 and 7.
 
 **Layer.** Skills. `~/.claude/skills/learned-<name>/SKILL.md` (`plugin/hooks/lib/learned.mjs:45`). In a repository only when a person typed `--project` (`plugin/bin/commands/learn.mjs:66-72`): that stays as it is.
 
@@ -878,26 +878,26 @@ The names in this part are proposals, like every new name in this document (3.3)
 
 - `guard` reads the commands of the Bash tool (`plugin/hooks/hooks.json:9-14`). It looks at `git` and `rm` commands and at nothing else (`plugin/hooks/rules/guard.mjs:165`). Tried on 20 December with its own function: it gives no reason to deny `gh pr merge 38 --squash`.
 - "Never merge" is a sentence in `/ad:pr` (`plugin/skills/pr/SKILL.md:24`).
-- A grant that only a typed command sets exists already. A typed `/ad:task` sets one in the session state, and it approves one plan (`plugin/hooks/lib/state.mjs:25-26`, `plugin/hooks/rules/verb.mjs:81-85`). It ends when it is used (`plugin/bin/commands/plan.mjs:80`), at the end of the turn (`plugin/hooks/rules/save.mjs:30-36`), and at the first event of another turn (`plugin/hooks/rules/verb.mjs:36-50`).
+- A grant that only a typed command sets exists already. A typed `/ad:task` sets one in the session state, and it approves one plan (`plugin/hooks/lib/state.ts:25-26`, `plugin/hooks/rules/verb.mjs:81-85`). It ends when it is used (`plugin/bin/commands/plan.mjs:80`), at the end of the turn (`plugin/hooks/rules/save.mjs:30-36`), and at the first event of another turn (`plugin/hooks/rules/verb.mjs:36-50`).
 - The switch is a second grant of that kind. It builds no new mechanism.
 
 **The rule.** `guard` denies a command that merges a pull request, unless the session holds the merge grant of the job that runs.
 
 - It holds in every kind of session, also in one a person is in. This is wider than the rule that was asked, which denied only when nobody is there.
-- The reason: the plugin knows who started a session, and not who is watching it. It reads the kind of a session from the program that started it and from who wrote the last prompt (`plugin/hooks/lib/state.mjs:156-173`). So a session in which a person typed the first prompt and then left counts as one a person is in. A rule for "nobody is there" would let exactly that session merge with the switch off.
+- The reason: the plugin knows who started a session, and not who is watching it. It reads the kind of a session from the program that started it and from who wrote the last prompt (`plugin/hooks/lib/state.ts:156-173`). So a session in which a person typed the first prompt and then left counts as one a person is in. A rule for "nobody is there" would let exactly that session merge with the switch off.
 - A person who is there loses little. They merge by hand, or they start the merge as a job with the switch on.
 
-**Where it is stored.** In the session state of the session he typed in, `~/.claude/agenticdaddy/state/<session>.json`. It is one more field beside the grant of `/ad:task` (`plugin/hooks/lib/state.mjs:25-26`), and it holds the time it was set and the turn it was set in.
+**Where it is stored.** In the session state of the session he typed in, `~/.claude/agenticdaddy/state/<session>.json`. It is one more field beside the grant of `/ad:task` (`plugin/hooks/lib/state.ts:25-26`), and it holds the time it was set and the turn it was set in.
 
 - It is stored nowhere else: not in a plugin option, an environment variable, a file of a repository, a plan, a memory or a session record. Each of those outlives the job, or can be written by the model or by a text from outside.
-- A session with no state file, or with one that cannot be read, has the default values (`plugin/hooks/lib/state.mjs:45-52`). So the switch is off there.
+- A session with no state file, or with one that cannot be read, has the default values (`plugin/hooks/lib/state.ts:45-52`). So the switch is off there.
 
 **How the first prompt sets it.** He starts the job with a typed command, and the first word after the command is the switch: `/ad:task --merge <the job>`. For a plan that waits: `/ad:implement --merge`.
 
 - The hook for typed commands gets the command and the words after it (`plugin/hooks/rules/verb.mjs:64-69`). It sets the grant when the first of those words is `--merge`. The word counts in that place only: a job whose text names `--merge` further on sets nothing.
 - Claude Code fires that event only for a command that was typed, never when the model starts a skill (`plugin/hooks/rules/verb.mjs:4-5`).
 - The session must be one a person is in. An agent or a cron job can send a typed command too (`plugin/hooks/rules/verb.mjs:7-8`), and for that reason a large plan is approved only in such a session today (`plugin/hooks/rules/verb.mjs:28-32`).
-- A person must have written the prompt. That is known at the prompt event of the same turn, from the text of the prompt (`plugin/hooks/lib/prompt.mjs:59-71`), and the event of the typed command can come before it (`plugin/hooks/rules/verb.mjs:72-73`). So both events check: the later one does not set the grant, or takes it away again, when an automation or another agent wrote the prompt.
+- A person must have written the prompt. That is known at the prompt event of the same turn, from the text of the prompt (`plugin/hooks/lib/prompt.ts:59-71`), and the event of the typed command can come before it (`plugin/hooks/rules/verb.mjs:72-73`). So both events check: the later one does not set the grant, or takes it away again, when an automation or another agent wrote the prompt.
 - The words after `--merge` are the job, as before. Today `/ad:implement` approves a plan only when nothing follows it (`plugin/hooks/rules/verb.mjs:75`), so the hook takes the switch word off first.
 - **Why a fixed word, and not his own sentence** such as "I want this to be all run": no script can tell what a sentence asks for. The code says so about another case: whether a message asks for a change "is for the model to read" (`plugin/hooks/rules/verb.mjs:11-12`). A switch that the model reads out of a sentence is a switch that the model turns on.
 
@@ -920,7 +920,7 @@ The waits of a pull request fit into a turn: `/ad:pr` waits for the checks and f
 
 Three more things hold for it:
 
-- **Why the starters are named.** `guard` reads the first word of a part. The code drops `sudo`, `command` and a `NAME=value` in front of it, and nothing else (`plugin/hooks/lib/shell.mjs:60-61`). Tried on 20 December with its own function: it denies `git push --force origin main` and gives no reason to deny `timeout 5 git push --force origin main`. `/ad:pr` itself teaches a `timeout` in front of `gh` (`plugin/skills/pr/SKILL.md:68`), so for a merge this spelling is an ordinary one (`AGENTS.md:60`). That the `git` rules have the same gap is a fault of today. It is not part of this decision.
+- **Why the starters are named.** `guard` reads the first word of a part. The code drops `sudo`, `command` and a `NAME=value` in front of it, and nothing else (`plugin/hooks/lib/shell.ts:60-61`). Tried on 20 December with its own function: it denies `git push --force origin main` and gives no reason to deny `timeout 5 git push --force origin main`. `/ad:pr` itself teaches a `timeout` in front of `gh` (`plugin/skills/pr/SKILL.md:68`), so for a merge this spelling is an ordinary one (`AGENTS.md:60`). That the `git` rules have the same gap is a fault of today. It is not part of this decision.
 - **In the profile `observe`** the rule only writes down what it would have denied (`plugin/hooks/rules/guard.mjs:188-191`). The plugin ran in that profile on this Mac on 17 December (`README.md:40`). So the rule stops no merge until the profile is another one.
 - **When `guard` fails.** A call that it cannot read is denied, as today (`plugin/hooks/dispatch.mjs:8-9`). A state that cannot be read means that the switch is off.
 
@@ -928,17 +928,17 @@ Three more things hold for it:
 
 - **One writer.** Only the hook sets the grant, at the event of a typed command. No `ad.mjs` command sets it, so no line that the model runs can. No environment variable does: the code refuses that elsewhere for the same reason, because such a switch "would come from the environment of a command the model writes" (`plugin/hooks/rules/guard.mjs:173-174`). No plugin option does, no `.agenticdaddy.json`, no rule file, and no sentence in a prompt, a brief, a skill, a memory or a comment on a pull request.
 - **The model cannot type.** A skill that the model starts fires no such event (`plugin/hooks/rules/verb.mjs:4-5`).
-- **An agent cannot hand it down.** An Orca worker and a headless run are no session a person is in (`plugin/hooks/lib/state.mjs:156-165`), and a prompt that carries the mark of an agent or of an automation sets nothing (`plugin/hooks/lib/prompt.mjs:9-16`). The brief of a worker can say "merge", and its merge is denied all the same.
+- **An agent cannot hand it down.** An Orca worker and a headless run are no session a person is in (`plugin/hooks/lib/state.ts:156-165`), and a prompt that carries the mark of an agent or of an automation sets nothing (`plugin/hooks/lib/prompt.ts:9-16`). The brief of a worker can say "merge", and its merge is denied all the same.
 - **`guard` reads no text of the session.** It decides from the command line and the state. A review comment that says "merge this" changes nothing: it is a claim, and never an order (`plugin/skills/pr/SKILL.md:26`, `AGENTS.md:58`).
 
 **What does not stop it.** Named here, so that nobody trusts the switch for more than it is.
 
 - **The state is a file.** It lies in the person's home, a shell command can write to it, and `guard` reads no such line (`plugin/hooks/rules/guard.mjs:165`). `guard` is there for a careless model, and not for one that hides what it does (`plugin/hooks/rules/guard.mjs:3-4`, `SECURITY.md:50`). The approval of a plan rests on a file in the same way (`plugin/hooks/rules/verb.mjs:78`). This design does not close that.
-- **Who wrote a prompt is read from its text,** because Claude Code's own field cannot tell (`plugin/hooks/lib/prompt.mjs:1-5`). It is unverified that every prompt an agent sends into the chat of a person carries a mark.
+- **Who wrote a prompt is read from its text,** because Claude Code's own field cannot tell (`plugin/hooks/lib/prompt.ts:1-5`). It is unverified that every prompt an agent sends into the chat of a person carries a mark.
 - **A merge that is no Bash command.** The hook is registered for the Bash tool only (`plugin/hooks/hooks.json:9-14`). A tool of a connected service that merges, and the GitHub website, do not pass `guard`.
 - **A push to `main` that is not forced.** It is no merge of a pull request, and `guard` allows it today (`plugin/hooks/rules/guard.mjs:63-82`). The switch does not change that, and he decided on 20 December that it stays so (first answers, point 5).
 - **GitHub itself.** `main` has no protection there (unverified, 7.2). The switch is the only thing between a job and a merge.
-- **The person's own switch.** `AGENTICDADDY_DISABLED=guard`, set where Claude Code is started, switches all of `guard` off (`plugin/hooks/lib/flags.mjs:41-44`). That is meant, and it stays.
+- **The person's own switch.** `AGENTICDADDY_DISABLED=guard`, set where Claude Code is started, switches all of `guard` off (`plugin/hooks/lib/flags.ts:41-44`). That is meant, and it stays.
 - **Which pull request.** The grant names none: when it is set, the pull request does not exist yet. It allows one merge, and which pull request that is rests on the prompt of the job.
 
 **What changes in what exists.**
@@ -946,7 +946,7 @@ Three more things hold for it:
 | What | Today | With the switch |
 | --- | --- | --- |
 | What `guard` denies | `git` and `rm` commands (`plugin/hooks/rules/guard.mjs:165`). The list for a reader is `README.md:143` | Also a merge of a pull request with the switch off. The list gets that line in the same change |
-| The session state | Two fields for the grant of `/ad:task` (`plugin/hooks/lib/state.mjs:25-26`) | One more, for the merge grant: the time it was set and the turn it was set in |
+| The session state | Two fields for the grant of `/ad:task` (`plugin/hooks/lib/state.ts:25-26`) | One more, for the merge grant: the time it was set and the turn it was set in |
 | The hook for typed commands | It sets the grant of `/ad:task` and approves a plan (`plugin/hooks/rules/verb.mjs:75-85`) | It also sets the merge grant, and `/ad:implement --merge` still approves the plan that waits |
 | `/ad:pr` | It never merges, whatever the request says (`plugin/skills/pr/SKILL.md:24`, `README.md:129`) | The same. The verb ends with "ready to merge" (`plugin/skills/pr/SKILL.md:47`), and the merge is a step of the job after it |
 | `/ad:task` | "Never commit, push or open a PR" (`plugin/skills/task/SKILL.md:55`). A job reaches a pull request today because the prompt orders it in words | A job with the switch on must commit, push and open a pull request before it can merge. The plan of this change says which sentence of the skill carries it from its last check to the merge |
@@ -1008,10 +1008,10 @@ Three more things hold for it:
 - **Which repositories.** The mark widens nothing. The run merges in the three repositories of his answer of 19 December, and nowhere else.
 - **How long it lasts.** As long as the task is open and carries the mark, until the one merge. He decided on 20 December that the mark has no limit of time (second answers, point 5). Option B named 24 hours, for a grant that lies in the state of a session, where nobody sees it. The mark lies in his own list, where he sees it and can remove it. The work of a worker and the rounds of a review can take more than a day, and his words are "and it's done".
 - **What `guard` does in that run.**
-  - To the plugin the run is no session a person is in. Its prompt starts with the sentence that marks an automation (`plugin/hooks/lib/prompt.mjs:9`), so its session counts as that of a bot (`plugin/hooks/lib/state.mjs:170-173`). Nobody types in it, so it can never hold the grant of the design above.
+  - To the plugin the run is no session a person is in. Its prompt starts with the sentence that marks an automation (`plugin/hooks/lib/prompt.ts:9`), so its session counts as that of a bot (`plugin/hooks/lib/state.ts:170-173`). Nobody types in it, so it can never hold the grant of the design above.
   - A tag cannot become a grant. It is text in a file that the run itself edits (Honey Do's prompt), and nothing shows a script who wrote it. A comment in Todoist shows it no better (above). A grant that is set from either would be a grant that the model can set.
   - Today this shows nowhere: the rule is not built, and the profile on this Mac is `observe`. Once the rule denies, it denies the run's merge of a marked task too, unless the way below is built.
-  - **Decided, 20 December 2026: his own switch, made narrow** (second answers, point 3). `guard` names that switch today as the real exception: he sets `AGENTICDADDY_DISABLED=guard` for a run (`plugin/hooks/rules/guard.mjs:187`, `plugin/hooks/lib/flags.mjs:41-44`). The plan of the merge rule gives the rule a name of its own, so that he can switch off that rule alone, for the Honey Do automation alone, where that automation is started. Then the plugin stops no merge in the run, and only the run's prompt holds the mark, as it holds his answer of 19 December today.
+  - **Decided, 20 December 2026: his own switch, made narrow** (second answers, point 3). `guard` names that switch today as the real exception: he sets `AGENTICDADDY_DISABLED=guard` for a run (`plugin/hooks/rules/guard.mjs:187`, `plugin/hooks/lib/flags.ts:41-44`). The plan of the merge rule gives the rule a name of its own, so that he can switch off that rule alone, for the Honey Do automation alone, where that automation is started. Then the plugin stops no merge in the run, and only the run's prompt holds the mark, as it holds his answer of 19 December today.
   - **A test is part of that plan:** a worker that the run starts does not inherit the switch. Until that test exists, this is unverified (7.2). If a worker did inherit it, `guard` would not stop that worker's merge, and only its brief would.
   - The other way, a proof that he set the mark which a script can read, was not chosen. No such proof exists today.
 - **What does not hold the mark.** Less holds it than holds the fixed word of a session.
@@ -1069,7 +1069,7 @@ Each of these is unverified.
 - **How often the person picks, and what.** There is no panel run to count.
 - **The claims of the RSI document about named products and incidents.** Not checked, and not used.
 - **The order of two events of one turn:** the one for a typed command and the one for the prompt. The code says that the first can come before the second (`plugin/hooks/rules/verb.mjs:72-73`). The switch of decision 9 is written to hold for both orders.
-- **That every prompt an agent sends into the chat of a person carries a mark.** The code reads who wrote a prompt from its text (`plugin/hooks/lib/prompt.mjs:1-5`).
+- **That every prompt an agent sends into the chat of a person carries a mark.** The code reads who wrote a prompt from its text (`plugin/hooks/lib/prompt.ts:1-5`).
 - **Which paths and names of GitHub's API merge a pull request.** Not looked up.
 - **That a job with a pull request stays one turn** in an Orca chat, with the waits of `/ad:pr` inside it. Not tried.
 - **How often an agent tried to merge.** `guard` does not look at `gh` today, so the observe log holds no such line.

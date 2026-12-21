@@ -57,8 +57,8 @@ Read from the code on `main` at 67226e8, not from the spec. That is `main` with 
 | `plugin/hooks/rules/load.mjs`, `fromMemory()` | At `startup`, `resume` and `clear`: prints the handoff (`ad/handoff`, up to 1,200 characters) and the names of this project's memories | Prints the summary once, not twice. Its parts are exported for `ad.mjs load` (T5, T6) |
 | `plugin/hooks/rules/load.mjs`, `rules()` | Seven working rules, and since PR 7 the two stack rules and a line about bun. None says what to do when the person says "remember this" | One more line names `ad.mjs remember` (T5) |
 | `plugin/hooks/rules/load.mjs`, `verbs()` | One `/ad:` line per skill folder | No change. `/ad:load` and `/ad:save` appear by themselves |
-| `plugin/hooks/lib/state.mjs` | The state has a `summary` field. Nothing writes it | `note --save` writes it (T4) |
-| `plugin/hooks/lib/record.mjs`, `buildRecord()` | Prints `## Summary` first, from the state's `summary`, then notes, rulings and the last message | No change to the format. `parseRecord()` is added beside `parseHeader()`, for search (T7) |
+| `plugin/hooks/lib/state.ts` | The state has a `summary` field. Nothing writes it | `note --save` writes it (T4) |
+| `plugin/hooks/lib/record.ts`, `buildRecord()` | Prints `## Summary` first, from the state's `summary`, then notes, rulings and the last message | No change to the format. `parseRecord()` is added beside `parseHeader()`, for search (T7) |
 | `plugin/hooks/rules/save.mjs` | Writes the record at every Stop and at SessionEnd. Removes headless records older than 30 days. Never writes memory | No change. A test now holds "never writes memory" (T4) |
 | `plugin/hooks/rules/verb.mjs` | Logs every typed `/ad:` verb with its words | No change. `note --save` reads that log (T4) |
 | `plugin/bin/commands/note.mjs` | A note is one line of at most 300 characters from the command line | `--save` reads a longer text from standard input (T4) |
@@ -337,11 +337,11 @@ Fontez answered the two questions on 2026-12-14, after the plan was merged. Ques
 - [x] T7 `ad.mjs search`: session records
   Goal: find an old decision in any project's records (plugin spec 9).
   Size: small
-  Files: `plugin/bin/ad.mjs`, `plugin/bin/commands/search.mjs` (new), `plugin/hooks/lib/record.mjs`, `plugin/tests/ad-search.test.mjs` (new), `plugin/tests/libs.test.mjs`, `plugin/tests/ad-cli.test.mjs`
+  Files: `plugin/bin/ad.mjs`, `plugin/bin/commands/search.mjs` (new), `plugin/hooks/lib/record.ts`, `plugin/tests/ad-search.test.mjs` (new), `plugin/tests/libs.test.mjs`, `plugin/tests/ad-cli.test.mjs`
   Change:
   - `search <words> [--project <name>] [--days <n>] [--all]`. No word is a usage error.
   - It reads every `.md` file under `~/.claude/agenticdaddy/sessions/*/` with Node. No index and no process.
-  - `parseRecord()` in `record.mjs` returns the header and the body's sections by title.
+  - `parseRecord()` in `record.ts` returns the header and the body's sections by title.
   - A word matches anywhere in the body, the project or the branch, whatever its case. A word is plain text, never a pattern.
   - Left out: a record that holds none of the words. A headless record, unless `--all`. A record of another project, with `--project`. A record older than `--days`.
   - Order: records that hold every word first. Then the number of lines that hold a word, most first. Then the date, newest first.

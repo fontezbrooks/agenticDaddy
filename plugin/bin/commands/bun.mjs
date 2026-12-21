@@ -2,8 +2,8 @@
 // load asks once per computer when bun is missing (hooks/lib/stack.mjs). This command never
 // installs anything.
 import { rmSync } from 'node:fs';
-import { writeAtomic } from '../../hooks/lib/state.mjs';
-import { declinedPath } from '../../hooks/lib/stack.mjs';
+import { writeAtomic } from '../../hooks/lib/state.ts';
+import { declinedPath } from '../../hooks/lib/stack.ts';
 import { context, UsageError, EXIT } from './context.mjs';
 
 const USAGE = 'Usage: ad.mjs bun no | ask';

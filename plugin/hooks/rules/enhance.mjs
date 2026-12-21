@@ -13,9 +13,9 @@
 // the line beside the answers. As added context it was passed over (plan 2026-12-15-prompt-enhancer.md).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { read, update, sessionKind, observe } from '../lib/state.mjs';
-import { isObserve } from '../lib/flags.mjs';
-import { typedByPerson, NOT_TYPED } from '../lib/prompt.mjs';
+import { read, update, sessionKind, observe } from '../lib/state.ts';
+import { isObserve } from '../lib/flags.ts';
+import { typedByPerson, NOT_TYPED } from '../lib/prompt.ts';
 
 const ENHANCER = join(import.meta.dirname, '..', '..', 'enhancer', 'claude.md');
 const REMINDER = 'The agenticDaddy prompt enhancer is still on: a vague or incomplete request is enhanced first, as described earlier in this session. Everything else gets the normal reply.';

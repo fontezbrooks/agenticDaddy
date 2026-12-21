@@ -175,12 +175,12 @@ A task is ticked by a script, after the script ran its check. A new test must fa
 
 Node 22.18 or newer, with no packages: the `package.json` at the top is for [formatting and linting](#formatting-and-linting), type checking and the tests only, and isn't part of the plugin. `plugin/package.json` says that the plugin's files are ES modules, and names no package. The commands are skills in Markdown; the rest is hooks and one command line, `ad.mjs`. The code is being ported to TypeScript, which Node runs from 22.18 on with no build.
 
-- **One dispatcher.** Claude Code calls `hooks/dispatch.mjs` for nine events. It runs the parts for that event in order, as the profile and the switches allow (`hooks/lib/flags.mjs`).
+- **One dispatcher.** Claude Code calls `hooks/dispatch.mjs` for nine events. It runs the parts for that event in order, as the profile and the switches allow (`hooks/lib/flags.ts`).
 - **A hook never fails a session.** Each command in `hooks/hooks.json` ends in `|| true`: when `node` can't run a hook, the tool call goes on. The one at the start of a session says instead, once, that the hooks need Node 22.18 or newer and which Node it found.
 - **The hooks start from a cache.** Each command sets `NODE_COMPILE_CACHE` to `node-compile-cache` in the plugin's data folder (`~/.claude/plugins/data/` for an installed plugin), so Node compiles a hook once and not at every call. Nothing removes old entries: each version adds about 200 KB, and deleting the folder is safe. When the folder can't be made, Node skips the cache and the hooks are only slower.
 - **A script keeps the state, not the model.** `ad.mjs plan new` writes a plan and checks its format and size. `ad.mjs red` records that a new test failed first, and `ad.mjs done` ticks a task only when its check exits 0.
 - **Your repo stays clean.** State, plans, session records, repo maps, briefs and logs are in `~/.claude/agenticdaddy/`. Memories are Markdown files in Serena's memory folders.
-- **Learning is fenced.** A run starts after the hook has returned, as `claude -p` with no tools, no MCP servers and none of your settings. Keys, tokens and passwords are masked first (`hooks/lib/mask.mjs`), and Node refuses a skill that is not safe.
+- **Learning is fenced.** A run starts after the hook has returned, as `claude -p` with no tools, no MCP servers and none of your settings. Keys, tokens and passwords are masked first (`hooks/lib/mask.ts`), and Node refuses a skill that is not safe.
 
 ```
 plugin/

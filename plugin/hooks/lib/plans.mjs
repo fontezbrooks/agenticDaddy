@@ -3,7 +3,7 @@
 // starts nothing until a function is called. planLine() is the one place the plan line is made.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, basename } from 'node:path';
-import { root } from './state.mjs';
+import { root } from './state.ts';
 
 export const SIZES = ['small', 'standard', 'large'];
 const SMALL_TASKS = 3;

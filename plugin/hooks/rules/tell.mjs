@@ -8,9 +8,9 @@
 // automations, and a notice printed there would be used up with nobody to read it.
 import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { read, gitInfo, sessionKind } from '../lib/state.mjs';
+import { read, gitInfo, sessionKind } from '../lib/state.ts';
 import { noticesDir, listLearned, switchLine } from '../lib/learned.mjs';
-import { writerOf } from '../lib/prompt.mjs';
+import { writerOf } from '../lib/prompt.ts';
 
 const AT_ONCE = 5;
 // After this long the session that learned it is not coming back: it was killed, or left open.

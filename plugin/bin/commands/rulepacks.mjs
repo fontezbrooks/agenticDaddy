@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, lstatSync, realpathSync, rmSync, rmdirSync } from 'node:fs';
 import { join, dirname, basename, extname, sep } from 'node:path';
-import { writeAtomic } from '../../hooks/lib/state.mjs';
+import { writeAtomic } from '../../hooks/lib/state.ts';
 
 export const NAMESPACE = 'agenticdaddy';
 export const BASE_PACK = 'common';

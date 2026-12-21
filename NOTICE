@@ -80,7 +80,7 @@ follows skills/tdd-workflow/SKILL.md.
 No file is copied for these, and each follows an idea of the file after it:
 - plugin/hooks/rules/guard.mjs, after scripts/hooks/block-no-verify.js and
   scripts/hooks/gateguard-fact-force.js
-- plugin/hooks/lib/flags.mjs, after scripts/lib/hook-flags.js
+- plugin/hooks/lib/flags.ts, after scripts/lib/hook-flags.js
 - plugin/hooks/dispatch.mjs, after scripts/hooks/posttooluse-dispatcher.js
 - plugin/hooks/rules/load.mjs, after scripts/hooks/session-start.js
 No file is copied for these either: plugin/hooks/rules/learn.mjs and

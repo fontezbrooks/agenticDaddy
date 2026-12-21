@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rulesFor, isObserve } from '../hooks/lib/flags.mjs';
+import { rulesFor, isObserve } from '../hooks/lib/flags.ts';
 
 const ALL = ['SessionStart', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'SessionEnd', 'UserPromptExpansion', 'UserPromptSubmit', 'PreCompact'];
 const on = (env) => [...new Set(ALL.flatMap((e) => rulesFor(e, env)))].sort();

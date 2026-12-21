@@ -2,7 +2,7 @@
 // transcript with no model.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { signals, around } from '../hooks/lib/signals.mjs';
+import { signals, around } from '../hooks/lib/signals.ts';
 import { user, says, call, bash, edit, search, debugging, research, correction, accepted, plain } from './stretches.mjs';
 
 const seen = (records, options) => signals(records, options).seen;

@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join, basename } from 'node:path';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { parseHeader } from '../hooks/lib/record.mjs';
+import { parseHeader } from '../hooks/lib/record.ts';
 import { ad, body, task, plansDir, dispatch, fixture, git, gitRepo, tmp, write, readState, writeState, SESSION } from './helpers.mjs';
 
 const repo = gitRepo();

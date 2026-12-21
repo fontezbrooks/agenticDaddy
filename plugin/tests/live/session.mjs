@@ -12,7 +12,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PLUGIN, tmp } from '../helpers.mjs';
-import { MASK, mask } from '../../hooks/lib/mask.mjs';
+import { MASK, mask } from '../../hooks/lib/mask.ts';
 
 // What this process got from the session that started it. A child must not take it for its own.
 const INHERITED = /^(?:CLAUDE|ORCA|AGENTICDADDY|ECC)/;

@@ -6,8 +6,8 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { parsePlan, setFront } from '../../hooks/lib/plans.mjs';
-import { writeAtomic } from '../../hooks/lib/state.mjs';
-import { recordCheck } from '../../hooks/lib/checks.mjs';
+import { writeAtomic } from '../../hooks/lib/state.ts';
+import { recordCheck } from '../../hooks/lib/checks.ts';
 import { reasonToRefuseCheck } from '../../hooks/rules/guard.mjs';
 import { reasonNotRed, failingLines } from './failure.mjs';
 import { context, findPlan, refuse, oneLine, UsageError, EXIT } from './context.mjs';

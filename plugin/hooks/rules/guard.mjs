@@ -6,10 +6,10 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
 import { resolve, join, sep } from 'node:path';
 import { tmpdir } from 'node:os';
-import { isObserve } from '../lib/flags.mjs';
-import { gitInfo, commonGitDir, observe } from '../lib/state.mjs';
-import { maskCommand } from '../lib/mask.mjs';
-import { parts, words } from '../lib/shell.mjs';
+import { isObserve } from '../lib/flags.ts';
+import { gitInfo, commonGitDir, observe } from '../lib/state.ts';
+import { maskCommand } from '../lib/mask.ts';
+import { parts, words } from '../lib/shell.ts';
 
 const ATTRIBUTION = [/co-authored-by:\s*claude/i, /generated with \[?claude code/i, /🤖/u];
 const PROTECTED = ['main', 'master'];
@@ -157,7 +157,7 @@ export function reasonToDeny(command, cwd, env, isDirty = hasChanges) {
     const tokens = words(part.text);
     if (tokens[0] === 'cd') {
       const moved = dirs.map((dir) => afterCd(tokens, dir, env));
-      const certain = part.then === '&&' && all[i - 1]?.then !== '||';
+      const certain = part.separator === '&&' && all[i - 1]?.separator !== '||';
       dirs = [...new Set(certain ? moved : [...dirs, ...moved])];
       return;
     }

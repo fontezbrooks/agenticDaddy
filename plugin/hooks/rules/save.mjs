@@ -4,10 +4,10 @@
 // session's end, so the record names what was learned.
 import { existsSync, readdirSync, readFileSync, unlinkSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { read, update, root, gitInfo, project, sessionKind, writeAtomic } from '../lib/state.mjs';
-import { readTranscript } from '../lib/transcript.mjs';
+import { read, update, root, gitInfo, project, sessionKind, writeAtomic } from '../lib/state.ts';
+import { readTranscript } from '../lib/transcript.ts';
 import { readPlan } from '../lib/plans.mjs';
-import { buildRecord } from '../lib/record.mjs';
+import { buildRecord } from '../lib/record.ts';
 import { readLearn } from '../lib/learned.mjs';
 
 const RETENTION_DAYS = 30;

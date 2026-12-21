@@ -49,7 +49,7 @@ Read from the code on `main` at ced9238, not from the spec. Claude Code on this 
 | Code on main | What it does today | Phase 3 |
 |---|---|---|
 | `plugin/bin/ad.mjs` | Routes `help`, `plan`, `red`, `done`, `note` | Adds `changed`, in its own file under `commands/` |
-| `plugin/hooks/lib/record.mjs`, `buildRecord()` | Keeps the first 1,000 characters of the last assistant message | Keeps the "Landed" block whole when the message has one (T1) |
+| `plugin/hooks/lib/record.ts`, `buildRecord()` | Keeps the first 1,000 characters of the last assistant message | Keeps the "Landed" block whole when the message has one (T1) |
 | `plugin/hooks/rules/edits.mjs`, `recordEdit()` | Adds a path to `changed` and sets `unverified`, but only for a file in a git repo that is not `.md` or `.txt` | Also adds every edited path in a git repo to a new list, `edited`. `changed` and `unverified` keep their meaning, because the `verify` rule reads them (T2) |
 | `plugin/hooks/rules/edits.mjs`, `projectChecks()` | Reads `checks` from `.agenticdaddy.json` | A second reader beside it reads `designDir` from the same file (T3) |
 | `plugin/bin/commands/note.mjs` | Writes notes, `tried:` notes and rulings. Nothing prints them | `note --list [--tried]` prints them (T4) |
@@ -167,8 +167,8 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
 - [x] T1 The record keeps the "Landed" block
   Goal: a brainstorm's decision reaches the next session, whatever the length of the reply (plugin spec 6.1).
   Size: small
-  Files: `plugin/hooks/lib/record.mjs`, `plugin/tests/libs.test.mjs`, `plugin/tests/load.test.mjs`
-  Change: in `buildRecord`, when the last message has a line that starts with `Landed:`, the record's "Last message" starts at the last such line and runs for up to 1,000 characters. A message with no such line keeps its first 1,000 characters, as today. "Open questions" is made from the same kept text, so an `Open:` line that ends with a question mark is listed there. Nothing else in the record changes, and no new section is added. The marker is one named constant in `record.mjs`.
+  Files: `plugin/hooks/lib/record.ts`, `plugin/tests/libs.test.mjs`, `plugin/tests/load.test.mjs`
+  Change: in `buildRecord`, when the last message has a line that starts with `Landed:`, the record's "Last message" starts at the last such line and runs for up to 1,000 characters. A message with no such line keeps its first 1,000 characters, as today. "Open questions" is made from the same kept text, so an `Open:` line that ends with a question mark is listed there. Nothing else in the record changes, and no new section is added. The marker is one named constant in `record.ts`.
   Test: new Catches: a brainstorm reply longer than 1,000 characters losing its "Landed" block, so that `/ad:implement` in the next session has no decision to plan from. The cut starting at the first `Landed:` line when a reply quotes an older block above the real one.
   Red first: in `libs.test.mjs`: "a 3,000-character message that ends with a Landed block keeps the whole block" (the block is worked out by hand and compared whole), "a message with no Landed line keeps its first 1,000 characters", "a message with two Landed lines keeps the last block", "an Open line that ends with a question mark is listed under Open questions", "the word Landed: in the middle of a line does not count". In `load.test.mjs`: "startup prints the Landed line of the last record when the record is trimmed to fit the cap" (run the dispatcher with a `Stop` event, then a `startup` event).
   Check: `node --test 'plugin/tests/libs.test.mjs' 'plugin/tests/load.test.mjs' 'plugin/tests/verb-save.test.mjs'` Expected: exit 0, all pass.
@@ -177,7 +177,7 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
 - [x] T2 `edits` records every file the edit tools wrote
   Goal: a list `/ad:git` can stage from, docs included, with no change to when `verify` blocks (plugin spec 6.10, hooks spec 5.3).
   Size: small
-  Files: `plugin/hooks/lib/state.mjs`, `plugin/hooks/rules/edits.mjs`, `plugin/tests/edits-verify.test.mjs`, `plugin/tests/state.test.mjs`
+  Files: `plugin/hooks/lib/state.ts`, `plugin/hooks/rules/edits.mjs`, `plugin/tests/edits-verify.test.mjs`, `plugin/tests/state.test.mjs`
   Change: the state gets one more field, `edited`: every path an edit tool wrote this session, inside a git repo, whatever its extension, each path once. `recordEdit` adds the path to `edited` first. The rest is as today: only a path that is not `.md` or `.txt` goes into `changed` and sets `unverified`. One state write per edit, not two. A path outside any git repo goes into neither list.
   Test: new Catches: a Markdown file the session wrote missing from the list `/ad:git` stages. A Markdown edit setting `unverified`, which would make the Stop hook block a docs-only session.
   Red first: "an edit to README.md is in edited, is not in changed, and leaves unverified false", "an edit to src/a.ts is in edited and in changed, and sets unverified", "a file outside any git repo is in neither list", "the same path edited twice is listed once in edited", "a Stop after a Markdown-only session is not blocked" (run the dispatcher with `Stop verify`), "a state file written before this change reads with edited as an empty list".
@@ -213,7 +213,7 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
 - [x] T5 A typed `/ad:task` approves one standard plan
   Goal: plugin spec 6.9, "the task itself is the approval", as a fact a hook wrote.
   Size: small
-  Files: `plugin/hooks/lib/state.mjs`, `plugin/hooks/rules/verb.mjs`, `plugin/bin/commands/plan.mjs`, `plugin/hooks/rules/save.mjs`, `plugin/tests/ad-plan.test.mjs`, `plugin/tests/verb-save.test.mjs`
+  Files: `plugin/hooks/lib/state.ts`, `plugin/hooks/rules/verb.mjs`, `plugin/bin/commands/plan.mjs`, `plugin/hooks/rules/save.mjs`, `plugin/tests/ad-plan.test.mjs`, `plugin/tests/verb-save.test.mjs`
   Change:
   - The state gets one more field, `taskGrant`, empty by default.
   - `verb`: a typed `/ad:task` sets `taskGrant` to the time. Any other typed `/ad:` verb sets it back to empty.

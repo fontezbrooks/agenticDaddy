@@ -4,9 +4,9 @@
 // PostToolUseFailure with error "Exit code N" (spike S4).
 import { readFileSync } from 'node:fs';
 import { join, dirname, normalize, isAbsolute } from 'node:path';
-import { update, gitInfo } from '../lib/state.mjs';
-import { recordCheck } from '../lib/checks.mjs';
-import { parts, segments, words, withoutHeredocs } from '../lib/shell.mjs';
+import { update, gitInfo } from '../lib/state.ts';
+import { recordCheck } from '../lib/checks.ts';
+import { parts, segments, words, withoutHeredocs } from '../lib/shell.ts';
 
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const NO_CHECK_NEEDED = /\.(md|txt)$/i;
@@ -74,8 +74,8 @@ function isCheck(command, cwd) {
 function successProvesCheck(command, cwd) {
   const all = parts(command);
   const own = projectChecks(cwd);
-  const mustRun = (i) => i === 0 || all[i - 1].then !== '||';
-  const failsThrough = (i) => all.slice(i).every((part) => part.then === '&&' || part.then === '');
+  const mustRun = (i) => i === 0 || all[i - 1].separator !== '||';
+  const failsThrough = (i) => all.slice(i).every((part) => part.separator === '&&' || part.separator === '');
   return all.some((part, i) => isCheckPart(part.text, own) && mustRun(i) && failsThrough(i));
 }
 

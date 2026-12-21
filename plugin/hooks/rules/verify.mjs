@@ -4,9 +4,9 @@
 // was no block of this rule: isCarriedOn says so. It runs no checks itself; that is the model's job.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { read, update, observe } from '../lib/state.mjs';
-import { isObserve } from '../lib/flags.mjs';
-import { maskCommand } from '../lib/mask.mjs';
+import { read, update, observe } from '../lib/state.ts';
+import { isObserve } from '../lib/flags.ts';
+import { maskCommand } from '../lib/mask.ts';
 import { projectChecks } from './edits.mjs';
 
 const MAX_FILES = 20;

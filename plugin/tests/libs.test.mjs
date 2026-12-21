@@ -3,9 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { readFileSync, statSync, appendFileSync, writeFileSync } from 'node:fs';
-import { mask, maskCommand } from '../hooks/lib/mask.mjs';
-import { readTranscript, readFrom, digest } from '../hooks/lib/transcript.mjs';
-import { buildRecord, parseHeader, parseRecord } from '../hooks/lib/record.mjs';
+import { mask, maskCommand } from '../hooks/lib/mask.ts';
+import { readTranscript, readFrom, digest } from '../hooks/lib/transcript.ts';
+import { buildRecord, parseHeader, parseRecord } from '../hooks/lib/record.ts';
 import { tmp, write } from './helpers.mjs';
 
 const TRANSCRIPT = join(import.meta.dirname, 'fixtures', 'transcript', 'session.jsonl');

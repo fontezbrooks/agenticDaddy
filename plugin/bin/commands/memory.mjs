@@ -4,7 +4,7 @@
 import { join } from 'node:path';
 import { memory, BACKENDS } from '../../memory/index.mjs';
 import { plan, apply, SCOPES } from '../../memory/migrate.mjs';
-import { root, sessionKind, writeAtomic } from '../../hooks/lib/state.mjs';
+import { root, sessionKind, writeAtomic } from '../../hooks/lib/state.ts';
 import { readRecords, projectWorktrees } from './records.mjs';
 import { context, refuse, UsageError, EXIT } from './context.mjs';
 
