@@ -1,4 +1,4 @@
-// ad.mjs remember "<text>" [--global] (plugin spec 8.3): keep one note the person asked to
+// ad.ts remember "<text>" [--global] (plugin spec 8.3): keep one note the person asked to
 // keep. The note goes to memory under ad/notes/<slug>. The slug comes from the note's first
 // words, because load prints memory names and not bodies. It needs no session.
 import { mask } from "../../hooks/lib/mask.ts";
@@ -11,7 +11,7 @@ const SLUG_LENGTH = 48;
 // A key that is taken by another note gets -2, then -3. Past this, something is wrong.
 const MAX_SUFFIX = 99;
 const USAGE =
-  'Usage: ad.mjs remember [--global] "<text>", or the text on standard input';
+  'Usage: ad.ts remember [--global] "<text>", or the text on standard input';
 
 const today = (): string => new Date().toISOString().slice(0, 10);
 

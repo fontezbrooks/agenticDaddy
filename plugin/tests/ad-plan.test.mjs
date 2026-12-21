@@ -1,4 +1,4 @@
-// Tests for `ad.mjs plan new | status | abandon` (plugin spec 6.2, 6.4, 11). Phase 2 plan T2.
+// Tests for `ad.ts plan new | status | abandon` (plugin spec 6.2, 6.4, 11). Phase 2 plan T2.
 // Every test runs the real CLI in a temporary repo with its own HOME.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -348,7 +348,7 @@ test('after a typed /ad:task, a standard plan in an attended session is approved
   assert.equal(status, 'status: approved');
   assert.match(approved, BY_TASK);
   assert.match(r.stdout, /Status: approved, by: task\./);
-  // The plan is one that ad.mjs done accepts.
+  // The plan is one that ad.ts done accepts.
   assert.equal(ad(['done', 'T1'], { home, cwd: repo }).status, 0);
 });
 
@@ -435,7 +435,7 @@ test('a large plan in a bot or headless session is a draft, and the output says 
     assert.equal(r.status, 0, r.stderr);
     assert.deepEqual(approvalOf(home, 'Big job'), DRAFT, kind);
     assert.match(r.stdout, /Status: draft\. A large plan waits for a person, and nobody is here\. Stop now\./);
-    assert.match(r.stdout, /ad\.mjs note "stopped: /);
+    assert.match(r.stdout, /ad\.ts note "stopped: /);
     assert.match(r.stdout, /the person types \/ad:implement/);
     for (const command of ['red', 'done']) assert.equal(ad([command, 'T1'], { home, cwd: repo, ...asBot }).status, 1, command);
   }
@@ -483,7 +483,7 @@ test('with a person there a small plan still retires the older draft', () => {
 test('plan status on a draft with nobody there says who approves it', () => {
   const home = tmp();
   newPlan(home, [task(1)], BOT_LARGE);
-  assert.match(status(home, asBot).stdout, /nobody is here to approve it\. ad\.mjs done will refuse it\. A person approves it by typing \/ad:implement in this worktree\.\n$/);
+  assert.match(status(home, asBot).stdout, /nobody is here to approve it\. ad\.ts done will refuse it\. A person approves it by typing \/ad:implement in this worktree\.\n$/);
 });
 
 // Catches: another agent, or a cron job, approving the large plan by sending the command a person types.

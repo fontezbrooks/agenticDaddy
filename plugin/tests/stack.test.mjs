@@ -66,7 +66,7 @@ test('the rule is in the working rules, above the verbs', () => {
 
 test('with bun on PATH, startup says nothing about installing it', () => {
   const out = load(tmp(), where(binWithBun()));
-  assert.equal(/not installed|bun\.com\/install|ad\.mjs bun/.test(out), false, out);
+  assert.equal(/not installed|bun\.com\/install|ad\.ts bun/.test(out), false, out);
 });
 
 // Catches: the question never being asked, or bun installed from somewhere other than bun's own script.
@@ -75,7 +75,7 @@ test('with no bun and a person here, startup says to ask once and names the offi
   assert.match(out, /bun is not installed/);
   assert.match(out, /ask the person/i);
   assert.ok(out.includes(INSTALL), out);
-  assert.match(out, /`ad\.mjs bun no`/);
+  assert.match(out, /`ad\.ts bun no`/);
   assert.match(out, /[Nn]ever install it without a yes/);
 });
 
@@ -84,14 +84,14 @@ test('with no bun and nobody here, startup asks nothing and names no install com
   for (const kind of ['bot', 'headless']) {
     const out = load(tmp(), where(tmp(), { AGENTICDADDY_KIND: kind }));
     assert.match(out, /bun is not installed/, kind);
-    assert.equal(/ask the person|bun\.com\/install|ad\.mjs bun no/i.test(out), false, `${kind}: ${out}`);
+    assert.equal(/ask the person|bun\.com\/install|ad\.ts bun no/i.test(out), false, `${kind}: ${out}`);
     assert.match(out, /[Dd]o not install it/, kind);
     assert.match(out, /npm/, kind);
   }
 });
 
 // Catches: the question coming back in every session after the person said no.
-test('ad.mjs bun no is remembered: later sessions do not ask, and use npm', () => {
+test('ad.ts bun no is remembered: later sessions do not ask, and use npm', () => {
   const home = tmp();
   const extra = where(tmp());
   assert.match(load(home, extra), /ask the person/i);
@@ -106,7 +106,7 @@ test('ad.mjs bun no is remembered: later sessions do not ask, and use npm', () =
   assert.match(load(home, { ...extra, AGENTICDADDY_KIND: 'bot' }), /said no/);
 });
 
-test('ad.mjs bun ask forgets the no', () => {
+test('ad.ts bun ask forgets the no', () => {
   const home = tmp();
   const extra = where(tmp());
   ad(['bun', 'no'], { home, cwd: repo, extra });
@@ -117,13 +117,13 @@ test('ad.mjs bun ask forgets the no', () => {
   assert.equal(ad(['bun', 'ask'], { home, cwd: repo, extra }).status, 0);
 });
 
-// Catches: a typo ("ad.mjs bun nope") read as a recorded answer.
-test('ad.mjs bun with anything but no or ask exits 2 and stores nothing', () => {
+// Catches: a typo ("ad.ts bun nope") read as a recorded answer.
+test('ad.ts bun with anything but no or ask exits 2 and stores nothing', () => {
   const home = tmp();
   for (const args of [['bun'], ['bun', 'yes'], ['bun', 'no', 'thanks']]) {
     const r = ad(args, { home, cwd: repo, extra: where(tmp()) });
     assert.equal(r.status, 2, args.join(' '));
-    assert.match(r.stderr, /Usage: ad\.mjs bun/);
+    assert.match(r.stderr, /Usage: ad\.ts bun/);
   }
   assert.equal(existsSync(join(home, '.claude', 'agenticdaddy', 'no-bun')), false);
 });

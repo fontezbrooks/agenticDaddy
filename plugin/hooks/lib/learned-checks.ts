@@ -18,7 +18,7 @@ export const LIMITS = {
   file: 12_000,
 } as const;
 
-// What a learning run must give, and what a person's `ad.mjs learn save` gives.
+// What a learning run must give, and what a person's `ad.ts learn save` gives.
 export interface LearnedFields {
   readonly title: string;
   readonly context: string;

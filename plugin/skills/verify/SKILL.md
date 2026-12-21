@@ -1,7 +1,7 @@
 ---
 name: verify
 description: Use when work is about to be called done, fixed or passing, or when a turn would end after edits with no check run since.
-allowed-tools: Bash(ad.mjs:*), Read, Grep, Glob
+allowed-tools: Bash(ad.ts:*), Read, Grep, Glob
 ---
 
 # /ad:verify
@@ -12,7 +12,7 @@ Request: $ARGUMENTS
 
 The plan for this worktree, read from disk just now:
 
-!`ad.mjs plan status`
+!`ad.ts plan status`
 
 ## Rules
 

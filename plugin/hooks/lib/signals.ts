@@ -42,7 +42,8 @@ const PLUMBING: ReadonlySet<string> = new Set(
   [
     "cd export set source echo printf ls cat grep rg find head tail sed awk wc which test true false sleep mkdir rm cp mv touch",
     "diff cmp jq ps kill pkill pgrep stat file for if while do then done fi read open until local return sort uniq cut tr xargs tee date trap wait",
-    "type env printenv chmod else case esac exit git gh glab ad.mjs orca",
+    // ad.mjs: the name of ad.ts before the TypeScript port, in an old record
+    "type env printenv chmod else case esac exit git gh glab ad.ts ad.mjs orca",
   ]
     .join(" ")
     .split(" ")

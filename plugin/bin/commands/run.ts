@@ -1,4 +1,4 @@
-// ad.mjs red <task> and ad.mjs done <task>: the two hard checks (plugin spec 6.5, 6.7).
+// ad.ts red <task> and ad.ts done <task>: the two hard checks (plugin spec 6.5, 6.7).
 // A box is ticked only here, after this script ran the task's check and it exited 0.
 // A new test is ticked only after `red` recorded that it failed before the change.
 // Neither command has a timer: the Bash tool's timeout ends a hung check, and that kills
@@ -135,8 +135,8 @@ const red = (
         : [`nothing was printed (exit ${result.exit})`]
       ).map((line) => `  ${line}`),
       `Catches: ${catches}`,
-      `If these lines are not that break, the test fails for another reason: fix the test and run ad.mjs red ${id} again.`,
-      `If they are, make the change, then run: ad.mjs done ${id}`,
+      `If these lines are not that break, the test fails for another reason: fix the test and run ad.ts red ${id} again.`,
+      `If they are, make the change, then run: ad.ts done ${id}`,
     ].join("\n")
   );
   return EXIT.ok;
@@ -154,7 +154,7 @@ const done = (
   }
   if (result.exit !== 0) {
     console.error(
-      `${id} is not ticked: its check ${result.exit === null ? `did not finish (${result.why})` : `exited ${result.exit}`}. Fix the cause and run ad.mjs done ${id} again.`
+      `${id} is not ticked: its check ${result.exit === null ? `did not finish (${result.why})` : `exited ${result.exit}`}. Fix the cause and run ad.ts done ${id} again.`
     );
     return result.exit ?? EXIT.refused;
   }
@@ -181,7 +181,7 @@ const run = (name: string, args: string[]): number => {
   const id = ctx.positionals[0]?.toUpperCase() ?? "";
   if (!/^T\d+$/u.test(id)) {
     throw new UsageError(
-      `Usage: ad.mjs ${name} <task>, for example: ad.mjs ${name} T1`
+      `Usage: ad.ts ${name} <task>, for example: ad.ts ${name} T1`
     );
   }
   const plan = findPlan(ctx);
@@ -190,7 +190,7 @@ const run = (name: string, args: string[]): number => {
     return refuse(
       named
         ? `No plan at ${named}.`
-        : "No plan for this worktree. Write one with ad.mjs plan new."
+        : "No plan for this worktree. Write one with ad.ts plan new."
     );
   }
   const task = parsePlan(readFileSync(plan.file, "utf-8")).tasks.find(
@@ -214,7 +214,7 @@ const run = (name: string, args: string[]): number => {
   }
   if (name === "done" && task.test === "new" && !task.red) {
     return refuse(
-      `${id} is "Test: new" and has no failing run on record. Write the test first, then run: ad.mjs red ${id}`
+      `${id} is "Test: new" and has no failing run on record. Write the test first, then run: ad.ts red ${id}`
     );
   }
   const unsafe = reasonToRefuseCheck(task.check, plan.worktree, process.env);

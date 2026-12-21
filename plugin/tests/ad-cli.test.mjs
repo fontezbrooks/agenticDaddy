@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { PLUGIN, env, tmp } from './helpers.mjs';
 
-const ad = (args, extra = {}) => spawnSync(process.execPath, [join(PLUGIN, 'bin', 'ad.mjs'), ...args], { env: env(tmp(), extra), encoding: 'utf8' });
+const ad = (args, extra = {}) => spawnSync(process.execPath, [join(PLUGIN, 'bin', 'ad.ts'), ...args], { env: env(tmp(), extra), encoding: 'utf8' });
 
 // Catches: a mistyped command that exits 0, which a skill would read as success.
 test('unknown command exits 2 and prints usage', () => {
@@ -12,19 +12,19 @@ test('unknown command exits 2 and prints usage', () => {
   assert.equal(r.status, 2);
   assert.equal(r.stdout, '');
   assert.match(r.stderr, /unknown command: plann/);
-  assert.match(r.stderr, /Usage: ad\.mjs <command>/);
+  assert.match(r.stderr, /Usage: ad\.ts <command>/);
 });
 
 test('no command exits 2 and prints usage', () => {
   const r = ad([]);
   assert.equal(r.status, 2);
-  assert.match(r.stderr, /Usage: ad\.mjs <command>/);
+  assert.match(r.stderr, /Usage: ad\.ts <command>/);
 });
 
 test('help exits 0', () => {
   const r = ad(['help']);
   assert.equal(r.status, 0);
-  assert.match(r.stdout, /Usage: ad\.mjs <command>/);
+  assert.match(r.stdout, /Usage: ad\.ts <command>/);
 });
 
 // Catches: the CLI and the hooks disagreeing on which session's state they use.

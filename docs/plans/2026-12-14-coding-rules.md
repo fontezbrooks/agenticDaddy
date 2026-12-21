@@ -6,13 +6,13 @@ worktree: ~/orca/workspaces/agenticDaddy/coding-rules   branch: fontezbrooks/cod
 ---
 # PLAN: CODING RULES PER LANGUAGE, INSTALLABLE AND REMOVABLE
 
-Goal: Fontez asked for what ECC's rules do: "a bunch of rules for coding agents to follow to ensure code quality based on the language", and for them to be "loadable, installable and uninstallable the same way as ECC". This builds rule packs in the plugin and one `ad.mjs` command that installs, lists and removes them.
+Goal: Fontez asked for what ECC's rules do: "a bunch of rules for coding agents to follow to ensure code quality based on the language", and for them to be "loadable, installable and uninstallable the same way as ECC". This builds rule packs in the plugin and one `ad.ts` command that installs, lists and removes them.
 
 Constraints:
 - Node 24, standard library only. No packages.
 - No new hook, and nothing added to the session-start text except the verb line a new skill gets. `node plugin/tests/cost.mjs` must still pass.
 - Tests and trial runs use a temporary HOME. Nothing is installed on this Mac, and `~/.claude/rules/ecc/` is not touched.
-- `ad.mjs` exits 0 only on success, 1 for a refusal, 2 for a wrong call.
+- `ad.ts` exits 0 only on success, 1 for a refusal, 2 for a wrong call.
 - Conventional commits, one pull request to `main`, never merged by the agent. No AI attribution.
 
 ## WHAT WAS FOUND FIRST
@@ -38,7 +38,7 @@ Constraints:
 
 **Where they go.** `~/.claude/rules/agenticdaddy/<pack>/` (or under `CLAUDE_CONFIG_DIR`), or `<git root>/.claude/rules/agenticdaddy/<pack>/` with `--project`. A folder of its own, so it never mixes with `rules/ecc/` or the person's files.
 
-**The command.** `ad.mjs rules [list] | install <pack>... | uninstall <pack>... | --all`, with `--project`, `--dry-run`, `--force`. Two files: `commands/rulepacks.mjs` plans and applies, `commands/rules.mjs` prints. The skill `/ad:rules` is how a person reaches it in a session; only a person starts it.
+**The command.** `ad.ts rules [list] | install <pack>... | uninstall <pack>... | --all`, with `--project`, `--dry-run`, `--force`. Two files: `commands/rulepacks.ts` plans and applies, `commands/rules.ts` prints. The skill `/ad:rules` is how a person reaches it in a session; only a person starts it.
 
 **The record.** `rules/agenticdaddy/installed.json`: `{ version, made, packs: { <pack>: { <file>: <sha256> } } }`. `made` says which folders install created, so `uninstall --all` can take them away again.
 
@@ -70,8 +70,8 @@ Constraints:
 
 ## TASKS
 
-- [x] T1 The installer: `ad.mjs rules install | list | uninstall`
-  Files: `plugin/bin/commands/rulepacks.mjs`, `plugin/bin/commands/rules.mjs`, `plugin/bin/ad.mjs`, `plugin/tests/ad-rules.test.mjs`, `plugin/tests/ad-cli.test.mjs`
+- [x] T1 The installer: `ad.ts rules install | list | uninstall`
+  Files: `plugin/bin/commands/rulepacks.ts`, `plugin/bin/commands/rules.ts`, `plugin/bin/ad.ts`, `plugin/tests/ad-rules.test.mjs`, `plugin/tests/ad-cli.test.mjs`
   Test: 24 tests, 23 written first and seen failing with "unknown command: rules".   Catches: an overwritten edit, a deleted file of the person's own, a write through a link, a dry run that writes, a path in a pack name. The last one (the note for a framework pack) was written after its code and checked by breaking the code: it failed.
   Check: `node --test plugin/tests/ad-rules.test.mjs plugin/tests/ad-cli.test.mjs`   Expected: exit 0
 

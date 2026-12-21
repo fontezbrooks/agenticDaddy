@@ -1,4 +1,4 @@
-// Tests for `ad.mjs red` and `ad.mjs done` (plugin spec 6.5, 6.7). Phase 2 plan T3.
+// Tests for `ad.ts red` and `ad.ts done` (plugin spec 6.5, 6.7). Phase 2 plan T3.
 // Each check is a real command, run by the real CLI in a temporary repo.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -74,7 +74,7 @@ test('done on a Test: new task with no Red line exits 1 and does not run the che
   const before = read(file);
   const r = run(home, ['done', 'T1']);
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /ad\.mjs red T1/);
+  assert.match(r.stderr, /ad\.ts red T1/);
   assert.equal(existsSync(marker), false);
   assert.equal(read(file), before);
 });
@@ -119,7 +119,7 @@ test('done with exit 1 stores the failed check, so the verify hook blocks the st
   assert.match(JSON.parse(stop.stdout).reason, /The last check failed/);
 });
 
-test('the check runs in the plan\'s worktree, not in the folder ad.mjs was called from', () => {
+test('the check runs in the plan\'s worktree, not in the folder ad.ts was called from', () => {
   const home = tmp();
   const file = plan(home, [task(1, { check: 'pwd' })]);
   const r = run(home, ['done', 'T1', '--plan', file], tmp());
@@ -257,7 +257,7 @@ test('a check that resets is refused in a clean work tree too', () => {
 });
 
 // Catches: a variable in front of the command switching the rule off. The model writes that command.
-test('AGENTICDADDY_DISABLED=guard in front of ad.mjs does not let the check through', () => {
+test('AGENTICDADDY_DISABLED=guard in front of ad.ts does not let the check through', () => {
   const home = tmp();
   const { own, change } = dirtyRepoWithCheck(home, 'git reset --hard');
   for (const extra of [{ AGENTICDADDY_DISABLED: 'guard' }, { AGENTICDADDY: 'off' }, { AGENTICDADDY_PROFILE: 'observe' }]) {
@@ -447,7 +447,7 @@ test('red prints the failing lines beside what the test should catch, masked, an
   assert.equal(r.status, 0, r.stderr);
   const said = r.stdout.slice(r.stdout.indexOf('Red recorded'));
   assert.ok(said.includes("What failed:\n  ✖ slug puts a dash (1ms)\n  AssertionError: Expected values to be strictly equal:\n  + 'a b'\n  - 'a-b'\n  token [masked] error\nCatches: the dash between words going missing\n"), said);
-  assert.match(said, /ad\.mjs done T1/);
+  assert.match(said, /ad\.ts done T1/);
   assert.match(r.after, /^  Red: \S+ exit 1 ✖ slug puts a dash \(1ms\)$/m);
 });
 

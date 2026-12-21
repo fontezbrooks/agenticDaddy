@@ -1,7 +1,7 @@
 ---
 name: task
 description: Use when one described job should be done from start to finish in one go, with no stop on the way. The verb for unattended and bot runs.
-allowed-tools: Bash(ad.mjs:*), Read, Grep, Glob
+allowed-tools: Bash(ad.ts:*), Read, Grep, Glob
 ---
 
 # /ad:task
@@ -12,7 +12,7 @@ Request: $ARGUMENTS
 
 The plan for this worktree, read from disk just now:
 
-!`ad.mjs plan status`
+!`ad.ts plan status`
 
 ## Rules
 
@@ -29,17 +29,17 @@ The plan for this worktree, read from disk just now:
    | standard | More than that | Plan. Run it if it comes back approved |
    | large | A new subsystem, several sessions, or more than one repo | Plan, then stop |
 
-4. **Small or standard:** read `${CLAUDE_PLUGIN_ROOT}/skills/plan/SKILL.md` and write the plan with `ad.mjs plan new`. Read what it prints.
+4. **Small or standard:** read `${CLAUDE_PLUGIN_ROOT}/skills/plan/SKILL.md` and write the plan with `ad.ts plan new`. Read what it prints.
    - "approved": run the plan now.
    - "draft": show its title, goal and tasks, and stop with "Type /ad:implement to approve."
 
    Starting this skill yourself approves nothing. A standard plan is approved only when a person typed `/ad:task`, and only once: the script knows, and nothing you write changes it. Never split or shrink the job so that it fits `small`.
 
-5. **Large:** write the plan with `--size large`. The job was asked for, so rule 9 of the plan skill does not hold the plan back. Then stop, also with nobody here: the plan is a draft, and only a person approves it. Say that the job is large, where the plan is, and that `/ad:design` comes first. Nobody here: also run the `ad.mjs note` line that `plan new` printed. Never call a large job standard so that it runs.
+5. **Large:** write the plan with `--size large`. The job was asked for, so rule 9 of the plan skill does not hold the plan back. Then stop, also with nobody here: the plan is a draft, and only a person approves it. Say that the job is large, where the plan is, and that `/ad:design` comes first. Nobody here: also run the `ad.ts note` line that `plan new` printed. Never call a large job standard so that it runs.
 
-6. **Run the tasks** the way rules 6 to 8 of `${CLAUDE_PLUGIN_ROOT}/skills/implement/SKILL.md` say. Read that file. In short: `ad.mjs red T1` before the change for a `Test: new` task, `ad.mjs done T1` for every task, never a box ticked by hand, rulings and not stalls, and the four things that always stop a run.
+6. **Run the tasks** the way rules 6 to 8 of `${CLAUDE_PLUGIN_ROOT}/skills/implement/SKILL.md` say. Read that file. In short: `ad.ts red T1` before the change for a `Test: new` task, `ad.ts done T1` for every task, never a box ticked by hand, rulings and not stalls, and the four things that always stop a run.
 
-7. **Do not end the turn to ask a question before the plan is written.** Decide, and log it: `ad.mjs note --ruling "<what>. Why: <why>. Cost if wrong: <cost>."` With a person here, the question tool is allowed when the answer changes what gets built.
+7. **Do not end the turn to ask a question before the plan is written.** Decide, and log it: `ad.ts note --ruling "<what>. Why: <why>. Cost if wrong: <cost>."` With a person here, the question tool is allowed when the answer changes what gets built.
 
 8. **Work whose result lives outside the code** (a Linear ticket, a Google Sheet, a spreadsheet file, a message). Every task still needs a `Check` command.
    - After the change, read the result back: through the connector that is linked for that system, or from the spreadsheet file itself.
@@ -48,7 +48,7 @@ The plan for this worktree, read from disk just now:
    - The evidence block names the file, where it was read from, and what is in it.
 
 9. **No connector linked for that system.**
-   - The job can't be done without it: stop and name the connector to link. Nobody here: run `ad.mjs note "stopped: no <system> connector"` and end.
+   - The job can't be done without it: stop and name the connector to link. Nobody here: run `ad.ts note "stopped: no <system> connector"` and end.
    - The change was made another way (a CLI such as `gh`, an API call): read it back the same way.
    - Nothing can read it back: save what the change returned (the link, the id) as the evidence file, and say "not read back" in the evidence block.
 

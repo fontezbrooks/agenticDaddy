@@ -1,4 +1,4 @@
-// What every ad.mjs command needs to know about where it runs: its arguments, the
+// What every ad.ts command needs to know about where it runs: its arguments, the
 // worktree, the session and its state, and which plan it means.
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -24,7 +24,7 @@ export const EXIT = { ok: 0, refused: 1, usage: 2 } as const;
 // What a command returns: the exit code, or a promise of it.
 export type ExitCode = number | Promise<number>;
 
-// A wrong call. ad.mjs prints the message and exits 2.
+// A wrong call. ad.ts prints the message and exits 2.
 // oxlint-disable-next-line unicorn/custom-error-definition -- its name stays "Error", as before
 export class UsageError extends Error {}
 

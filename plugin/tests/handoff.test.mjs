@@ -78,13 +78,13 @@ test('two worktrees that share a store each keep and read their own handoff, and
     assert.ok(inA.includes('WORK-OF-A') && !inA.includes('WORK-OF-B'), inA);
     assert.ok(inB.includes('WORK-OF-B') && !inB.includes('WORK-OF-A'), inB);
     const today = new Date().toISOString().slice(0, 10);
-    assert.ok(inA.includes(`\nHandoffs of other branches (\`ad.mjs memory load <name>\` prints one): ad/handoff/feat/b (${today})`), inA);
+    assert.ok(inA.includes(`\nHandoffs of other branches (\`ad.ts memory load <name>\` prints one): ad/handoff/feat/b (${today})`), inA);
     assert.ok(ad(['load'], { home, cwd: b, extra }).stdout.includes(`ad/handoff/main (${today})`));
   }
 });
 
 // Catches: a new branch that starts with the next steps of the one before, as if they were its own.
-test('a branch with no handoff prints none and names the others, and ad.mjs memory load prints one', () => {
+test('a branch with no handoff prints none and names the others, and ad.ts memory load prints one', () => {
   const home = tmp();
   const repo = gitRepo();
   save(home, repo, 'Next: WORK-ON-MAIN');

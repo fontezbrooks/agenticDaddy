@@ -1,4 +1,4 @@
-// ad.mjs plan new | status | abandon (plugin spec 6.2, 6.4, 11).
+// ad.ts plan new | status | abandon (plugin spec 6.2, 6.4, 11).
 // plan new is the only way a plan file is written. It has no argument that approves a
 // plan: a plan is approved by its size, by an unattended session, by the verb hook when a
 // person types /ad:implement, or by the grant that hook sets when a person types /ad:task.
@@ -40,7 +40,7 @@ const CUT = "\n[cut: read the plan file for the rest]";
 const WAITING = "Waiting for approval: the person types /ad:implement.";
 const NOBODY = [
   "A large plan waits for a person, and nobody is here. Stop now.",
-  'Run: ad.mjs note "stopped: a large plan waits for approval". Then end the run, and say where the plan is.',
+  'Run: ad.ts note "stopped: a large plan waits for approval". Then end the run, and say where the plan is.',
   "The next session in this worktree shows the plan. To approve it, the person types /ad:implement there.",
 ].join("\n");
 
@@ -70,10 +70,10 @@ const evidenceOf = (t: Task): string[] => [
       ]
     : []),
   ...(t.red
-    ? [`${t.id} has a "Red:" line. Only ad.mjs red writes one. Remove it.`]
+    ? [`${t.id} has a "Red:" line. Only ad.ts red writes one. Remove it.`]
     : []),
   ...(t.doneLine
-    ? [`${t.id} has a "Done:" line. Only ad.mjs done writes one. Remove it.`]
+    ? [`${t.id} has a "Done:" line. Only ad.ts done writes one. Remove it.`]
     : []),
 ];
 
@@ -198,7 +198,7 @@ const lastLine = (plan: PlanSummary, ctx: CommandContext): string => {
   }
   return sessionKind(ctx.state) === "attended"
     ? WAITING
-    : "Draft, not approved, and nobody is here to approve it. ad.mjs done will refuse it. A person approves it by typing /ad:implement in this worktree.";
+    : "Draft, not approved, and nobody is here to approve it. ad.ts done will refuse it. A person approves it by typing /ad:implement in this worktree.";
 };
 
 const render = (plan: PlanSummary, ctx: CommandContext): string => {
@@ -281,7 +281,7 @@ const plan = (_name: string, [sub, ...args]: string[]): number => {
   const run = SUBCOMMANDS.get(sub ?? "");
   if (!run) {
     throw new UsageError(
-      `Usage: ad.mjs plan ${[...SUBCOMMANDS.keys()].join(" | ")}`
+      `Usage: ad.ts plan ${[...SUBCOMMANDS.keys()].join(" | ")}`
     );
   }
   return run(args);

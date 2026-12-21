@@ -28,7 +28,7 @@ make this test fail, and is that change a bug or a decision?** A test
 earns its place by catching a wrong branch, missing side effect, wrong
 argument, boundary case, or broken contract.
 
-In a plan, the answer goes in the task's `Catches:`. `ad.mjs plan new`
+In a plan, the answer goes in the task's `Catches:`. `ad.ts plan new`
 rejects a `Test: new` or `Test: changed` task whose `Catches:` is empty.
 
 **Derive expectations independently.** Use literals and hand-checked
@@ -159,10 +159,10 @@ A test that has never failed has proven nothing. So the failing run is
 evidence in the plan file, written by a script, not a claim:
 
 - A task that adds a test is marked `Test: new`. Write the test, then run
-  `ad.mjs red T1` **before** the change. It runs the task's `Check` and
+  `ad.ts red T1` **before** the change. It runs the task's `Check` and
   records the result under the task. The check must exit non-zero. If it
   passes, the test catches nothing yet: fix the test, not the record.
-- Then make the change and run `ad.mjs done T1`. It refuses to tick a
+- Then make the change and run `ad.ts done T1`. It refuses to tick a
   `Test: new` task that has no recorded failing run.
 - **When the test is the product** (a new Maestro or Playwright flow
   against an app that already works), the failing run comes from pointing
@@ -197,7 +197,7 @@ test as tautological.
 | When you... | Do |
 |-------------|-----|
 | Write any test | Name the break it catches: a bug, not a decision |
-| Plan a task that adds a test | Mark it `Test: new`, fill `Catches:`, record the failing run with `ad.mjs red` |
+| Plan a task that adds a test | Mark it `Test: new`, fill `Catches:`, record the failing run with `ad.ts red` |
 | Build an expected value | Derive it by hand; never with the code under test |
 | Test a script or document | Run it, or pressure-test its consumer; never grep its text |
 | Reach for a dependency test | Test your boundary contract, not their documented mechanics |

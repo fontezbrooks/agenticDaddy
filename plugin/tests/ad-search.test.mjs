@@ -1,4 +1,4 @@
-// Tests for `ad.mjs search` (plugin spec 8.4, 9): every session record on the machine, and memory. Phase 4 plan T7, T8.
+// Tests for `ad.ts search` (plugin spec 8.4, 9): every session record on the machine, and memory. Phase 4 plan T7, T8.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join, basename } from 'node:path';
@@ -184,7 +184,7 @@ for (const name of ['files', 'serena', 'serena with .serena']) {
     const [a, b] = [seen(home, 'a', { serenaFolder }), seen(home, 'b', { serenaFolder })];
     remember(home, a, 'The staging API needs the VPN.');
     const out = search(home, b, ['vpn', 'staging'], extra).stdout;
-    assert.ok(out.includes(`\nMemory:\n- ${basename(a)} ad/notes/the-staging-api-needs-the-vpn ${TODAY}: The staging API needs the VPN.\n  read it: ad.mjs memory load ad/notes/the-staging-api-needs-the-vpn --project ${basename(a)}\n`), out);
+    assert.ok(out.includes(`\nMemory:\n- ${basename(a)} ad/notes/the-staging-api-needs-the-vpn ${TODAY}: The staging API needs the VPN.\n  read it: ad.ts memory load ad/notes/the-staging-api-needs-the-vpn --project ${basename(a)}\n`), out);
   });
 
   test(`${name}: a global note is found from any project, and a note in this project is listed before one from another`, () => {
@@ -200,9 +200,9 @@ for (const name of ['files', 'serena', 'serena with .serena']) {
       `${basename(a)} ad/notes/zebra-note-of-project-a`,
     ]);
     // Each hit prints the command that reads it: plain, --global or --project.
-    assert.ok(out.includes('\n  read it: ad.mjs memory load ad/notes/zebra-note-of-project-b\n'));
-    assert.ok(out.includes('\n  read it: ad.mjs memory load ad/notes/zebra-note-for-every-project --global\n'));
-    assert.ok(out.includes(`\n  read it: ad.mjs memory load ad/notes/zebra-note-of-project-a --project ${basename(a)}\n`));
+    assert.ok(out.includes('\n  read it: ad.ts memory load ad/notes/zebra-note-of-project-b\n'));
+    assert.ok(out.includes('\n  read it: ad.ts memory load ad/notes/zebra-note-for-every-project --global\n'));
+    assert.ok(out.includes(`\n  read it: ad.ts memory load ad/notes/zebra-note-of-project-a --project ${basename(a)}\n`));
     assert.deepEqual(hits(search(home, tmp(), ['every', 'zebra'], extra).stdout), [`- global ad/notes/zebra-note-for-every-project ${TODAY}: zebra note for every project`]);
   });
 

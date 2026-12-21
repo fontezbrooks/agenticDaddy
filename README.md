@@ -28,7 +28,7 @@
 
 **agenticDaddy** remembers where each session left off. Its commands take work from an idea through a plan to a commit, and its hooks stop dangerous commands and ask for a check before work is called done.
 
-<img src="docs/ad-plan.png" width="100%" alt="The end of a plan run in a terminal: Claude sizes the job as small, ad.mjs plan new writes the plan outside the repo, the status is approved by its size, three decisions are listed, and the next step is /ad:implement.">
+<img src="docs/ad-plan.png" width="100%" alt="The end of a plan run in a terminal: Claude sizes the job as small, ad.ts plan new writes the plan outside the repo, the status is approved by its size, three decisions are listed, and the next step is /ad:implement.">
 <p align="right"><sub>The end of <code>/ad:plan add due dates: todo add --due, …</code> in a made-up to-do project, cut from the terminal's own text. A small plan is approved by its size; a standard one waits for <code>/ad:implement</code>.</sub></p>
 
 </td></tr></table>
@@ -37,7 +37,7 @@
 
 **Working, not released.** There is no package and no tag: it installs from this repository's own marketplace, at version 0.9.0. Phases 1 to 7 of the [plans](docs/plans) are merged, the last on 16 December 2026.
 
-On 17 December 2026 it runs on my Mac in the `observe` profile, `ad.mjs doctor` there reports every part working, and the picture above is a real `/ad:plan` run.
+On 17 December 2026 it runs on my Mac in the `observe` profile, `ad.ts doctor` there reports every part working, and the picture above is a real `/ad:plan` run.
 
 ## Install
 
@@ -48,7 +48,7 @@ On 17 December 2026 it runs on my Mac in the `observe` profile, `ad.mjs doctor` 
    claude plugin install ad --marketplace fontezbrooks/agenticDaddy --config profile=observe
    ```
 
-3. Start a new session in a repo of yours and say: "Run `ad.mjs doctor`." It prints one line for each part that works, and says what to do about one that doesn't. "No record yet" is normal on the first day.
+3. Start a new session in a repo of yours and say: "Run `ad.ts doctor`." It prints one line for each part that works, and says what to do about one that doesn't. "No record yet" is normal on the first day.
 
 > [!NOTE]
 > `observe` is for the first week: the plugin works, but it stops nothing. Leave `--config profile=observe` out to have everything on at once.
@@ -101,10 +101,10 @@ After removing it, your files are still there: `~/.claude/agenticdaddy/` (record
 
 ### When something is wrong
 
-Say "Run `ad.mjs doctor`" in a session. Without a session, in a terminal:
+Say "Run `ad.ts doctor`" in a session. Without a session, in a terminal:
 
 ```sh
-node "$(command ls -td ~/.claude/plugins/cache/agenticdaddy/ad/*/ | head -1)bin/ad.mjs" doctor
+node "$(command ls -td ~/.claude/plugins/cache/agenticdaddy/ad/*/ | head -1)bin/ad.ts" doctor
 ```
 
 It changes nothing and calls no model.
@@ -144,7 +144,7 @@ Only you can start `git`, `save` and `rules`. Claude may start the others when t
 | **End of a turn** | Asks Claude once to run the checks, when code changed and nothing was checked. |
 | **Prompt enhancer** | Turns a vague request into a full one, and shows it to you ([more](docs/prompt-enhancer.md)). |
 | **Learning** | Turns what a session found into a skill. This is the one part that costs extra: at most $20 a month. Learning stops for the rest of a calendar month before it passes $20 ([more](docs/learning.md)). |
-| **Memory** | `/ad:save` writes a handoff for each branch, and `ad.mjs remember` keeps a note ([more](docs/memory-files.md)). |
+| **Memory** | `/ad:save` writes a handoff for each branch, and `ad.ts remember` keeps a note ([more](docs/memory-files.md)). |
 | **Who is there** | Asks you questions when you are there, and decides by itself when nobody is ([more](docs/who-is-there.md)). |
 
 **Plans and approval:**
@@ -173,12 +173,12 @@ A task is ticked by a script, after the script ran its check. A new test must fa
 
 ## How it is built
 
-Node 22.18 or newer, with no packages: the `package.json` at the top is for [formatting and linting](#formatting-and-linting), type checking and the tests only, and isn't part of the plugin. `plugin/package.json` says that the plugin's files are ES modules, and names no package. The commands are skills in Markdown; the rest is hooks and one command line, `ad.mjs`. The code is being ported to TypeScript, which Node runs from 22.18 on with no build.
+Node 22.18 or newer, with no packages: the `package.json` at the top is for [formatting and linting](#formatting-and-linting), type checking and the tests only, and isn't part of the plugin. `plugin/package.json` says that the plugin's files are ES modules, and names no package. The commands are skills in Markdown; the rest is hooks and one command line, `ad.ts`. The code is being ported to TypeScript, which Node runs from 22.18 on with no build.
 
 - **One dispatcher.** Claude Code calls `hooks/dispatch.ts` for nine events. It runs the parts for that event in order, as the profile and the switches allow (`hooks/lib/flags.ts`).
 - **A hook never fails a session.** Each command in `hooks/hooks.json` ends in `|| true`: when `node` can't run a hook, the tool call goes on. The one at the start of a session says instead, once, that the hooks need Node 22.18 or newer and which Node it found.
 - **The hooks start from a cache.** Each command sets `NODE_COMPILE_CACHE` to `node-compile-cache` in the plugin's data folder (`~/.claude/plugins/data/` for an installed plugin), so Node compiles a hook once and not at every call. Nothing removes old entries: each version adds about 200 KB, and deleting the folder is safe. When the folder can't be made, Node skips the cache and the hooks are only slower.
-- **A script keeps the state, not the model.** `ad.mjs plan new` writes a plan and checks its format and size. `ad.mjs red` records that a new test failed first, and `ad.mjs done` ticks a task only when its check exits 0.
+- **A script keeps the state, not the model.** `ad.ts plan new` writes a plan and checks its format and size. `ad.ts red` records that a new test failed first, and `ad.ts done` ticks a task only when its check exits 0.
 - **Your repo stays clean.** State, plans, session records, repo maps, briefs and logs are in `~/.claude/agenticdaddy/`. Memories are Markdown files in Serena's memory folders.
 - **Learning is fenced.** A run starts after the hook has returned, as `claude -p` with no tools, no MCP servers and none of your settings. Keys, tokens and passwords are masked first (`hooks/lib/mask.ts`), and Node refuses a skill that is not safe.
 
@@ -186,7 +186,7 @@ Node 22.18 or newer, with no packages: the `package.json` at the top is for [for
 plugin/
   .claude-plugin/plugin.json   version and options: profile, disabled, memory, learn_*
   hooks/                       hooks.json, dispatch.ts, rules/ (one file per part), lib/
-  bin/ad.mjs, bin/commands/    the command line that the skills and you call
+  bin/ad.ts, bin/commands/    the command line that the skills and you call
   skills/<name>/SKILL.md       the sixteen commands
   memory/, enhancer/, rules/   memory backends, the enhancer's text, coding-rule packs
   tests/                       node --test; tests/live/ runs real sessions, by hand

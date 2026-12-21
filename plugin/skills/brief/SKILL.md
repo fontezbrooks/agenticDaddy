@@ -1,7 +1,7 @@
 ---
 name: brief
 description: Use when another agent should do a job and needs the whole assignment in one file, or when its report is back and should be checked against that assignment.
-allowed-tools: Bash(ad.mjs:*), Bash(grep:*), Bash(date:*), Read, Grep, Glob
+allowed-tools: Bash(ad.ts:*), Bash(grep:*), Bash(date:*), Read, Grep, Glob
 ---
 
 # /ad:brief
@@ -26,7 +26,7 @@ After `check` comes a path with no file at it: say so and stop. Never write a br
 
 ## Write the brief
 
-4. **Read first.** Answer the five questions in `${CLAUDE_PLUGIN_ROOT}/skills/task/before-you-build.md` for this job. An answer that is not "yes" goes into the brief, and not to a person or to `ad.mjs note`: how you read the request under "Guess", the safe option you took under "Decided", and the question whether that was right into the last part, for the agent to hand back. A vague request still has a safe option, its smallest reading. Only when there is none at all, the job of the brief is to find out and report, and to change nothing.
+4. **Read first.** Answer the five questions in `${CLAUDE_PLUGIN_ROOT}/skills/task/before-you-build.md` for this job. An answer that is not "yes" goes into the brief, and not to a person or to `ad.ts note`: how you read the request under "Guess", the safe option you took under "Decided", and the question whether that was right into the last part, for the agent to hand back. A vague request still has a safe option, its smallest reading. Only when there is none at all, the job of the brief is to find out and report, and to change nothing.
 
    Open each path and link you name. Run each command you name, when it costs nothing and leaves the repository and the computer as they were. An install does not: say that it was not run. Do not start on the job.
 
@@ -39,7 +39,7 @@ After `check` comes a path with no file at it: say so and stop. Never write a br
    - Pass on the rules you work under yourself, when they bear on the job: the agent may not have them. A command that does something else on this computer is one.
    - A small job gets short lines, not fewer parts.
 
-6. **Point, do not repeat.** A plan is for the session that wrote it, and `/ad:save` is for the next session on this branch. A brief is for somebody who has neither. Is there a plan (`ad.mjs plan status`), a design doc or a ticket for this job: name it under "Read first" and say what it decides. The agent that gets the brief makes its own plan, with `/ad:task` when it has this plugin.
+6. **Point, do not repeat.** A plan is for the session that wrote it, and `/ad:save` is for the next session on this branch. A brief is for somebody who has neither. Is there a plan (`ad.ts plan status`), a design doc or a ticket for this job: name it under "Read first" and say what it decides. The agent that gets the brief makes its own plan, with `/ad:task` when it has this plugin.
 
    The agent may run on another computer. A path it can't open there is no use to it: put what it needs from that file in the brief.
 

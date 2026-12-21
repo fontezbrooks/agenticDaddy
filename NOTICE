@@ -118,7 +118,7 @@ save and load it is the command name only:
 - plugin/skills/troubleshoot/SKILL.md, after commands/troubleshoot.md
 - plugin/skills/save/SKILL.md, after commands/save.md
 - plugin/skills/load/SKILL.md, after commands/load.md
-plugin/bin/commands/doctor.mjs follows the idea of src/superclaude/cli/diagnostics/.
+plugin/bin/commands/doctor.ts follows the idea of src/superclaude/cli/diagnostics/.
 
 --------------------------------------------------------------------------------
 Lyra (by Anand Tyagi, https://github.com/ananddtyagi, in the cc-marketplace repo)

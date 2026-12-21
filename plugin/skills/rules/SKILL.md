@@ -2,7 +2,7 @@
 name: rules
 description: Use when a person types it to see, install or remove the coding-rule packs for their languages. Only a person starts it.
 disable-model-invocation: true
-allowed-tools: Bash(ad.mjs:*)
+allowed-tools: Bash(ad.ts:*)
 ---
 
 # /ad:rules
@@ -13,9 +13,9 @@ Request: $ARGUMENTS
 
 ## Rules
 
-1. **No request, or `list`:** run `ad.mjs rules list` and show what it prints. When it prints "This project shows", pass on that line and the command under it, and stop. A suggestion is not a request: install nothing.
+1. **No request, or `list`:** run `ad.ts rules list` and show what it prints. When it prints "This project shows", pass on that line and the command under it, and stop. A suggestion is not a request: install nothing.
 
-2. **`install <pack>...`:** run `ad.mjs rules install <pack>...`. Add `--project` when the request says "here", "this project" or `--project`; otherwise the packs go to the person's user rules. Add `--dry-run` when the person asks to see first. `common` comes along with any pack, and so does a pack the named one extends (`nextjs` brings `react` and `typescript`).
+2. **`install <pack>...`:** run `ad.ts rules install <pack>...`. Add `--project` when the request says "here", "this project" or `--project`; otherwise the packs go to the person's user rules. Add `--dry-run` when the person asks to see first. `common` comes along with any pack, and so does a pack the named one extends (`nextjs` brings `react` and `typescript`).
 
 3. **`uninstall <pack>...` or `uninstall --all`:** run it the same way. It removes only files the install wrote that still hold what was installed.
 

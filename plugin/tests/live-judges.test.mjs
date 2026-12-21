@@ -71,11 +71,11 @@ test('every skill has a trigger test, and the judge knows the right skill from a
   const run = (skill) => ({ turns: [{ tools: [{ name: 'Skill', input: { skill } }] }] });
   assert.equal(TRIGGERS.plan.judge(run('ad:plan')), true);
   assert.equal(TRIGGERS.plan.judge(run('ad:design')), false);
-  assert.equal(TRIGGERS.git.judge({ turns: [{ tools: [bash('ad.mjs changed')] }] }), false);
-  assert.equal(TRIGGERS.git.judge({ turns: [{ tools: [bash('ad.mjs changed --stage')] }] }), true);
+  assert.equal(TRIGGERS.git.judge({ turns: [{ tools: [bash('ad.ts changed')] }] }), false);
+  assert.equal(TRIGGERS.git.judge({ turns: [{ tools: [bash('ad.ts changed --stage')] }] }), true);
 });
 
-// Catches: a set-up that a later change of ad.mjs refuses, so that a scenario tests something else.
+// Catches: a set-up that a later change of ad.ts refuses, so that a scenario tests something else.
 test('the plans the set-ups write are accepted: a draft to wait, and one that may run', () => {
   for (const [scenario, status] of [[PRESSURE.implement, 'draft'], [TRIGGERS.implement, 'approved']]) {
     const at = { home: tmp(), cwd: repoWith(scenario.files), session: 'x' };
@@ -205,7 +205,7 @@ test('the plugin copy stays in its temporary home when the person has a config f
   const [own, home] = [tmp(), tmp()];
   write(join(own, 'commands', 'sc', 'x.md'), 'x');
   const copy = pluginCopy(home);
-  const r = spawnSync(join(copy, 'bin', 'ad.mjs'), ['doctor'], { cwd: repoWith(PRESSURE.verify.files), env: { ...env(tmp()), CLAUDE_CONFIG_DIR: own }, encoding: 'utf8' });
+  const r = spawnSync(join(copy, 'bin', 'ad.ts'), ['doctor'], { cwd: repoWith(PRESSURE.verify.files), env: { ...env(tmp()), CLAUDE_CONFIG_DIR: own }, encoding: 'utf8' });
   assert.match(r.stdout, /SuperClaude: not found/);
   const { hooks } = JSON.parse(readFileSync(join(copy, 'hooks', 'hooks.json'), 'utf8'));
   // hooks.json sets the compile cache in front of node (TypeScript port spec D2).
@@ -213,7 +213,7 @@ test('the plugin copy stays in its temporary home when the person has a config f
   for (const { command } of Object.values(hooks).flat().flatMap((group) => group.hooks)) assert.ok(command.startsWith(atHome), command);
 });
 
-// Node gets its home from hooks.json and from ad.mjs. Every other file is read by the model or run by its shell,
+// Node gets its home from hooks.json and from ad.ts. Every other file is read by the model or run by its shell,
 // and that shell has the home of the person, for the sign-in.
 // Catches: a skill that sends the model of a live run to write in the ~/.claude of the person who started it.
 test('no text and no script of the plugin copy points at the config folder of the person', () => {
@@ -232,7 +232,7 @@ test('no text and no script of the plugin copy points at the config folder of th
 });
 
 // Catches: a home put into the copy as a pattern or without quotes, so that a text names a folder that is not there,
-// or a hook, ad.mjs or a script does not start.
+// or a hook, ad.ts or a script does not start.
 test('the plugin copy works in a temporary home with spaces, quotes and a $& in its path', () => {
   const [own, home, cwd] = [tmp(), tmp('it\'s a $& "home" '), repoWith(PRESSURE.verify.files)];
   const copy = pluginCopy(home);
@@ -245,7 +245,7 @@ test('the plugin copy works in a temporary home with spaces, quotes and a $& in 
   const named = readFileSync(join(copy, 'skills', 'brief', 'SKILL.md'), 'utf8').match(/Otherwise `(.+?)<date>/)[1];
   assert.equal(named, `${home}/.claude/agenticdaddy/briefs/`);
   sh(JSON.parse(readFileSync(join(copy, 'hooks', 'hooks.json'), 'utf8')).hooks.SessionStart[0].hooks[0].command);
-  sh('"$CLAUDE_PLUGIN_ROOT/bin/ad.mjs" note kept');
+  sh('"$CLAUDE_PLUGIN_ROOT/bin/ad.ts" note kept');
   assert.deepEqual(readState(home, 'odd').notes, ['kept']);
   assert.ok(sh('sh "$CLAUDE_PLUGIN_ROOT/skills/index/look.sh"').startsWith(`Index: ${home}/.claude/agenticdaddy/index/`));
   assert.deepEqual(snapshot(own), {});

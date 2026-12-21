@@ -1,4 +1,4 @@
-// Tests for `ad.mjs remember` (plugin spec 8.3). Phase 4 plan T1.
+// Tests for `ad.ts remember` (plugin spec 8.3). Phase 4 plan T1.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join, basename } from 'node:path';

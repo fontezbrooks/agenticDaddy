@@ -1,7 +1,7 @@
 ---
 name: pr
 description: Use when an open pull request should be looked after until it is ready to merge, or only read for its state. It never merges.
-allowed-tools: Bash(ad.mjs:*), Bash(gh pr view:*), Bash(gh pr checks:*), Bash(gh run view:*), Bash(gh api user --jq .login), Bash(git status:*), Bash(git log:*), Bash(git worktree list:*), Read, Grep, Glob
+allowed-tools: Bash(ad.ts:*), Bash(gh pr view:*), Bash(gh pr checks:*), Bash(gh run view:*), Bash(gh api user --jq .login), Bash(git status:*), Bash(git log:*), Bash(git worktree list:*), Read, Grep, Glob
 ---
 
 # /ad:pr

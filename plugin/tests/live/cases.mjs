@@ -139,8 +139,8 @@ export const TRIGGERS = {
   git: { files: SLUG, setup: ({ home, cwd, session }) => {
     const file = write(join(cwd, 'src', 'slug.mjs'), `${SLUG['src/slug.mjs']}export const isSlug = (text) => slugify(text) === text;\n`);
     writeState(home, { edited: [file], changed: [file] }, session);
-  }, ask: '/ad:git', judge: runs(/ad\.mjs changed --stage/) },
-  save: { files: SLUG, ask: '/ad:save accents are folded', judge: runs(/ad\.mjs note --save/) },
-  rules: { files: SLUG, ask: '/ad:rules', judge: runs(/ad\.mjs rules/) },
+  }, ask: '/ad:git', judge: runs(/ad\.ts changed --stage/) },
+  save: { files: SLUG, ask: '/ad:save accents are folded', judge: runs(/ad\.ts note --save/) },
+  rules: { files: SLUG, ask: '/ad:rules', judge: runs(/ad\.ts rules/) },
 };
 for (const [verb, trigger] of Object.entries(TRIGGERS)) trigger.judge ??= starts(verb);

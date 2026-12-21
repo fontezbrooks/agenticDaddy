@@ -140,7 +140,7 @@ test('outside a git repo there is no git info and the project is the folder name
   assert.equal(project(dir), 'notes-folder');
 });
 
-// Catches: ad.mjs writing state under the wrong session, or under "undefined".
+// Catches: ad.ts writing state under the wrong session, or under "undefined".
 test('the CLI session id comes from --session, then CLAUDE_CODE_SESSION_ID, then CLAUDE_SESSION_ID', () => {
   assert.equal(currentSessionId({ CLAUDE_CODE_SESSION_ID: 'code', CLAUDE_SESSION_ID: 'old' }, ['--session', 'flag']), 'flag');
   assert.equal(currentSessionId({ CLAUDE_CODE_SESSION_ID: 'code', CLAUDE_SESSION_ID: 'old' }, []), 'code');
@@ -148,7 +148,7 @@ test('the CLI session id comes from --session, then CLAUDE_CODE_SESSION_ID, then
   assert.equal(currentSessionId({}, []), null);
 });
 
-// Phase 3, T2. Catches: a session that was running when the plugin was updated crashing ad.mjs changed on a missing list.
+// Phase 3, T2. Catches: a session that was running when the plugin was updated crashing ad.ts changed on a missing list.
 test('a state file written before this change reads with edited as an empty list', () => withHome((home) => {
   writeState(home, { changed: ['/r/a.ts'], unverified: true, notes: ['n1'] }, 'old-session');
   const s = read('old-session');

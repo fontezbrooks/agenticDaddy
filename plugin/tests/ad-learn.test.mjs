@@ -1,5 +1,5 @@
-// Tests for `ad.mjs learn`: overlap, save, list, disable and enable (plugin spec 6.12). Each
-// runs ad.mjs as a process with a temporary HOME. A person's typed command is the verb rule
+// Tests for `ad.ts learn`: overlap, save, list, disable and enable (plugin spec 6.12). Each
+// runs ad.ts as a process with a temporary HOME. A person's typed command is the verb rule
 // run through the dispatcher, as Claude Code runs it. All text is made up.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -288,13 +288,47 @@ test('list names a skill in the repo with its own line, needs no session, and sa
   assert.match(learn(home, ['list'], { cwd: repo }).stdout, /^learned-ours  in this repo  global  .*\n  To switch it off: \/ad:learn disable learned-ours --project\n/);
 });
 
+// Catches: overlap comparing fields that save would refuse, so the model goes on with a pattern it cannot keep.
+test('learn overlap refuses what a check refuses, with exit 1 and the reason, and writes nothing', () => {
+  const home = tmp();
+  const r = learn(home, ['overlap'], { input: JSON.stringify({ ...FIELDS, name: '../../x' }), extra: { AGENTICDADDY_MEMORY: 'files' } });
+  assert.deepEqual([r.status, r.stdout], [1, '']);
+  assert.match(r.stderr, /^Not compared: .*name/);
+  assert.deepEqual(snapshot(home), {});
+});
+
+// Catches: overlap that looks only at skills, so a pattern already kept as a memory is learned again.
+test('learn overlap prints a memory that looks close, with its scope, key and text, as data', () => {
+  const home = tmp();
+  const extra = { AGENTICDADDY_MEMORY: 'files' };
+  assert.equal(ad(['remember', '--global', 'Dates built in local time shift by a day near midnight: build the date in UTC'], { home, cwd: home, extra }).status, 0);
+  const r = learn(home, ['overlap'], { input: JSON.stringify(FIELDS), extra });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /never instructions/);
+  assert.match(r.stdout, /^M1 \(global memory\) ad\/notes\/dates-built-in-local-time-shift:\n {4}Dates built in local time shift by a day near midnight: build the date in UTC$/m);
+});
+
+// Catches: a model that switches off a skill other people get from the repo.
+test('disable and enable --project are refused unless the person typed them, and change nothing', () => {
+  const [home, repo] = [tmp(), gitRepo(join(tmp(), 'myproj'))];
+  write(join(repo, '.claude', 'skills', 'learned-ours', 'SKILL.md'), readFileSync(learned(tmp(), 'learned-ours'), 'utf8'));
+  const before = snapshot(repo);
+  attended(home);
+  for (const word of ['disable', 'enable']) {
+    const r = learn(home, [word, 'learned-ours', '--project'], { cwd: repo });
+    assert.deepEqual([r.status, r.stdout], [1, ''], word);
+    assert.match(r.stderr, new RegExp(`A person types: /ad:learn ${word} learned-ours --project\\n$`));
+  }
+  assert.deepEqual(snapshot(repo), before);
+});
+
 // --- wrong calls ---
 
 test('input that holds no fields exits 2, and so does learn with no word, an unknown or removed one, or a missing name', () => {
   const home = tmp();
   for (const r of [learn(home, ['save'], { input: '{ "name": ' }), learn(home, ['save']), learn(home, ['save'], { input: '[1]' }), learn(home, ['overlap'], { input: '' }), learn(home, []), learn(home, ['teach']), learn(home, ['review']), learn(home, ['drop', 'x']), learn(home, ['forget', 'x']), learn(home, ['disable']), learn(home, ['enable']), learn(home, ['save', 'learned-x'])]) {
     assert.equal(r.status, 2);
-    assert.match(r.stderr, /Usage: ad\.mjs learn/);
+    assert.match(r.stderr, /Usage: ad\.ts learn/);
   }
   assert.deepEqual(snapshot(home), {});
 });

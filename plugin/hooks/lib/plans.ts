@@ -473,7 +473,7 @@ export const isStale = (
   return Math.floor((now - written) / DAY_MS) > STALE_DAYS;
 };
 
-// The one plan line: load prints it, and `ad.mjs plan status` opens with it.
+// The one plan line: load prints it, and `ad.ts plan status` opens with it.
 export const planLine = (plan: PlanSummary | null | undefined): string => {
   if (!plan) {
     return "Plan: none";

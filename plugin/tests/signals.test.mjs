@@ -14,6 +14,16 @@ test('a check that failed three times and passed after edits is debugging', () =
   assert.deepEqual([found.seen, found.isOpen], [['debugging'], false]);
 });
 
+// The entry is ad.ts since the TypeScript port, and ad.mjs in a record written before it.
+// Catches: ad.ts missing from the plumbing words, so a task check run through it reads as debugging and starts a paid run.
+test('ad.ts done that fails three times and then passes after edits is no debugging, and neither is ad.mjs done', () => {
+  for (const entry of ['ad.ts', 'ad.mjs', '/Users/dev/plugin/bin/ad.ts']) {
+    const run = (output, isError) => bash(`${entry} done T1`, output, isError);
+    const failed = () => run('Exit code 1\nT1 is not ticked: its check exited 1.', true);
+    assert.deepEqual(seen([...failed(), ...edit(), ...failed(), ...edit(), ...failed(), ...edit(), ...run('T1 done.')]), [], entry);
+  }
+});
+
 // Catches: a paid run for every test-first step.
 test('a test that is red once or twice and then green is ordinary test-first work, not debugging', () => {
   assert.deepEqual(seen([...red(), ...edit(), ...green()]), []);

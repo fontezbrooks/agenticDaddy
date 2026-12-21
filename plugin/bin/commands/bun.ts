@@ -1,4 +1,4 @@
-// ad.mjs bun: remember that the person said no to installing bun, or forget it.
+// ad.ts bun: remember that the person said no to installing bun, or forget it.
 // load asks once per computer when bun is missing (hooks/lib/stack.ts). This command never
 // installs anything.
 import { rmSync } from "node:fs";
@@ -7,7 +7,7 @@ import { declinedPath } from "../../hooks/lib/stack.ts";
 import { writeAtomic } from "../../hooks/lib/state.ts";
 import { context, UsageError, EXIT } from "./context.ts";
 
-const USAGE = "Usage: ad.mjs bun no | ask";
+const USAGE = "Usage: ad.ts bun no | ask";
 
 const bun = (_name: string, args: string[]): number => {
   const { positionals } = context(args);
@@ -18,7 +18,7 @@ const bun = (_name: string, args: string[]): number => {
   if (answer === "no") {
     writeAtomic(declinedPath(), `${new Date().toISOString()}\n`);
     console.log(
-      "Recorded: no bun. Sessions will not ask again. `ad.mjs bun ask` brings the question back."
+      "Recorded: no bun. Sessions will not ask again. `ad.ts bun ask` brings the question back."
     );
   } else {
     rmSync(declinedPath(), { force: true });

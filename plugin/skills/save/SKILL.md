@@ -3,7 +3,7 @@ name: save
 description: Use when a person types it to write down where the work stands, before a /clear or a break. Only a person starts it. It changes no code.
 disable-model-invocation: true
 disallowed-tools: Edit, Write, MultiEdit, NotebookEdit
-allowed-tools: Bash(ad.mjs:*)
+allowed-tools: Bash(ad.ts:*)
 ---
 
 # /ad:save
@@ -14,7 +14,7 @@ The person's notes: $ARGUMENTS
 
 What this session changed, read from its state and from git just now:
 
-!`ad.mjs changed`
+!`ad.ts changed`
 
 ## Rules
 
@@ -34,10 +34,10 @@ What this session changed, read from its state and from git just now:
    - "Changed this session" lists files: `Open:` says they are not committed, and names up to ten of them.
    - "Unverified" is printed: `Open:` says the edits are unchecked.
 
-5. **Send the whole text to `ad.mjs note --save` on standard input,** in a heredoc with a quoted end word, so that nothing in the text is expanded:
+5. **Send the whole text to `ad.ts note --save` on standard input,** in a heredoc with a quoted end word, so that nothing in the text is expanded:
 
    ```
-   ad.mjs note --save <<'AD_SAVE'
+   ad.ts note --save <<'AD_SAVE'
    Done: ...
    Next: ...
    Notes: ...
@@ -48,7 +48,7 @@ What this session changed, read from its state and from git just now:
 
 6. **If it exits 1, read why.**
    - Over the limit: shorten the summary, never the notes, and run it again.
-   - The notes alone are too long: keep the long part with `ad.mjs remember`, and name that note under `Notes:`.
+   - The notes alone are too long: keep the long part with `ad.ts remember`, and name that note under `Notes:`.
    - The handoff was not written: the summary is still in the session record. Say so, with the reason.
 
 7. **If the stop is then blocked because edits are unchecked:** do not run a check and do not change code. Say in one line that the edits are unchecked, and end again with "Saved. Safe to /clear."

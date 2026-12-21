@@ -32,7 +32,7 @@ const bash = (home, turn, command = 'ls', more = {}) => send('PreToolUse', home,
 // Claude writes a standard plan in this turn: the event before the command, then the command.
 // Returns who approved it, or "draft".
 function plan(home, turn, session_id = SESSION) {
-  bash(home, turn, 'ad.mjs plan new --size standard', { session_id });
+  bash(home, turn, 'ad.ts plan new --size standard', { session_id });
   const r = ad(['plan', 'new', '--size', 'standard'], { home, cwd: repo, input: body([task(1)]), extra: { CLAUDE_CODE_SESSION_ID: session_id } });
   assert.equal(r.status, 0, r.stderr);
   const [, status, approved] = readFileSync(r.stdout.match(/^Plan written: (.+)$/m)[1], 'utf8').split('\n');
