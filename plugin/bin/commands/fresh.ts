@@ -21,7 +21,10 @@ const FETCH_LIMIT_MS = 20_000;
 const FALLBACK = "main";
 const ORIGIN = "origin/";
 const IN_PROGRESS_FILES = ["MERGE_HEAD", "rebase-merge", "rebase-apply"];
-const FILE_IN_MESSAGE = /^\t(?<file>.+)$/u;
+// Options that win over the person's config (branch.<name>.mergeOptions, merge.*): the merge ends in
+// a commit, and git refuses where it would overwrite an ignored file, which it does by default.
+const MERGE_ALWAYS = ["--commit", "--no-squash", "--no-overwrite-ignore"];
+const MOST_NAMED = 5;
 const COUNTS = /^(?<ahead>\d+)\s+(?<behind>\d+)$/u;
 
 const NO_ORIGIN = "Fresh: no origin here, nothing to do.";
@@ -117,17 +120,6 @@ const defaultBranch = (top: string): { name: string; note?: string } => {
       };
 };
 
-// Why git refused: the files in the way when it names them, one per line after a tab.
-const refusal = (run: GitRun): string => {
-  const files = run.err
-    .split("\n")
-    .map((line) => line.match(FILE_IN_MESSAGE)?.groups?.file)
-    .filter((file): file is string => file !== undefined);
-  return files.length > 0
-    ? `untracked files are in the way: ${files.join(", ")}`
-    : run.why;
-};
-
 const done = (s: Standing, outcome: string): string =>
   `Fresh: ${s.label}, was ${s.behind} behind ${ORIGIN}${s.base}: ${outcome}.`;
 
@@ -138,10 +130,11 @@ const fastForward = (s: Standing): string => {
   const run = git(s.top, [
     "merge",
     "--ff-only",
+    ...MERGE_ALWAYS,
     "--quiet",
     `${ORIGIN}${s.base}`,
   ]);
-  return run.isOk ? done(s, "fast-forwarded") : left(s, refusal(run));
+  return run.isOk ? done(s, "fast-forwarded") : left(s, run.why);
 };
 
 // A merge this run started and that stopped: name the files in conflict, then undo it.
@@ -169,6 +162,7 @@ const merge = (s: Standing): string => {
   const run = git(s.top, [
     "merge",
     "--ff",
+    ...MERGE_ALWAYS,
     "--no-edit",
     "--quiet",
     `${ORIGIN}${s.base}`,
@@ -177,7 +171,7 @@ const merge = (s: Standing): string => {
     return done(s, "merged");
   }
   // The run stopped first for a merge that was there before, so one that is there now is this run's.
-  return isInProgress(s.top) ? undoMerge(s) : left(s, refusal(run));
+  return isInProgress(s.top) ? undoMerge(s) : left(s, run.why);
 };
 
 // What a profile that moves nothing says. observe also writes it down.
@@ -198,6 +192,28 @@ const heldBack = (
   const would = way === "merge" ? "merged" : "fast-forwarded";
   return left(s, `profile ${p}: it would have ${would}`);
 };
+
+// The paths origin/<default> adds that are already in the work tree, untracked or ignored. git's
+// ort merge writes over an ignored file even with --no-overwrite-ignore (git 2.56), so this looks
+// first, for both ways of moving.
+const inTheWay = (s: Standing): string[] =>
+  git(s.top, [
+    "-c",
+    "core.quotePath=false",
+    "diff",
+    "--name-only",
+    "--no-renames",
+    "--diff-filter=A",
+    "HEAD",
+    `${ORIGIN}${s.base}`,
+  ])
+    .out.split("\n")
+    .filter((file) => file !== "" && existsSync(path.join(s.top, file)));
+
+const named = (files: readonly string[]): string =>
+  files.length > MOST_NAMED
+    ? `${files.slice(0, MOST_NAMED).join(", ")} and ${files.length - MOST_NAMED} more`
+    : files.join(", ");
 
 const isDirty = (top: string): boolean => {
   const status = git(top, ["status", "--porcelain", "--untracked-files=no"]);
@@ -220,6 +236,10 @@ const move = (ctx: CommandContext, s: Standing): string => {
       s,
       `${s.base} has commits of its own, and the default branch is never merged into`
     );
+  }
+  const blocking = inTheWay(s);
+  if (blocking.length > 0) {
+    return left(s, `untracked files are in the way: ${named(blocking)}`);
   }
   const way: Way = s.ahead === 0 ? "fast-forward" : "merge";
   const p = profileNow(ctx);
@@ -277,9 +297,16 @@ const fresh = (ctx: CommandContext, isCount: boolean): string[] => {
   }
   const base = defaultBranch(top);
   const notes = base.note ? [base.note] : [];
+  // Into origin/<default> by name: a remote.origin.fetch that leaves it out would leave it stale.
+  // The + is the one of git's own default mapping: a remote-tracking ref follows the remote.
   const fetched = git(
     top,
-    ["fetch", "--quiet", "origin", base.name],
+    [
+      "fetch",
+      "--quiet",
+      "origin",
+      `+refs/heads/${base.name}:refs/remotes/${ORIGIN}${base.name}`,
+    ],
     fetchLimit()
   );
   if (!fetched.isOk) {
