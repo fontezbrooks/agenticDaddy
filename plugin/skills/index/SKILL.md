@@ -1,7 +1,7 @@
 ---
 name: index
 description: Use when a git repo is new to you and the work needs its layout or commands. Reads a short map of it, or makes one when there is none or it is stale.
-allowed-tools: Read, Grep, Glob
+allowed-tools: Read, Grep, Glob, Bash(ad.ts index:*)
 ---
 
 # /ad:index
@@ -15,7 +15,7 @@ Request: $ARGUMENTS
 1. **Look first.** Run this line as it stands. It changes nothing. It prints where the index is and its state.
 
 ```sh
-sh "${CLAUDE_PLUGIN_ROOT}/skills/index/look.sh"
+ad.ts index
 ```
 
 2. **Do what the state says.** Ask nobody.
@@ -34,7 +34,7 @@ sh "${CLAUDE_PLUGIN_ROOT}/skills/index/look.sh"
    - Write the name of a setting, never its value. Leave out every key, token, password, and address with a login in it.
    - Make it at the start of a job. Once this job changed or committed a file you would read from, leave the index and read the files: other worktrees share it, and your change is not theirs yet.
 
-5. **Write it in this form,** at the path after `Index:`, and nowhere in the repo. At most 6,144 bytes: name folders and not every file in them. Write only what you read. A command you did not find is "none found", not a guess.
+5. **Save it with `ad.ts index save`, in this form.** Send the whole map on standard input, between `ad.ts index save <<'MAP'` and a last line `MAP`. It writes the file at the path after `Index:`, outside the repo, masks what has the shape of a key, and looks again. Write the file no other way. At most 6,144 bytes: name folders and not every file in them. Write only what you read. A command you did not find is "none found", not a guess.
 
 ```markdown
 # <name of the project>: index
@@ -60,11 +60,11 @@ Commit: <the whole output of git rev-parse HEAD>
 
    Under "Read from" goes every file whose words a line above repeats: a command, a version, a rule of the repo. A file a line only points to does not go there. When a file under "Read from" changes, the index is stale, so a long list with busy files in it is stale every day.
 
-6. **Mend one that is stale because files changed.** Open each file the state names and correct the lines that repeat its words. `git diff --name-status --diff-filter=AD <its commit>` shows what was added or removed: correct the layout too. Then put the new commit in. For any other reason, make it again from nothing.
+6. **Mend one that is stale because files changed.** Open each file the state names and correct the lines that repeat its words. `git diff --name-status --diff-filter=AD <its commit>` shows what was added or removed: correct the layout too. Then put the new commit in and save the whole map again. For any other reason, make it again from nothing.
 
-7. **Look again after writing.** It must say `fresh`. Anything else: correct what it names, once. Still not fresh: go on with the files.
+7. **Read the look that the save prints.** It must say `fresh`. Anything else: correct what it names and save once more. Still not fresh: go on with the files.
 
-8. **The write is refused, or the look can't run:** say so in one line and go on with the files. Try no other place for it.
+8. **The save refuses:** it says why and writes nothing. Correct that, once. Refused again, or the look can't run: say so in one line and go on with the files. Try no other place for it.
 
 ## Stop
 

@@ -81,6 +81,11 @@ const COMMANDS: Readonly<Record<string, Command>> = {
       "Check that the plugin is installed and works here. It changes nothing.",
     file: "doctor.ts",
   },
+  index: {
+    summary:
+      "[save]. Print where the map of this repository is and its state, or save the map on standard input and look again.",
+    file: "index.ts",
+  },
 };
 
 const WIDTH = Math.max(...Object.keys(COMMANDS).map((name) => name.length));
