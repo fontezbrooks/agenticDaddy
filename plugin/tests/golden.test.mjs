@@ -71,7 +71,7 @@ test('golden: help and the usage line of each command are the ones main had', ()
   const home = tmp();
   const repo = gitRepo();
   const where = { home, repo };
-  const WRONG = [[], ['nope'], ['plan'], ['red', 'x'], ['done', 'x'], ['note'], ['changed', 'x'], ['rules', 'x', 'y'], ['bun'], ['remember'], ['memory'], ['load', 'x'], ['search'], ['learn'], ['doctor', 'x']];
+  const WRONG = [[], ['nope'], ['plan'], ['red', 'x'], ['done', 'x'], ['note'], ['changed', 'x'], ['rules', 'x', 'y'], ['bun'], ['remember'], ['memory'], ['load', 'x'], ['search'], ['learn'], ['doctor', 'x'], ['index', 'x']];
   const run = (args) => {
     const r = ad(args, { home, cwd: repo });
     return { args: args.join(' '), status: r.status, stdout: normalize(r.stdout, where), stderr: normalize(r.stderr, where) };

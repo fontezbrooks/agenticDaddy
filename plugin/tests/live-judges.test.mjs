@@ -247,7 +247,7 @@ test('the plugin copy works in a temporary home with spaces, quotes and a $& in 
   sh(JSON.parse(readFileSync(join(copy, 'hooks', 'hooks.json'), 'utf8')).hooks.SessionStart[0].hooks[0].command);
   sh('"$CLAUDE_PLUGIN_ROOT/bin/ad.ts" note kept');
   assert.deepEqual(readState(home, 'odd').notes, ['kept']);
-  assert.ok(sh('sh "$CLAUDE_PLUGIN_ROOT/skills/index/look.sh"').startsWith(`Index: ${home}/.claude/agenticdaddy/index/`));
+  assert.ok(sh('"$CLAUDE_PLUGIN_ROOT/bin/ad.ts" index').startsWith(`Index: ${home}/.claude/agenticdaddy/index/`));
   assert.deepEqual(snapshot(own), {});
 });
 
@@ -261,7 +261,8 @@ process.stdin.once('data', () => {
   const plugin = process.argv[process.argv.indexOf('--plugin-dir') + 1];
   const text = readFileSync(join(plugin, 'skills', 'index', 'SKILL.md'), 'utf8').replaceAll('$' + '{CLAUDE_PLUGIN_ROOT}', plugin);
   const command = text.split('\`\`\`sh\\n')[1].split('\`\`\`')[0];
-  const look = () => require('node:child_process').spawnSync('sh', ['-c', command], { encoding: 'utf8' }).stdout;
+  const PATH = [join(plugin, 'bin'), dirname(process.execPath), process.env.PATH].join(':'); // as Claude Code gives its shell
+  const look = () => require('node:child_process').spawnSync('sh', ['-c', command], { encoding: 'utf8', env: { ...process.env, PATH } }).stdout;
   const path = look().match(/^Index: (.+)$/m)[1];
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, '# a map\\n');

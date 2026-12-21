@@ -2,10 +2,10 @@
 // It reads the files the way Claude Code and the load rule do: front matter, one description line.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { basename, join } from 'node:path';
+import { basename, delimiter, dirname, join } from 'node:path';
 import { chmodSync, cpSync, readFileSync, readdirSync, rmSync, existsSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { PLUGIN, dispatch, env, fixture, git, gitRepo, snapshot, tmp, write, SESSION } from './helpers.mjs';
+import { PLUGIN, ad, dispatch, env, fixture, git, gitRepo, snapshot, tmp, write, SESSION } from './helpers.mjs';
 
 const SKILLS = join(PLUGIN, 'skills');
 const MAX_BYTES = 8 * 1024;
@@ -207,9 +207,13 @@ const LOOK = lookLine(PLUGIN);
 const SHELLS = ['sh', 'bash', 'zsh', 'dash'].filter((shell) => spawnSync(shell, ['-c', 'true']).status === 0);
 const TEMPLATE = fenced(skillText('index/SKILL.md'), 'markdown');
 
+// Claude Code puts the plugin's bin folder on the PATH of the model's shell. The node that runs this test runs ad.ts,
+// and no other ad.ts on this machine is found: the person's installed copy is on the PATH of a session.
+const pathWith = (plugin) => [join(plugin, 'bin'), dirname(process.execPath), ...(process.env.PATH ?? '').split(delimiter).filter((dir) => dir && !existsSync(join(dir, 'ad.ts')))].join(delimiter);
+
 // What the look prints: the path of the index, its state, and the lines under the state.
-function look(cwd, home, shell = 'sh', args = ['-c', LOOK]) {
-  const r = spawnSync(shell, args, { cwd, env: env(home), encoding: 'utf8' });
+function look(cwd, home, shell = 'sh', args = ['-c', LOOK], plugin = PLUGIN) {
+  const r = spawnSync(shell, args, { cwd, env: env(home, { PATH: pathWith(plugin) }), encoding: 'utf8' });
   const lines = r.stdout.trimEnd().split('\n');
   const value = (label) => lines.find((line) => line.startsWith(`${label}: `))?.slice(label.length + 2) ?? null;
   return { status: r.status, stderr: r.stderr, path: value('Index'), state: value('State'), rest: lines.slice(lines.findIndex((line) => line.startsWith('State: ')) + 1) };
@@ -234,21 +238,20 @@ function commitAll(cwd) {
 }
 
 // In a paid run the model typed a shorter version of the block that stood here, and lost three of its checks.
-// Catches: a block to shorten, and a call that needs an executable bit, a path with no space in it, or the plugin's
-// folder as the working folder.
+// Catches: a block to shorten, and a call that needs a path with no space in it, or the plugin's folder as the
+// working folder.
 test('index: the look is one line, and it runs from an installed copy, in each shell a person may have', () => {
   assert.equal(LOOK.trimEnd().split('\n').length, 1, LOOK);
   const { cwd, home, path } = indexed();
   const installed = join(tmp(), 'plug ins', 'ad', '0.9.0');
   cpSync(PLUGIN, installed, { recursive: true, filter: (from) => !from.startsWith(join(PLUGIN, 'tests')) });
-  const script = join(installed, 'skills', 'index', 'look.sh');
-  chmodSync(script, 0o444);
+  const script = join(installed, 'bin', 'ad.ts');
   for (const shell of SHELLS) {
-    const seen = look(join(cwd, 'src'), home, shell, ['-c', lookLine(installed)]);
+    const seen = look(join(cwd, 'src'), home, shell, ['-c', lookLine(installed)], installed);
     assert.deepEqual(seen, { status: 0, stderr: '', path, state: 'fresh', rest: [] }, shell);
   }
   rmSync(script);
-  assert.equal(look(cwd, home, 'sh', ['-c', lookLine(installed)]).state, null, 'the copy ran, and not the one here');
+  assert.equal(look(cwd, home, 'sh', ['-c', lookLine(installed)], installed).state, null, 'the copy ran, and not the one here');
 });
 
 // Catches: an index an agent commits by accident, because the look or its path is inside the repo.
@@ -378,7 +381,7 @@ test('index: every shell on this machine that can stand in for sh prints the sam
   commitAll(cwd);
   const want = look(cwd, home);
   assert.deepEqual(want.rest.slice(1), ['A\tsrc/b.ts']);
-  for (const shell of SHELLS) assert.deepEqual(look(cwd, home, shell, [join(SKILLS, 'index', 'look.sh')]), want, shell);
+  for (const shell of SHELLS) assert.deepEqual(look(cwd, home, shell), want, shell);
 });
 
 // A tool a skill switches off stays off for the rest of the turn, and an unattended job is one turn.
@@ -386,6 +389,113 @@ test('index: every shell on this machine that can stand in for sh prints the sam
 test('index: the skill switches no tool off, and the model may start it', () => {
   assert.equal(front('index')['disallowed-tools'], undefined);
   assert.equal(front('index')['disable-model-invocation'], undefined);
+});
+
+// --- the repo index: ad.ts index save ---
+
+// A map in the form the skill shows, made from the last commit of `cwd` and read from package.json.
+const mapOf = (cwd, note = 'A small tool.') => TEMPLATE
+  .replace(/^# .*$/m, '# tool: index')
+  .replace(/^Commit: .*$/m, `Commit: ${git(cwd, 'rev-parse', 'HEAD').trim()}`)
+  .replace(/^<One to three sentences[^\n]*$/m, note)
+  .replace(/(^## Read from\n)[\s\S]*/m, '$1- package.json\n');
+const save = (cwd, home, map) => ad(['index', 'save'], { cwd, home, input: map });
+const repoWithManifest = () => {
+  const cwd = gitRepo();
+  write(join(cwd, 'package.json'), '{}\n');
+  commitAll(cwd);
+  return cwd;
+};
+
+// Catches: a model that needs a permission question to keep the map, and a script left behind that nothing runs.
+test('index: the skill looks with ad.ts index, saves with ad.ts index save, and may run both without a question', () => {
+  assert.equal(LOOK.trim(), 'ad.ts index');
+  assert.match(skillText('index/SKILL.md'), /`ad\.ts index save`/);
+  assert.ok(front('index')['allowed-tools'].split(', ').includes('Bash(ad.ts index:*)'), front('index')['allowed-tools']);
+  assert.equal(existsSync(join(SKILLS, 'index', 'look.sh')), false);
+});
+
+// Catches: a save that writes into the repository, changes the map, or does not show the look after it.
+test('index save: a map in the skill\'s form is written outside the repo, as it came, and the look follows', () => {
+  const [cwd, home] = [repoWithManifest(), tmp()];
+  const map = mapOf(cwd);
+  const before = snapshot(cwd);
+  const r = save(cwd, home, map);
+  assert.deepEqual([r.status, r.stderr], [0, '']);
+  const seen = look(cwd, home);
+  assert.equal(r.stdout, `Index: ${seen.path}\nState: fresh\n`);
+  assert.equal(readFileSync(seen.path, 'utf8'), map);
+  assert.deepEqual(snapshot(cwd), before);
+});
+
+// Catches: a save that lets a map grow past what the look accepts, or one that refuses the largest it accepts.
+test('index save: 6,144 bytes are saved, one byte more is refused and nothing is written', () => {
+  const [cwd, home] = [repoWithManifest(), tmp()];
+  const sized = (bytes) => mapOf(cwd, 'x'.repeat(bytes - Buffer.byteLength(mapOf(cwd, ''))));
+  const tooLarge = save(cwd, home, sized(LIMIT + 1));
+  assert.equal(tooLarge.status, 1);
+  assert.match(tooLarge.stderr, /6145 bytes, and the limit is 6144/);
+  assert.equal(tooLarge.stdout, '');
+  assert.deepEqual(snapshot(home), {});
+  assert.equal(save(cwd, home, sized(LIMIT)).status, 0);
+  assert.equal(statSync(look(cwd, home).path).size, LIMIT);
+  assert.equal(look(cwd, home).state, 'fresh');
+});
+
+// Catches: a key copied into the map from a command or a config file and kept on disk, where the look used to
+// refuse the whole map.
+test('index save: what has the shape of a key is masked, and the map is saved and fresh', () => {
+  const long = 'a1B2'.repeat(6);
+  for (const key of [`sk-${long}`, `ghp_${long}`, `npm_${long}`, 'AKIA' + 'ABCD1234'.repeat(2), '-----BEGIN ' + 'PRIVATE KEY-----']) {
+    const [cwd, home] = [repoWithManifest(), tmp()];
+    const r = save(cwd, home, mapOf(cwd, `run: \`TOKEN=${key} make\``));
+    assert.deepEqual([r.status, r.stderr], [0, ''], key);
+    const seen = look(cwd, home);
+    assert.equal(seen.state, 'fresh', key);
+    const kept = readFileSync(seen.path, 'utf8');
+    assert.equal(kept.includes(key), false, key);
+    assert.match(kept, /\[masked\]/, key);
+  }
+});
+
+// Catches: a key that mask leaves in a shape the look refuses, written to disk all the same.
+test('index save: a password in an address is refused, and nothing is written', () => {
+  const [cwd, home] = [repoWithManifest(), tmp()];
+  const r = save(cwd, home, mapOf(cwd, 'db: postgres://me:hunter22@db/x'));
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /shape of a key or a password/);
+  assert.deepEqual(snapshot(home), {});
+});
+
+// Catches: a map saved where there is no repository to name it after, or none that a look could ever call fresh.
+test('index save: outside a git repository, and in one with no commit, nothing is saved', () => {
+  const empty = tmp();
+  git(empty, 'init', '-q', '.');
+  for (const cwd of [tmp(), empty]) {
+    const home = tmp();
+    const r = save(cwd, home, mapOf(repoWithManifest()));
+    assert.equal(r.status, 1, cwd);
+    assert.match(r.stderr, /no git repository, or it has no commit yet/, cwd);
+    assert.deepEqual(snapshot(home), {}, cwd);
+  }
+});
+
+// Catches: a map the look can't read (no commit line, or a section after "Read from" whose lines it would count as
+// sources), an empty one, and a wrong call taken for a save.
+test('index save: a map not in the skill\'s form, or none at all, is refused; a wrong call exits 2', () => {
+  const [cwd, home] = [repoWithManifest(), tmp()];
+  const map = mapOf(cwd);
+  for (const wrong of ['', map.replace(/^Commit: .*\n/m, ''), map.replace(/^# .*$/m, '# tool'), map.replace('## Commands', '## How to run'), `${map}\n## Notes\n- more\n`, `${map}Commit: HEAD\n`]) {
+    const r = save(cwd, home, wrong);
+    assert.equal(r.status, 1, wrong);
+    assert.match(r.stderr, /^Not saved: /, wrong);
+  }
+  assert.deepEqual(snapshot(home), {});
+  for (const args of [['index', 'x'], ['index', 'save', 'x']]) {
+    const r = ad(args, { cwd, home });
+    assert.equal(r.status, 2, args.join(' '));
+    assert.match(r.stderr, /^Usage: ad\.ts index/, args.join(' '));
+  }
 });
 
 // --- the five questions before a build ---

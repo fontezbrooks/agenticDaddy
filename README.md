@@ -165,7 +165,7 @@ A task is ticked by a script, after the script ran its check. A new test must fa
 - It runs in Claude Code only. claude.ai refuses a plugin with a `bin/` folder (`claude plugin validate`, 17 December 2026).
 - Learning is paid: each run is a `claude -p` call on your login, capped at $0.50.
 - CI never runs the live tests. They are started by hand, and cost money.
-- The map of `/ad:index` is written by Claude. A command checks its commit, its size, the files it was read from and the shape of known keys, and nothing checks that each line is right. What it saves is not measured.
+- The map of `/ad:index` is written by Claude and saved by `ad.ts index save`, which masks the shape of known keys and refuses a map that is not in the skill's form or is over 6,144 bytes. The look checks its commit, its size, the files it was read from and the shape of known keys, and nothing checks that each line is right. What it saves is not measured.
 - A brief is as good as what Claude found. Nothing checks that a point marked as proven is right, and `/ad:brief check` looks only at what it can reach from where it runs. Whether briefs save follow-ups is not measured.
 - `/ad:pr` needs `gh`, signed in. It is text that Claude follows: no script works out the verdict or counts the rounds. It knows how Codex answers, and reads other review bots as plain reviews. In a session that asks for permission it asks before it reads the threads, because the same `gh` command can also write. In each round it waits about half an hour at most, then says what is still open, and nothing wakes it later.
 - A scheduled Orca automation counts as a person unless its prompt starts with one sentence ([Who is there](docs/who-is-there.md)).
