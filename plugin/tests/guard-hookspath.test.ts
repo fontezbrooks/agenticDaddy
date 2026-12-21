@@ -214,7 +214,8 @@ test("git -c core.hooksPath=<v> stays denied, also in front of a read", () => {
 // --- git config that changes core.hooksPath without naming it ---
 // Tried with git 2.56.1 in a scratch repo: git takes a long option cut short (--rem, --ed), short
 // options in a group (-ze), and -f takes the rest of its group as the file (-fe reads the file e).
-// rename-section of another section into core merges it into core.
+// rename-section of another section into core merges it into core. Options stop at the first word
+// that is not one ('--get-regexp alias --edit' reads the value pattern --edit), but not at --.
 
 const CORE =
   "git config --edit, and removing or renaming the core section, can change core.hooksPath";
@@ -251,6 +252,13 @@ const CHANGES_CORE: readonly (readonly [string, string])[] = [
   ],
   ["behind git -C", `git -C ${clean} config --remove-section core`],
   ["behind sudo", "sudo git config -e"],
+  ["--type <t> before --edit", "git config --type bool --edit"],
+  ["-t <t> before -e", "git config -t bool -e"],
+  [
+    "--fi <f>, --file cut short, before --edit",
+    "git config --fi .git/config --edit",
+  ],
+  ["-- before --edit, which git still reads as --edit", "git config -- --edit"],
 ];
 
 // Catches: a git config that rewrites core.hooksPath let through because it does not name it.
@@ -274,6 +282,19 @@ const LEAVES_CORE: readonly (readonly [string, string])[] = [
   ["a setting of core named in full", "git config core.autocrlf false"],
   ["a read of core.hooksPath", "git config --get core.hooksPath"],
   ["an editor set by name", "git config core.editor vim"],
+  [
+    "--edit as the value pattern of --get-regexp",
+    "git config --get-regexp alias --edit",
+  ],
+  ["-e as a value after the name", "git config alias.x -e"],
+  [
+    "--edit as the new name of rename-section",
+    "git config rename-section foo --edit",
+  ],
+  [
+    "--remove-section as a value, with core as the name",
+    "git config --get-regexp core --remove-section",
+  ],
 ];
 
 // Catches: the new rule denying an ordinary git config of another setting.
