@@ -1,11 +1,6 @@
 // What Ultracite leaves alone in this repository, beside its own list of build
-// output and lockfiles. The linter and the formatter both read it. The patterns
-// go by extension, so a file that is ported to .ts is checked from then on,
-// with no edit here.
+// output and lockfiles. The linter and the formatter both read it.
 export const ignores = [
-  // The old JavaScript. It stays as it is until it is ported to TypeScript.
-  "**/*.{js,mjs,cjs,jsx}",
-
   // Texts the plugin ships (skills, coding rules, prompts, manifests) and the
   // recorded events its tests read. A changed byte here changes the product.
   "plugin/**/*.{md,json,jsonl}",

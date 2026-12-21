@@ -123,11 +123,11 @@ Sizes use the tiers in plugin spec 6.2, applied to one task: trivial (one file, 
 - [x] T3 `ad.ts` skeleton
   Goal: the CLI entry point that phases 2 to 5 add commands to.
   Size: trivial
-  Files: `plugin/bin/ad.ts`, `plugin/tests/ad-cli.test.mjs`
+  Files: `plugin/bin/ad.ts`, `plugin/tests/ad-cli.test.ts`
   Change: a table of commands, holding only `help` in phase 1. An unknown command prints usage to standard error and exits 2. It imports `hooks/lib/state.ts` for state; it keeps no copy of its own.
   Test: new Catches: a mistyped command that exits 0, which a skill would read as success.
   Red first: "unknown command exits 2 and prints usage", "help exits 0".
-  Check: `node --test 'plugin/tests/ad-cli.test.mjs'` Expected: exit 0, all pass.
+  Check: `node --test 'plugin/tests/ad-cli.test.ts'` Expected: exit 0, all pass.
   Review focus: state comes from `hooks/lib/state.ts`, not a second copy. How the CLI finds the session id is open question 9, not decided here.
 
 - [x] T4 Rule `guard` (PreToolUse `Bash`)
@@ -273,11 +273,11 @@ Sizes use the tiers in plugin spec 6.2, applied to one task: trivial (one file, 
 - [x] T18 Cost test
   Goal: the script in hooks spec 7 that holds the per-call budget.
   Size: small
-  Files: `plugin/tests/cost.mjs`
+  Files: `plugin/tests/cost.ts`
   Change: time 200 runs of `dispatch.ts` per registered event, fed the S4 fixtures. Fail if the median for PreToolUse `Bash` or PostToolUse is 60 ms or more. Print the medians for the other events. Takes `--budget <ms>`, default 60.
   Test: new Catches: a rule that adds a child process or a slow import to every Bash call.
   Red first: run it once with `--budget 1`. It must fail. Then run it with the default.
-  Check: `node plugin/tests/cost.mjs` Expected: exit 0, medians printed, tool-call medians under 60 ms.
+  Check: `node plugin/tests/cost.ts` Expected: exit 0, medians printed, tool-call medians under 60 ms.
   Review focus: run on this Mac when it is not under load. The "no reads, one per tool" checks live in `hooks-config.test.ts` (T1), not here.
 
 - [x] T19 Done-when check
@@ -286,14 +286,14 @@ Sizes use the tiers in plugin spec 6.2, applied to one task: trivial (one file, 
   Files: none in this repo. A scratch git repo with a `.serena/` folder.
   Change: run the full suite and the cost test. In the scratch repo, write `.serena/memories/ad/handoff.md` by hand with a sentinel line. Pipe a SessionStart `startup` event for that repo into `dispatch.ts` and look for the sentinel. Then start `claude --plugin-dir ~/agenticDaddy/plugin` in the scratch repo and ask it to quote the handoff from its session-start context.
   Test: none Catches: n/a
-  Check: `node --test 'plugin/tests/*.test.mjs' && node plugin/tests/cost.mjs` Expected: exit 0 for both. The sentinel appears in the dispatcher output and in the live session's answer.
+  Check: `node --test 'plugin/tests/*.test.ts' && node plugin/tests/cost.ts` Expected: exit 0 for both. The sentinel appears in the dispatcher output and in the live session's answer.
   Review focus: nothing installed at user scope. `~/.claude/settings.json` unchanged. Nothing left in the scratch repo except the hand-written handoff.
 
 Rulings:
 
 Recorded 2026-12-10, while building on branch `feat/phase-1-hooks-foundation`. Claude Code 2.1.340, Node 24.16.
 
-- **Red first, for the whole plan.** Every test file was written before the code it tests. The first run of `node --test 'plugin/tests/*.test.mjs'` failed in every file, because no module existed. After the code was written the same command passed. Eleven deliberate breaks in the code were then tried (for example: a failing check clears the flag, `stop_hook_active` is ignored, another worktree's record is printed, retention deletes attended records). The tests caught ten on the first try. The other one, dropping the "not typed by a person" filter in the transcript reader, got through, so two record shapes found in real transcripts were added to the fixture and it is now caught.
+- **Red first, for the whole plan.** Every test file was written before the code it tests. The first run of `node --test 'plugin/tests/*.test.ts'` failed in every file, because no module existed. After the code was written the same command passed. Eleven deliberate breaks in the code were then tried (for example: a failing check clears the flag, `stop_hook_active` is ignored, another worktree's record is printed, retention deletes attended records). The tests caught ten on the first try. The other one, dropping the "not typed by a person" filter in the transcript reader, got through, so two record shapes found in real transcripts were added to the fixture and it is now caught.
 - **Test files were merged.** `libs.test.ts` holds the masker, transcript and record tests. `edits-verify.test.ts` and `verb-save.test.ts` each hold two rules. Why: the pairs share setup. The `Check` lines above were updated to match.
 - **S1, Serena reads files written to disk: not confirmed live.** The Serena MCP server timed out when this session started, and its docs could not be fetched. What was found: Serena's config on this Mac has `project_serena_folder_location: $projectDir/.serena`, with placeholders `$projectDir` and `$projectFolderName`, and the backend follows that template (tested). `~/world50/.serena/memories/` already holds a `session/` subfolder, which supports subfolder keys. Still to confirm in a session where Serena connects: `list_memories` shows a file written by hand without a restart, and `read_memory` accepts `ad/handoff`. Cost if wrong: the model can't reach our memories through Serena's own tools. The hooks, `load` and `ad.ts` are not affected, because they read the files directly.
 - **S2, `UserPromptExpansion`: confirmed.** `claude -p "/ad:ping hello"` fired the event once, with `command_name: "ad:ping"`, `command_args: "hello"`, `command_source: "plugin"`. When the model started the same skill through the Skill tool, the event did not fire (only PreToolUse and PostToolUse for `Skill`). So the approval stamp is safe from the model. A matcher on this event is tested against the command name: `ad:.*` matched `/ad:ping` and `zzz:.*` did not. Not tried: an interactive session, since this run has no terminal. The capture is `plugin/tests/fixtures/verb/user-prompt-expansion.json`.
@@ -319,8 +319,8 @@ From plugin spec 14, phase 1: "Hook unit tests, the cost test and the memory con
 
 As commands:
 
-1. `node --test 'plugin/tests/*.test.mjs'` exits 0. This covers the hook unit tests and the memory contract test, run on both backends.
-2. `node plugin/tests/cost.mjs` exits 0.
+1. `node --test 'plugin/tests/*.test.ts'` exits 0. This covers the hook unit tests and the memory contract test, run on both backends.
+2. `node plugin/tests/cost.ts` exits 0.
 3. In a scratch repo, a handoff written by hand at `.serena/memories/ad/handoff.md` is printed by `load`, both from the dispatcher directly and in a live `claude --plugin-dir` session (T19).
 
 ## QUESTIONS, DECIDED

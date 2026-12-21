@@ -103,7 +103,7 @@ export const NO_CLAUDE = path.join(
   import.meta.dirname,
   "fixtures",
   "claude-stubs",
-  "exit-97.mjs"
+  "exit-97.ts"
 );
 
 // A clean environment: only what a hook process needs, plus what the test sets. With coverage on,

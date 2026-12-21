@@ -16,14 +16,14 @@ export const STUB = nodePath.join(
   import.meta.dirname,
   "fixtures",
   "claude-stubs",
-  "reply.mjs"
+  "reply.ts"
 );
 
 export const SESSION = "worker-session-1";
 
 export type Fields = Readonly<Record<string, unknown>>;
 
-// What the stub records of each call (fixtures/claude-stubs/reply.mjs).
+// What the stub records of each call (fixtures/claude-stubs/reply.ts).
 export interface Call {
   readonly args: readonly string[];
   readonly stdin: string;

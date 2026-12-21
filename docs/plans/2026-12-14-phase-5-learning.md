@@ -10,7 +10,7 @@ Goal: build phase 5 from plugin spec section 14. That is the `learn` rule on Pre
 
 Constraints:
 - Node 24, standard library only, ES modules (`.mjs`). No npm packages. No `package.json`.
-- One new hook registration, `PreCompact`. No registration is added to any tool call, so the per-call budget from phase 1 holds: at most one process on any tool call, zero on reads, median under 60 ms. `node plugin/tests/cost.mjs` must still pass.
+- One new hook registration, `PreCompact`. No registration is added to any tool call, so the per-call budget from phase 1 holds: at most one process on any tool call, zero on reads, median under 60 ms. `node plugin/tests/cost.ts` must still pass.
 - The `learn` rule can't block and prints nothing. It never exits 2 and never returns `decision: "block"`. Every error path exits 0 with empty standard output. Claude Code uses a PreCompact hook's standard output as instructions for the compaction summary, so one printed character changes the summary.
 - The rule returns without waiting for the worker. The worker is started with its standard input, output and error not connected to the hook. Claude Code's hooks reference says a hook that leaves a background process holding its output "takes up to 10 seconds to finish after its own process exits". That would delay every compaction.
 - The model run has no tools and no MCP servers. Node writes the skill file, never the model.
@@ -54,7 +54,7 @@ Check against plugin spec section 14: the phase 5 row is "Addition 4: the `learn
 
 ## WHAT PHASES 1 TO 4 ALREADY BUILT, AND WHAT PHASE 5 DOES WITH IT
 
-Read from the code on `main` at 93d68b6, not from the spec. That is `main` with PR 10 merged. Claude Code on this Mac is 2.1.346 and Node is 24.16. The suite on `main` has 553 tests and all pass. `node plugin/tests/cost.mjs` exits 0: the five tool-call events have medians of 30.1 to 32.0 ms against a bare Node start of 26.3 ms.
+Read from the code on `main` at 93d68b6, not from the spec. That is `main` with PR 10 merged. Claude Code on this Mac is 2.1.346 and Node is 24.16. The suite on `main` has 553 tests and all pass. `node plugin/tests/cost.ts` exits 0: the five tool-call events have medians of 30.1 to 32.0 ms against a bare Node start of 26.3 ms.
 
 | Code on main | What it does today | Phase 5 |
 |---|---|---|
@@ -72,7 +72,7 @@ Read from the code on `main` at 93d68b6, not from the spec. That is `main` with 
 | `plugin/bin/commands/records.ts`, `readRecords()` | Every record on the machine, newest first | `learn list` and the 90-day rule count uses from it (T6) |
 | `plugin/bin/commands/memory.ts`, `migrate --apply` | Refused in a bot or headless session. A dry run is the default, and `--apply` takes the id the dry run printed | No change. `learn import` would have followed this shape. It is dropped (question 1) |
 | `plugin/tests/helpers.ts`, `env()` | A clean environment with a temporary `HOME` | Also points `AGENTICDADDY_CLAUDE` at a stub that exits 97 (T4) |
-| `plugin/tests/cost.mjs` | Times ten dispatcher cases | Gets a `PreCompact` case and keeps the `SessionEnd` case, both with the rule on (T7) |
+| `plugin/tests/cost.ts` | Times ten dispatcher cases | Gets a `PreCompact` case and keeps the `SessionEnd` case, both with the rule on (T7) |
 | `plugin/tests/hooks-config.test.ts` | Every registration runs `dispatch.ts`. Bad input on an advisory event exits 0 with no output | `PreCompact` joins the list of advisory events (T7) |
 | `plugin/.claude-plugin/plugin.json` | Version 0.4.0. Four options. The `disabled` option lists six rule names | Version 0.5.0. A fifth option, `learn_model`. `learn` joins the list (T11) |
 | `NOTICE` | ecc's entry names the reviewer and the rule packs | Adds `commands/learn.md` and `scripts/hooks/pre-compact.js` (T11) |
@@ -432,17 +432,17 @@ All six come before any task. They use a throwaway plugin in a scratch folder, n
 - [x] T5 `ad.ts learn save`
   Goal: the second door to the one path that writes a learned skill (plugin spec 6.12).
   Size: small
-  Files: `plugin/bin/ad.ts`, `plugin/bin/commands/learn.ts` (new), `plugin/tests/ad-learn.test.mjs` (new), `plugin/tests/ad-cli.test.mjs`
+  Files: `plugin/bin/ad.ts`, `plugin/bin/commands/learn.ts` (new), `plugin/tests/ad-learn.test.ts` (new), `plugin/tests/ad-cli.test.ts`
   Change: `learn save` reads the eight fields as JSON on standard input and calls `saveLearned()`. It needs a session. It takes the session's learn lock and exits 1 when a run holds it. It adds the name to the session's learn file, makes the file `learned-new/<name>`, and counts toward the two new skills a session. On success it prints what it did, the name and the path. A refusal exits 1 with the reason. Input that is not JSON, or `learn` with no word after it, exits 2.
   Test: new Catches: `/ad:learn` writing a skill that the worker's checks would have refused. The worker and the command writing the same skill at the same moment.
   Red first: "learn save with valid fields writes the skill and prints its path", "the fields the worker test refused are refused here with exit 1: the line break, the command form, the name with ../", "while a lock is held it exits 1 and writes nothing", "a third new skill in the session exits 1", "input that is not JSON exits 2", "with no session id it exits 1", "help lists learn".
-  Check: `node --test 'plugin/tests/ad-learn.test.mjs' 'plugin/tests/ad-cli.test.mjs'` Expected: exit 0, all pass.
+  Check: `node --test 'plugin/tests/ad-learn.test.ts' 'plugin/tests/ad-cli.test.ts'` Expected: exit 0, all pass.
   Review focus: the command and the worker must call one function. A check copied into both is a check that drifts.
 
 - [x] T6 `ad.ts learn list`, `learn forget`, and the 90-day rule
   Goal: see what was learned, remove one, and keep the unused ones from piling up (plugin spec 6.12, 10.5).
   Size: small
-  Files: `plugin/bin/commands/learn.ts`, `plugin/hooks/lib/learned.ts`, `plugin/hooks/learn-worker.ts`, `plugin/tests/ad-learn.test.mjs`, `plugin/tests/learned.test.ts`
+  Files: `plugin/bin/commands/learn.ts`, `plugin/hooks/lib/learned.ts`, `plugin/hooks/learn-worker.ts`, `plugin/tests/ad-learn.test.ts`, `plugin/tests/learned.test.ts`
   Change:
   - `uses(records)` in `learned-retire.ts` returns, for each learned name, the count and the newest date from the records' "Learned skills used" sections.
   - `learn list` prints one line per learned skill: name, scope, the day it was learned, how often it was used, and `new` when it is not yet announced. With none: `Learned: none`.
@@ -450,13 +450,13 @@ All six come before any task. They use a throwaway plugin in a scratch folder, n
   - `archiveUnused()` moves each learned skill whose newest of three dates is more than 90 days ago: `learned`, `revised_on` and the last use. The count in `revised` is not a date and is not read here. The worker calls it after a run, at most once a day, behind a marker file.
   Test: new Catches: a skill used last week archived because only its learned date was read. `forget` removing a skill a person wrote. A forgotten skill deleted and not moved.
   Red first: "list prints the use count summed over two records", "list with no learned skill prints Learned: none and exits 0", "forget moves the folder into the archive, and its SKILL.md is the same bytes there", "forget of a skill with no agenticDaddy origin exits 1 and the folder stays", "forget of a name that does not exist exits 1", "a skill learned 91 days ago and never used is archived", "a skill learned 91 days ago and used 10 days ago stays", "a skill learned 200 days ago, whose revised_on is 10 days ago, stays", "the check does not run twice in one day".
-  Check: `node --test 'plugin/tests/ad-learn.test.mjs' 'plugin/tests/learned.test.ts' 'plugin/tests/learn-worker.test.ts'` Expected: exit 0, all pass.
+  Check: `node --test 'plugin/tests/ad-learn.test.ts' 'plugin/tests/learned.test.ts' 'plugin/tests/learn-worker.test.ts'` Expected: exit 0, all pass.
   Review focus: the dates in these tests are written into the fixture files. No test waits, and none changes the clock.
 
 - [x] T7 The `learn` rule, and its registration
   Goal: one process at each compaction and each session end, that starts the worker and is gone (plugin spec 10.3, hooks spec 5.6).
   Size: small
-  Files: `plugin/hooks/rules/learn.ts` (new), `plugin/hooks/hooks.json`, `plugin/hooks/lib/flags.ts`, `plugin/tests/learn-rule.test.ts` (new), `plugin/tests/flags.test.ts`, `plugin/tests/hooks-config.test.ts`, `plugin/tests/cost.mjs`
+  Files: `plugin/hooks/rules/learn.ts` (new), `plugin/hooks/hooks.json`, `plugin/hooks/lib/flags.ts`, `plugin/tests/learn-rule.test.ts` (new), `plugin/tests/flags.test.ts`, `plugin/tests/hooks-config.test.ts`, `plugin/tests/cost.ts`
   Change:
   - `hooks.json` registers `PreCompact` with matcher `manual|auto` and a 5-second timeout. `flags.ts` maps `PreCompact` to `learn`, puts `learn` after `save` on `SessionEnd`, and adds it to the minimal set.
   - The rule returns nothing, always. It reads `session_id`, `transcript_path` and `cwd`. With any of them missing it returns.
@@ -464,10 +464,10 @@ All six come before any task. They use a throwaway plugin in a scratch folder, n
   - It makes the lock file with "fail if it exists". A lock that exists and is under ten minutes old means return.
   - It starts `learn-worker.ts` with Node: detached, all three standard streams ignored, not waited for. If the start fails it removes the lock.
   - The whole rule is inside one `try`. Whatever is thrown, it returns nothing.
-  - `cost.mjs` gets a `PreCompact` case. Neither it nor `SessionEnd` counts against the per-call budget, and both are printed.
+  - `cost.ts` gets a `PreCompact` case. Neither it nor `SessionEnd` counts against the per-call budget, and both are printed.
   Test: new Catches: a compaction delayed or blocked by learning. A character on standard output changing the compaction summary. A process left behind by the test suite. A model call for each of the thousands of headless runs. A learning run that starts another one.
   Red first. Through the dispatcher, each waiting for the worker's log line and then showing the process id from the lock is gone: "a PreCompact event exits 0 with empty standard output and writes a skill, with a stub that returns a pattern", "it returns before the stub finishes" (the stub sleeps 500 ms, and the dispatcher returns in under 300), "with a stub that exits 1, and with a stub that returns a bad name, the dispatcher's result is the same: exit 0 and nothing printed", "a second PreCompact event while the first worker runs starts no second worker" (the stub counts its calls). Without starting a worker: "a SessionEnd event in a headless session starts no process", "a SessionEnd event in an attended session does", "an event with no transcript_path starts no process and exits 0", "a lock ten minutes old is taken over, and one a minute old is not", "an unwritable state folder exits 0 with nothing printed", "AGENTICDADDY=off, and DISABLED=learn, start no process", "the minimal profile runs learn", "SessionEnd still writes the record when the learn rule throws". In `hooks-config.test.ts`: "PreCompact is registered for manual and auto and runs dispatch.mjs", and `PreCompact` joins the bad-input test.
-  Check: `node --test 'plugin/tests/learn-rule.test.ts' 'plugin/tests/flags.test.ts' 'plugin/tests/hooks-config.test.ts' && node plugin/tests/cost.mjs` Expected: exit 0 for both.
+  Check: `node --test 'plugin/tests/learn-rule.test.ts' 'plugin/tests/flags.test.ts' 'plugin/tests/hooks-config.test.ts' && node plugin/tests/cost.ts` Expected: exit 0 for both.
   Review focus: the test helper runs the dispatcher and waits for its output to close. So a worker started with an inherited stream makes "returns before the stub finishes" fail by itself: that test is the one that holds the ten-second rule. Each detached test ends with the worker gone. If one can't show that, it kills the process group and fails.
 
 - [x] T8 The record names what was learned
@@ -483,7 +483,7 @@ All six come before any task. They use a throwaway plugin in a scratch folder, n
 - [x] T9 `load` names learned skills
   Goal: the session knows which learned skills exist, hears about each new one once, and hears when learning is broken (plugin spec 10.4, 10.6, 11 addition 5).
   Size: small
-  Files: `plugin/hooks/rules/load.ts`, `plugin/bin/commands/load.ts`, `plugin/tests/load.test.ts`, `plugin/tests/ad-load.test.mjs`
+  Files: `plugin/hooks/rules/load.ts`, `plugin/bin/commands/load.ts`, `plugin/tests/load.test.ts`, `plugin/tests/ad-load.test.ts`
   Change:
   - At `startup`, `resume` and `clear`: a block of at most five lines and 700 characters. Skills scoped to this project first, then global ones, newest first.
   - In an attended session, each name in `learned-new/` is printed first as "New learned skill", with its path and `/ad:learn forget <name>`. Then the file of each printed name is removed, and no other. A name whose skill folder is gone is removed without a line.
@@ -493,23 +493,23 @@ All six come before any task. They use a throwaway plugin in a scratch folder, n
   - `ad.ts load` prints the same block.
   Test: new Catches: a new skill that no session is ever told about. A new skill announced at every start. The learned block pushing the last record out of the 6,000 characters. Another project's skill named here.
   Red first: "startup names a global learned skill and one scoped to this project, the project's first", "a skill scoped to another project is not named", "a sixth is not named", "a new skill is named with its path once, and not at the next startup", "a name added while a startup is printing is still there for the next startup" (the test adds a second file between the read and the removal, through a hook the rule takes in tests only), "two workers that finish together leave both names", "a bot session names the five and leaves the new one for the next attended session", "three failed runs print the failure line, and a success after them removes it", "compact prints no learned line", "output is never over 6,000 characters, with five learned skills, a full handoff and ten skill folders", "with those, the record's Last message heading is still printed", "an unreadable skills folder still prints the handoff".
-  Check: `node --test 'plugin/tests/load.test.ts' 'plugin/tests/ad-load.test.mjs' 'plugin/tests/skills.test.mjs' && node plugin/tests/cost.mjs` Expected: exit 0 for both.
+  Check: `node --test 'plugin/tests/load.test.ts' 'plugin/tests/ad-load.test.ts' 'plugin/tests/skills.test.ts' && node plugin/tests/cost.ts` Expected: exit 0 for both.
   Review focus: phase 4 measured the head of the start text at 2,450 to 2,800 characters, and left the record about 1,200 to 1,600. This block takes up to 700 of that, and the `/ad:learn` line about 150 more. Write the record's remaining room into the Rulings. If it is under 500 characters with everything full, say so in the PR: raising the cap is a change to the hooks spec, and Fontez's to make.
 
 - [ ] T10 `ad.ts learn import` **DROPPED (question 1). Not built. The text below is the draft, kept for the record.**
   Goal: the 17 old files become skills by a copy, once (plugin spec, question 21).
   Size: small
-  Files: `plugin/bin/commands/learn.ts`, `plugin/hooks/lib/learned.ts`, `plugin/tests/ad-learn.test.mjs`
+  Files: `plugin/bin/commands/learn.ts`, `plugin/hooks/lib/learned.ts`, `plugin/tests/ad-learn.test.ts`
   Change: as the section on the 17 files says. The dry run reads `~/.claude/skills/learned/`: each `.md` file, and each folder's `README.md`. It prints one line per entry and a plan id. `--apply <id>` works the plan out again, refuses when the id differs, refuses in a bot or headless session, and writes each `copy` row. Each written file is read back, and its body is compared with the old file's. It never writes inside `learned/`.
   Test: new Catches: an old file changed, moved or removed. A body cut or reworded on the way. An import that runs twice and makes 34 skills. A file with a shell-command form copied into a skill that runs it.
   Red first, with a `learned/` folder of made-up files in a temporary `HOME`, in the shapes found: a flat file, a folder with a `README.md`, one with frontmatter and a "Use when" description, one over 6 KB, one with a command form, one with a token. "the dry run lists each with its new name and changes no file under HOME" (a snapshot before and after), "--apply writes a SKILL.md for each copy row, whose text after the frontmatter is the old file's text from its first heading, byte for byte", "the old folder is the same bytes after --apply", "the description is Use when this applies: and the Context line", "the file with its own Use when description keeps it", "the file over 6 KB is copied whole", "the file with a command form is held back and named", "the file with a token is held back and named", "a second dry run says every row exists, and a second --apply writes nothing", "--apply with an old id exits 1", "in a bot session --apply exits 1 and the dry run still works", "with no learned folder it prints nothing to import and exits 0", "an imported skill has origin agenticdaddy-import, scope global, and today as learned".
-  Check: `node --test 'plugin/tests/ad-learn.test.mjs' 'plugin/tests/learned.test.ts'` Expected: exit 0, all pass.
+  Check: `node --test 'plugin/tests/ad-learn.test.ts' 'plugin/tests/learned.test.ts'` Expected: exit 0, all pass.
   Review focus: no file from the real `learned/` folder, and no sentence from one, goes into a fixture or a commit. Search `learned.ts`, `learned-retire.ts` and `learn.ts` for a delete or a rename that touches the old folder. Neither must be there.
 
 - [x] T11 Skill `learn`, the option, `NOTICE` and the README
   Goal: `/ad:learn` works, and the things a person needs to know about learning are written down (plugin spec 6.12).
   Size: small
-  Files: `plugin/skills/learn/SKILL.md` (new), `plugin/.claude-plugin/plugin.json`, `NOTICE`, `README.md`, `plugin/tests/skills.test.mjs`
+  Files: `plugin/skills/learn/SKILL.md` (new), `plugin/.claude-plugin/plugin.json`, `NOTICE`, `README.md`, `plugin/tests/skills.test.ts`
   Change: `learn` frontmatter: a "Use when" description, `disallowed-tools: Edit, Write, MultiEdit, NotebookEdit`, `allowed-tools: Bash(ad.ts:*)`. No injected command. The text, rules first:
   - `list` after the command: run `ad.ts learn list` and show it.
   - `forget <name>` after the command: run `ad.ts learn forget <name>`. Never remove a skill folder any other way.
@@ -521,7 +521,7 @@ All six come before any task. They use a throwaway plugin in a scratch folder, n
   The manifest goes to 0.5.0 with a new description, the `learn_model` option, and `learn` in the list of rule names. `NOTICE` names ecc's `commands/learn.md` for the brief and the body format, and `scripts/hooks/pre-compact.js` for the call at compaction. The README gets a section on learning: when a run happens, that it is a paid call and what a month is expected to cost, that skills are saved without asking and named at the next start, where they are, how to remove one, and the two ways to turn learning off.
   Test: changed Catches: the new skill breaking the static checks every skill must pass: size, the description line, and the word "ask" in a description. Why changed and not new: the static test already covers every skill folder, and this adds a folder.
   Red first: no new test. The static test fails on a first draft over 8 KB or with a long description, and the phase 1 test that an unattended start text never says "ask" covers the new description.
-  Check: `node --test 'plugin/tests/*.test.mjs' && node plugin/tests/cost.mjs` Expected: exit 0 for both.
+  Check: `node --test 'plugin/tests/*.test.ts' && node plugin/tests/cost.ts` Expected: exit 0 for both.
   Review focus: what the skill finds is by instruction and untested until phase 7. The model may start it by itself, and may then save a skill nobody asked for (decision 13). Name both in the PR.
 
 - [x] T12 Done-when check
@@ -541,7 +541,7 @@ All six come before any task. They use a throwaway plugin in a scratch folder, n
   10. **Nothing real was touched.** The listing of `~/.claude/skills/` with change times, whether `~/.claude/agenticdaddy` exists, and the checksum of `~/.claude/settings.json` are what they were before T1.
   Afterwards remove the scratch repo and the temporary folders.
   Test: none Catches: n/a
-  Check: `node --test 'plugin/tests/*.test.mjs' && node plugin/tests/cost.mjs` Expected: exit 0 for both. The ten points above hold, each shown with the line from the log, the file or the reply.
+  Check: `node --test 'plugin/tests/*.test.ts' && node plugin/tests/cost.ts` Expected: exit 0 for both. The ten points above hold, each shown with the line from the log, the file or the reply.
   Review focus: points 1, 3, 4 and 5 are the done-when. Whether the skill from point 1 is any good is read by a person: put its text in the PR. One run each, not a pressure scenario. ecc's hooks are on, so its own PreCompact call runs beside ours and holds compaction for up to 90 seconds: point 2 times our hook alone.
 
 Rulings:
@@ -601,7 +601,7 @@ The tasks:
   - One race is left and named in the code: two sessions that learn the same pattern in the same instant can make two skills, because the first folder has no `SKILL.md` yet when the second looks. The next run's update joins them.
 - **T4.** `learn.log` is one JSON line a run: `at`, `session`, `event`, `trigger`, `result`, `name`, `cost`, `seconds`, `detail`. The results are `new`, `updated`, `skip`, `short`, `limit`, `refused`, `busy` and `failed`. Only `failed` counts toward "three in a row": the program is missing, not signed in, timed out, exited non-zero, went over the cap, or returned no `structured_output`. A refusal's reason names the field and the rule and never quotes the reply. The `learn_model` value is passed on only when it looks like a model name. `grep homedir` over `plugin/hooks` and `plugin/bin` finds nothing.
 - **T5 and T6.** `learn list` shows only the skills this plugin wrote. `forget` and the 90-day rule use one function, which renames the folder. A rename needs the skills folder and the archive on one volume: if `~/.claude/skills` is ever a link to another disk, `forget` fails and says so, and the skill stays. A skill with no readable `learned` date is never archived.
-- **T7.** The rule writes the worker's process id into the lock, so a test can show that process is gone. The tests of the rule are the only ones that start the worker detached. The save tests that dispatched a whole `SessionEnd` now name the `save` rule, so they start no worker. `cost.mjs`: PreCompact 32.7 ms, SessionEnd with both rules 36.0 ms, and the five tool-call events 29.6 to 30.8 ms against a bare Node start of 26.2 ms. "Returns before the stub finishes" uses a stub that sleeps 1,500 ms and a limit of 700 ms, where the plan said 500 and 300, so that a loaded machine does not fail it.
+- **T7.** The rule writes the worker's process id into the lock, so a test can show that process is gone. The tests of the rule are the only ones that start the worker detached. The save tests that dispatched a whole `SessionEnd` now name the `save` rule, so they start no worker. `cost.ts`: PreCompact 32.7 ms, SessionEnd with both rules 36.0 ms, and the five tool-call events 29.6 to 30.8 ms against a bare Node start of 26.2 ms. "Returns before the stub finishes" uses a stub that sleeps 1,500 ms and a limit of 700 ms, where the plan said 500 and 300, so that a loaded machine does not fail it.
 - **T8.** One line a name: a skill that was new in the session stays `new` when a later run updated it.
 - **T9. The record's remaining room, measured** with ten verb lines of 160 characters, a full handoff, 600 characters of memory names and an open plan line:
   - Nothing learned: the head is 2,716 characters and the tail 2,062, which leaves the record about 1,200.
@@ -649,8 +649,8 @@ From plugin spec 14, phase 5: "`/compact` in a scratch session writes a valid le
 
 As commands:
 
-1. `node --test 'plugin/tests/*.test.mjs'` exits 0. This covers the offset reader and the digest, every refusal of `saveLearned()`, the worker with each kind of stub, the rule through the dispatcher, `learn save`, `list`, `forget`, the 90-day rule, the record's section, the lines in `load`, and the static test over all twelve skills.
-2. `node plugin/tests/cost.mjs` exits 0. No tool call gained a process.
+1. `node --test 'plugin/tests/*.test.ts'` exits 0. This covers the offset reader and the digest, every refusal of `saveLearned()`, the worker with each kind of stub, the rule through the dispatcher, `learn save`, `list`, `forget`, the 90-day rule, the record's section, the lines in `load`, and the static test over all twelve skills.
+2. `node plugin/tests/cost.ts` exits 0. No tool call gained a process.
 3. Points 1, 3, 4 and 5 of T12 hold in a scratch repo, in live `claude --plugin-dir` sessions.
 4. Points 2, 6, 7, 8 and 10 of T12 hold. Point 9 is dropped with the import.
 5. The six spikes are recorded under Rulings, each as confirmed, failed, or not run and why.

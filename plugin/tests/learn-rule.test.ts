@@ -34,7 +34,7 @@ const STUB = nodePath.join(
   import.meta.dirname,
   "fixtures",
   "claude-stubs",
-  "reply.mjs"
+  "reply.ts"
 );
 type Fields = Readonly<Record<string, unknown>>;
 

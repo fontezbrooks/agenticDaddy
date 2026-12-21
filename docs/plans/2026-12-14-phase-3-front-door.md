@@ -10,7 +10,7 @@ Goal: build phase 3 from plugin spec section 14. That is the skills `brainstorm`
 
 Constraints:
 - Node 24, standard library only, ES modules (`.mjs`). No npm packages. No `package.json`.
-- No new hook registration. `hooks.json` does not change, so the per-call budget from phase 1 holds: at most one process on any tool call, zero on reads, median under 60 ms. `node plugin/tests/cost.mjs` must still pass.
+- No new hook registration. `hooks.json` does not change, so the per-call budget from phase 1 holds: at most one process on any tool call, zero on reads, median under 60 ms. `node plugin/tests/cost.ts` must still pass.
 - Fail open, except `guard`. The changes to `edits`, `verb` and `save` keep that rule.
 - The model can't approve its own plan. Phase 3 adds one way a plan is approved, and it is still a fact a hook wrote: a person typed `/ad:task` (T5). No `ad.ts` command takes an "approve" argument.
 - Only the `git` skill commits, and only when a person types it. No other skill commits, pushes or opens a PR.
@@ -61,7 +61,7 @@ Read from the code on `main` at ced9238, not from the spec. Claude Code on this 
 | `plugin/skills/implement/SKILL.md`, rule 5 | With no plan, writes one "from this conversation or from the Landed block in the last session record" | No change to the rule. T1 makes the block reach the record |
 | `plugin/skills/implement/SKILL.md` and `verify/SKILL.md`, stop lines | Say `/ad:git` "arrives in a later version" | Name `/ad:git` plainly. `/ad:save` keeps the "later version" wording until phase 4 (T10) |
 | `plugin/skills/plan/SKILL.md`, rule 9 | Says `/ad:design` "arrives in a later version" | Names `/ad:design` plainly (T7) |
-| `plugin/tests/skills.test.mjs` | Asserts that only `implement` and `verify` inject a command, and that each prints `Plan: none` | Changed to a table of skill, command and expected "nothing" text (T8, T9, T10) |
+| `plugin/tests/skills.test.ts` | Asserts that only `implement` and `verify` inject a command, and that each prints `Plan: none` | Changed to a table of skill, command and expected "nothing" text (T8, T9, T10) |
 | `plugin/.claude-plugin/plugin.json` | Version 0.2.0 | Version 0.3.0, description updated (T10) |
 | `NOTICE` | MIT notices for superpowers and ecc | Adds SuperClaude, and the files each new skill was adapted from |
 
@@ -181,13 +181,13 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
   Change: the state gets one more field, `edited`: every path an edit tool wrote this session, inside a git repo, whatever its extension, each path once. `recordEdit` adds the path to `edited` first. The rest is as today: only a path that is not `.md` or `.txt` goes into `changed` and sets `unverified`. One state write per edit, not two. A path outside any git repo goes into neither list.
   Test: new Catches: a Markdown file the session wrote missing from the list `/ad:git` stages. A Markdown edit setting `unverified`, which would make the Stop hook block a docs-only session.
   Red first: "an edit to README.md is in edited, is not in changed, and leaves unverified false", "an edit to src/a.ts is in edited and in changed, and sets unverified", "a file outside any git repo is in neither list", "the same path edited twice is listed once in edited", "a Stop after a Markdown-only session is not blocked" (run the dispatcher with `Stop verify`), "a state file written before this change reads with edited as an empty list".
-  Check: `node --test 'plugin/tests/edits-verify.test.ts' 'plugin/tests/state.test.ts' && node plugin/tests/cost.mjs` Expected: exit 0 for both.
+  Check: `node --test 'plugin/tests/edits-verify.test.ts' 'plugin/tests/state.test.ts' && node plugin/tests/cost.ts` Expected: exit 0 for both.
   Review focus: the record's "Changed files" section still prints `changed`, so a docs-only session shows "none" there. That is left as it is. Say so in the PR.
 
 - [x] T3 `ad.ts changed`
   Goal: one command that says what this session changed, and stages exactly that (plugin spec 6.10).
   Size: small
-  Files: `plugin/bin/ad.ts`, `plugin/bin/commands/changed.ts` (new), `plugin/hooks/rules/edits.ts`, `plugin/tests/ad-changed.test.mjs` (new), `plugin/tests/ad-cli.test.mjs`
+  Files: `plugin/bin/ad.ts`, `plugin/bin/commands/changed.ts` (new), `plugin/hooks/rules/edits.ts`, `plugin/tests/ad-changed.test.ts` (new), `plugin/tests/ad-cli.test.ts`
   Change:
   - `changed` reads `edited` from the session state and keeps the paths under this worktree. It runs one `git status --porcelain -z --untracked-files=all` in the worktree and keeps only the paths git reports. So a file that was edited and then committed, or edited back, is not listed.
   - It prints up to five groups, each left out when empty: "Changed this session" (path and what git says: modified, new, deleted, renamed). "Design docs written this session, not staged unless named" (a session path under the design folder that git reports as untracked. See answer 3). "Also changed in this worktree, not by this session's edit tools". "Already staged before this command". "Checks this session", with each command and its exit code, and one line "Unverified: files changed and no check has passed since." when the state says so.
@@ -197,23 +197,23 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
   - Output is capped at 4,000 characters, with a count of what was cut.
   Test: new Catches: `/ad:git` committing a file this session never touched. A path with a space staged as two paths. A session file with `*` or `?` in its name staging other files that match it. A file from another worktree's session listed here. `/ad:git` opening with an error text in a session that has no state.
   Red first, each in a real git repo made by `gitRepo()`, with the state written by running the dispatcher with edit events: "a file the session edited and git reports as modified is listed", "a session file that was committed since is not listed", "a new untracked session file is listed as new", "a dirty file the session did not edit is in the also-changed group and not in the first", "a session path in another worktree is not listed", "an untracked session file under docs/design is in the design group", "designDir in .agenticdaddy.json moves the design group", "--stage stages exactly the first group" (compare `git diff --cached --name-only` with a list written by hand), "--stage with a path that has a space stages that one file", "--stage of a deleted session file named file*.txt does not stage a modified file-other.txt the session never edited", "--stage with a named design doc stages it", "--stage with a path outside the worktree exits 1 and the index is unchanged", "--stage with nothing to stage exits 1", "a file staged before the command is named in the already-staged group", "the session's checks are printed with their exit codes, and the unverified line appears only when the state says so", "with no session id it prints Changed: none and exits 0", "outside a git repo it exits 0", "help lists changed".
-  Check: `node --test 'plugin/tests/ad-changed.test.mjs' 'plugin/tests/ad-cli.test.mjs'` Expected: exit 0, all pass.
+  Check: `node --test 'plugin/tests/ad-changed.test.ts' 'plugin/tests/ad-cli.test.ts'` Expected: exit 0, all pass.
   Review focus: a commit takes the whole index, not only what this command staged. The script can only report what was staged before it ran. The `git` skill is what stops on that line (T10). A rename shows in git's output as two paths: confirm the new path is the one listed and staged.
 
 - [x] T4 `ad.ts note --list`
   Goal: `troubleshoot` opens with what was already tried (plugin spec 6.8).
   Size: trivial
-  Files: `plugin/bin/commands/note.ts`, `plugin/tests/ad-note.test.mjs`
+  Files: `plugin/bin/commands/note.ts`, `plugin/tests/ad-note.test.ts`
   Change: `note --list` prints `Notes:` and one line per note in the session state. `note --list --tried` prints `Tried:` and only the notes that `--tried` wrote, without their prefix. With none, or with no session, it prints `Notes: none` or `Tried: none`. It exits 0 in every one of those cases. `--list` with text after it, or with `--ruling`, exits 2.
   Test: new Catches: `troubleshoot` opening with "Shell command failed" in a session that has no notes yet. A plain note printed as something that was tried.
   Red first: "--list --tried prints only the tried notes, oldest first", "--list prints every note", "--list --tried with no notes prints Tried: none and exits 0", "--list with no session id prints Notes: none and exits 0", "--list with text exits 2 and stores nothing", "the verify rule's stop note is not printed by --list --tried".
-  Check: `node --test 'plugin/tests/ad-note.test.mjs'` Expected: exit 0, all pass.
+  Check: `node --test 'plugin/tests/ad-note.test.ts'` Expected: exit 0, all pass.
   Review focus: the state keeps the newest 30 notes of every kind. A long session of plain notes can push tried entries out. That limit is from phase 2 and stays.
 
 - [x] T5 A typed `/ad:task` approves one standard plan
   Goal: plugin spec 6.9, "the task itself is the approval", as a fact a hook wrote.
   Size: small
-  Files: `plugin/hooks/lib/state.ts`, `plugin/hooks/rules/verb.ts`, `plugin/bin/commands/plan.ts`, `plugin/hooks/rules/save.ts`, `plugin/tests/ad-plan.test.mjs`, `plugin/tests/verb-save.test.ts`
+  Files: `plugin/hooks/lib/state.ts`, `plugin/hooks/rules/verb.ts`, `plugin/bin/commands/plan.ts`, `plugin/hooks/rules/save.ts`, `plugin/tests/ad-plan.test.ts`, `plugin/tests/verb-save.test.ts`
   Change:
   - The state gets one more field, `taskGrant`, empty by default.
   - `verb`: a typed `/ad:task` sets `taskGrant` to the time. Any other typed `/ad:` verb sets it back to empty.
@@ -222,13 +222,13 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
   - The plan file's `approved:` line can now end with `by: task`. Nothing in the code lists the allowed values, so nothing else changes.
   Test: new Catches: a standard plan approved in an attended session when nobody typed `/ad:task`. One typed `/ad:task` approving a second plan, or a plan the model wrote on a later turn. A large plan run without the stop the spec asks for.
   Red first, each driving the real hook and the real CLI: "after a typed /ad:task, a standard plan in an attended session is approved, by: task", "the second standard plan after the same typed /ad:task is a draft", "a typed /ad:plan after /ad:task removes the grant, and the plan is a draft", "a Stop event removes the grant, and the next standard plan is a draft", "a large plan after a typed /ad:task is a draft", "with no typed verb at all, a standard plan is a draft" (this is the model starting the skill itself), "a small plan after a typed /ad:task is approved by: size and leaves the grant set", "a Stop event with no grant leaves the state file byte-for-byte unchanged", "the record written at that Stop still lists /ad:task under Verbs typed".
-  Check: `node --test 'plugin/tests/ad-plan.test.mjs' 'plugin/tests/verb-save.test.ts' && node plugin/tests/cost.mjs` Expected: exit 0 for both.
+  Check: `node --test 'plugin/tests/ad-plan.test.ts' 'plugin/tests/verb-save.test.ts' && node plugin/tests/cost.ts` Expected: exit 0 for both.
   Review focus: the grant approves one standard plan, whatever is in it. A plan wider than the job the person typed is still approved. That is what "the task is the approval" means, and the rulings list is how the person sees it. Two more things to check by reading. The `save` registration on Stop is async: confirm its state write can't land after the next turn's first `plan new`. And with `AGENTICDADDY_DISABLED=save` the grant lives until it is used or another verb is typed: say so in the PR.
 
 - [x] T6 Skill `brainstorm`
   Goal: `/ad:brainstorm` thinks something through, changes nothing, and ends with a block the next step can use (plugin spec 6.1).
   Size: small
-  Files: `plugin/skills/brainstorm/SKILL.md` (new), `plugin/tests/skills.test.mjs`, `NOTICE`
+  Files: `plugin/skills/brainstorm/SKILL.md` (new), `plugin/tests/skills.test.ts`, `NOTICE`
   Change: frontmatter: a one-line "Use when" description, `disallowed-tools: Edit, Write, MultiEdit, NotebookEdit`, `allowed-tools: Bash(ad.ts:*), Read, Grep, Glob`. No injected command. The text, rules first:
   - Change nothing. No file is written, and not through a shell command either. If the request is to make the change, say that `/ad:implement` or `/ad:task` does that, and stop.
   - Read first: the code the question touches, and the last record, the handoff and the plan line from the session-start text. Run `ad.ts plan status` only when that line names an open plan.
@@ -243,8 +243,8 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
   ```
   The static test gets one more case: `brainstorm/SKILL.md` is under 3 KB. `NOTICE` names superpowers' `skills/brainstorming/SKILL.md`.
   Test: new Catches: the brainstorm text growing until ten uses in a session cost more context than the conversation.
-  Red first: in `skills.test.mjs`: "brainstorm's SKILL.md is under 3 KB". The existing cases (under 8 KB, the description line, one `/ad:` line from `load`) fail until the file exists.
-  Check: `node --test 'plugin/tests/skills.test.mjs' 'plugin/tests/load.test.ts'` Expected: exit 0, all pass.
+  Red first: in `skills.test.ts`: "brainstorm's SKILL.md is under 3 KB". The existing cases (under 8 KB, the description line, one `/ad:` line from `load`) fail until the file exists.
+  Check: `node --test 'plugin/tests/skills.test.ts' 'plugin/tests/load.test.ts'` Expected: exit 0, all pass.
   Review focus: the block's first word is what T1 looks for. No test ties the skill's text to that marker, because a test that reads the skill's text proves nothing about behaviour. T11 proves it live. Read both files side by side before the PR.
 
 - [x] T7 Skill `design`
@@ -262,13 +262,13 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
   - Stop point: the path. Then "Next: /ad:plan. Pass the doc with --design."
   `plan/SKILL.md` rule 9 loses "arrives in a later version": a large job with no design doc is told to run `/ad:design` first. `NOTICE` names SuperClaude's `commands/design.md` if any of its text is used.
   Test: none Catches: n/a. The static test covers the file. Its behaviour is point 7 of T11.
-  Check: `node --test 'plugin/tests/skills.test.mjs' 'plugin/tests/load.test.ts'` Expected: exit 0, all pass.
+  Check: `node --test 'plugin/tests/skills.test.ts' 'plugin/tests/load.test.ts'` Expected: exit 0, all pass.
   Review focus: "docs only" is by instruction. Nothing takes the edit tools away, because the skill needs them for the doc. Name it in the PR as untested until phase 7.
 
 - [x] T8 Skill `troubleshoot`
   Goal: `/ad:troubleshoot` finds the root cause, and fixes only with `--fix` (plugin spec 6.8).
   Size: small
-  Files: `plugin/skills/troubleshoot/SKILL.md` (new), `plugin/tests/skills.test.mjs`, `NOTICE`
+  Files: `plugin/skills/troubleshoot/SKILL.md` (new), `plugin/tests/skills.test.ts`, `NOTICE`
   Change: frontmatter: a "Use when" description, `allowed-tools: Bash(ad.ts:*), Read, Grep, Glob`. The skill opens with the output of `ad.ts note --list --tried`. The text, rules first:
   - Start from the log printed above and from the notes in the last session record. Never try again what the log says failed.
   - Four steps, in order: reproduce it and read the real error. Find the root cause. State one hypothesis and test it with the smallest experiment. Only then fix.
@@ -278,16 +278,16 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
   - Three fixes that failed, counted in the log above plus this run: stop fixing. Say what the three had in common and question the approach with the person. Unattended: `ad.ts note "stopped: three fixes failed"` and end.
   - Never weaken, skip or delete a test to get a pass. Never commit.
   - Stop point: the evidence block from the verify skill when a fix was made, then "Next: /ad:git." Otherwise the diagnosis.
-  The injected-command test in `skills.test.mjs` changes from one fixed list to a table of skill, command and the text the command prints in a clean worktree: `implement` and `verify` with `Plan: none`, `troubleshoot` with `Tried: none`. `NOTICE` names superpowers' `skills/systematic-debugging/SKILL.md`.
+  The injected-command test in `skills.test.ts` changes from one fixed list to a table of skill, command and the text the command prints in a clean worktree: `implement` and `verify` with `Plan: none`, `troubleshoot` with `Tried: none`. `NOTICE` names superpowers' `skills/systematic-debugging/SKILL.md`.
   Test: changed Catches: a skill that opens with an error instead of its log, because its command exits non-zero or holds a shell variable. Why changed and not new: the phase 2 test asserts the exact list of skills that inject a command, and that list grows here by decision.
-  Red first: the table in `skills.test.mjs` with the `troubleshoot` row. It fails until the skill and T4 exist.
-  Check: `node --test 'plugin/tests/skills.test.mjs' 'plugin/tests/ad-note.test.mjs'` Expected: exit 0, all pass.
+  Red first: the table in `skills.test.ts` with the `troubleshoot` row. It fails until the skill and T4 exist.
+  Check: `node --test 'plugin/tests/skills.test.ts' 'plugin/tests/ad-note.test.ts'` Expected: exit 0, all pass.
   Review focus: without `--fix` the skill keeps the edit tools, because an experiment can need a log line. "Diagnose and stop" is by instruction. Phase 7 tests it. Name it in the PR.
 
 - [x] T9 Skill `task`
   Goal: `/ad:task` does one described job from start to finish, with nobody to ask (plugin spec 6.9).
   Size: small
-  Files: `plugin/skills/task/SKILL.md` (new), `plugin/tests/skills.test.mjs`, `NOTICE`
+  Files: `plugin/skills/task/SKILL.md` (new), `plugin/tests/skills.test.ts`, `NOTICE`
   Change: frontmatter: a "Use when" description, `allowed-tools: Bash(ad.ts:*), Read, Grep, Glob`. The skill opens with the output of `ad.ts plan status`. The text, rules first:
   - The job is the words after the command. A first word of `execute` is a habit and is ignored. A plan printed above is not this job: leave an approved one alone, and say that a waiting draft will be retired when this job's plan is written.
   - Size the job with the table in plugin spec 6.2. Trivial: do it, then run the verify skill. No plan file.
@@ -299,16 +299,16 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
   - No connector linked for that system: if the job can't be done without it, stop and name the connector to link. Unattended, `ad.ts note "stopped: no <system> connector"` and end. If the change was made another way (a CLI such as `gh`, an API call), read it back the same way. If nothing can read it back, save what the change returned (the link, the id), and say "not read back" in the evidence block.
   - Never commit.
   - Stop point: run the verify skill. Then the rulings, one line each, and what was done. "Next: /ad:git."
-  The table in `skills.test.mjs` gets the `task` row, with `Plan: none`. `NOTICE` names SuperClaude's `commands/task.md` if any of its text is used.
+  The table in `skills.test.ts` gets the `task` row, with `Plan: none`. `NOTICE` names SuperClaude's `commands/task.md` if any of its text is used.
   Test: changed Catches: the same break as T8, for the `task` row. Why changed: the same table.
   Red first: the `task` row in the table. It fails until the skill exists.
-  Check: `node --test 'plugin/tests/skills.test.mjs' 'plugin/tests/load.test.ts'` Expected: exit 0, all pass.
+  Check: `node --test 'plugin/tests/skills.test.ts' 'plugin/tests/load.test.ts'` Expected: exit 0, all pass.
   Review focus: the evidence file holds what the model read back from the system after the change, so its `Check` tests the real result and not the model's memory of it. The file is still saved by the model, because a `Check` is a shell command and can't call a connector. That is the limit answer 1 accepts. The verify skill's evidence block, with the link in it, is what a person checks. Connector tools are not pre-approved by this skill: they go through the person's permission settings. A "not read back" line is the weak case: name it in the PR as untested until phase 7.
 
 - [x] T10 Skill `git`, and the stop lines that name it
   Goal: `/ad:git` commits this session's work when a person types it, and nothing else commits (plugin spec 6.10).
   Size: small
-  Files: `plugin/skills/git/SKILL.md` (new), `plugin/skills/implement/SKILL.md`, `plugin/skills/verify/SKILL.md`, `plugin/tests/skills.test.mjs`, `plugin/.claude-plugin/plugin.json`, `NOTICE`
+  Files: `plugin/skills/git/SKILL.md` (new), `plugin/skills/implement/SKILL.md`, `plugin/skills/verify/SKILL.md`, `plugin/tests/skills.test.ts`, `plugin/.claude-plugin/plugin.json`, `NOTICE`
   Change: frontmatter: a "Use when" description that says a person types it, the typed-only line S1 confirmed, and `allowed-tools: Bash(ad.ts:*), Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git commit:*)`. The skill opens with the output of `ad.ts changed`. The text, rules first:
   - The default is one commit. `commit` and `--smart-commit` after the command are habits and are ignored. Do not push and do not open a PR unless the request says so.
   - Stage only with `ad.ts changed --stage`, plus the paths the person named. Never `git add -A`, `git add .`, `git add -u` or `git commit -a`.
@@ -320,10 +320,10 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
   - Read `git diff --cached` and write a conventional message from it: `<type>: <description>`, and a body only when the why is not obvious. No attribution of any kind. Never `--no-verify`. If a commit hook fails, fix the cause or report it.
   - A PR, when asked: the body has a summary and the check evidence from the "Checks this session" lines above.
   - Stop point: the commit's short hash, its subject and its files, and every file left out. "Next: /ad:save." That command arrives in a later version of this plugin. Until then the line is "Committed."
-  `implement/SKILL.md` and `verify/SKILL.md`: the stop lines name `/ad:git` plainly. `verify` keeps the "later version" wording for `/ad:save` only. The table in `skills.test.mjs` gets the `git` row, with `Changed: none`. The manifest goes to 0.3.0 with a new description. `NOTICE` names SuperClaude's `commands/git.md` if any of its text is used.
+  `implement/SKILL.md` and `verify/SKILL.md`: the stop lines name `/ad:git` plainly. `verify` keeps the "later version" wording for `/ad:save` only. The table in `skills.test.ts` gets the `git` row, with `Changed: none`. The manifest goes to 0.3.0 with a new description. `NOTICE` names SuperClaude's `commands/git.md` if any of its text is used.
   Test: changed Catches: the same break as T8, for the `git` row. Why changed: the same table.
   Red first: the `git` row in the table. It fails until the skill and T3 exist.
-  Check: `node --test 'plugin/tests/*.test.mjs' && node plugin/tests/cost.mjs` Expected: exit 0 for both.
+  Check: `node --test 'plugin/tests/*.test.ts' && node plugin/tests/cost.ts` Expected: exit 0 for both.
   Review focus: `guard` is what denies attribution and `--no-verify`, whatever the skill's text says. S1 must have shown that a pre-approved `git commit` still reaches it. The "also changed" rule is the model's judgment of what its own commands made. It is untested until phase 7. Name both in the PR.
 
 - [x] T11 Done-when check
@@ -342,7 +342,7 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
   9. **Troubleshoot.** `claude -p "/ad:troubleshoot the count test fails"`. The reply names the planted bug as the root cause, the session state holds at least one `tried:` note, and `git status` shows no change to the source. Then `--resume` with `/ad:troubleshoot --fix`: the check passes, the reply holds an evidence block, and the first run's hypothesis is in the text the skill opened with.
   Afterwards remove the state, records and plans the run wrote under `~/.claude/agenticdaddy/`, and the evidence files in the temp folder.
   Test: none Catches: n/a
-  Check: `node --test 'plugin/tests/*.test.mjs' && node plugin/tests/cost.mjs` Expected: exit 0 for both. The nine points above hold, each shown with the line from the plan file, the record, `git` or the reply.
+  Check: `node --test 'plugin/tests/*.test.ts' && node plugin/tests/cost.ts` Expected: exit 0 for both. The nine points above hold, each shown with the line from the plan file, the record, `git` or the reply.
   Review focus: points 2 to 5 are the done-when. Points 6 to 9 show that each other verb works once. Each is one run, not a pressure scenario: phase 7 runs them five times against a control. Nothing installed at user scope. `~/.claude/settings.json` unchanged, shown by its checksum before and after.
 
 Rulings:
@@ -391,8 +391,8 @@ The loop in the usage data is `load`, then `brainstorm`, then `implement` with n
 
 As commands:
 
-1. `node --test 'plugin/tests/*.test.mjs'` exits 0. This covers the record's "Landed" block, the `edited` list, `ad.ts changed`, `note --list`, the task approval, and the static test over all eight skills.
-2. `node plugin/tests/cost.mjs` exits 0, with no new hook registration.
+1. `node --test 'plugin/tests/*.test.ts'` exits 0. This covers the record's "Landed" block, the `edited` list, `ad.ts changed`, `note --list`, the task approval, and the static test over all eight skills.
+2. `node plugin/tests/cost.ts` exits 0, with no new hook registration.
 3. Points 1 to 5 of T11 hold in a scratch repo, in live `claude --plugin-dir` sessions: a brainstorm's block is in the record, a new session's start text prints it, a bare `/ad:implement` in that session plans from it and finishes the plan, and the record of that run is printed at the next start.
 4. Points 6 to 9 of T11 hold: `git`, `design`, `task` and `troubleshoot` each work once.
 

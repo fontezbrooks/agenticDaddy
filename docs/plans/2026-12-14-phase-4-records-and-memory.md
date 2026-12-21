@@ -10,7 +10,7 @@ Goal: build phase 4 from plugin spec section 14. That is the skills `save` and `
 
 Constraints:
 - Node 24, standard library only, ES modules (`.mjs`). No npm packages. No `package.json`.
-- No new hook registration. `hooks.json` does not change, so the per-call budget from phase 1 holds: at most one process on any tool call, zero on reads, median under 60 ms. `node plugin/tests/cost.mjs` must still pass.
+- No new hook registration. `hooks.json` does not change, so the per-call budget from phase 1 holds: at most one process on any tool call, zero on reads, median under 60 ms. `node plugin/tests/cost.ts` must still pass.
 - No hook writes memory. The `save` rule runs at every stop and writes only the record (plugin spec 8.4). Memory is written by three commands, each run because a person asked: `note --save`, `remember` and `memory migrate --apply`.
 - agenticDaddy writes memory only under `ad/`. It never changes or removes a memory a person, Serena or `sc:save` wrote. It never creates `.serena/` in a repo.
 - `memory migrate` only adds. It never removes a memory, never changes one that exists, and never writes to the store it reads from. It shows what it would do first, and writes only when told to.
@@ -66,7 +66,7 @@ Read from the code on `main` at 67226e8, not from the spec. That is `main` with 
 | `plugin/bin/commands/changed.ts` | Lists what this session changed, from the state and from git | Leaves the plugin's memory files out of every group and never stages one (T3). The `save` skill opens with it (T11) |
 | `plugin/skills/implement/SKILL.md`, rule 5 | With no plan, writes one "from this conversation or from the Landed block in the last session record" | Reads the summary first, then the block (T12) |
 | `plugin/skills/verify/SKILL.md` and `git/SKILL.md`, stop lines | Say `/ad:save` "arrives in a later version" | Name `/ad:save` plainly (T12) |
-| `plugin/tests/skills.test.mjs` | A table of the skills that open with a command | Gets the `save` row (T11) |
+| `plugin/tests/skills.test.ts` | A table of the skills that open with a command | Gets the `save` row (T11) |
 | `plugin/.claude-plugin/plugin.json` | Version 0.3.0 | Version 0.4.0, description updated (T12) |
 | `NOTICE` | SuperClaude's entry names four commands | Adds `save` and `load` (T12) |
 
@@ -96,7 +96,7 @@ One thing the design says and this plan does not build: plugin spec 5 lists the 
 
 [PR 7](https://github.com/fontezbrooks/agenticDaddy/pull/7) (React or Next.js and bun as defaults) was open when this plan was started and was merged before it was finished. The plan is written against `main` with PR 7 in it. PR 7 changes nothing in what phase 4 builds or in what order. Three things in it matter to the build:
 
-- **The same files.** PR 7 added one row to the command table in `plugin/bin/ad.ts` (`bun`), gave `rules()` in `plugin/hooks/rules/load.ts` a second argument and three more lines, and changed the test in `plugin/tests/ad-cli.test.mjs` that lists the commands `help` prints. Phase 4 adds four rows to that table (T1, T2, T6, T7), one line to that function (T5), and four names to that test. Since PR 7 is merged, there is nothing to resolve: the build branch starts from it.
+- **The same files.** PR 7 added one row to the command table in `plugin/bin/ad.ts` (`bun`), gave `rules()` in `plugin/hooks/rules/load.ts` a second argument and three more lines, and changed the test in `plugin/tests/ad-cli.test.ts` that lists the commands `help` prints. Phase 4 adds four rows to that table (T1, T2, T6, T7), one line to that function (T5), and four names to that test. Since PR 7 is merged, there is nothing to resolve: the build branch starts from it.
 - **Room in the session-start text.** Measured on `main` after PR 7, in a repo with no record and bun on the path: the rules and the eight verb lines are 1,988 characters. It was 1,700 before PR 7. In a session where bun is missing and a person is asked, the bun line adds about 350 more. Phase 4 adds about 450 (two verb lines and the remember line). So the head is about 2,450 to 2,800 of the 6,000 characters. With a full handoff (1,200), the memory names (up to 600) and a plan line, the last record is left with about 1,200 to 1,600. That is why T5 stops printing the summary twice, and T5's test is written against this head.
 - **A word.** What PR 7 calls "remember" is not memory. `ad.ts bun no` writes an empty marker file, `~/.claude/agenticdaddy/no-bun`. It is a setting. `remember`, `search` and `memory migrate` do not read it, copy it or remove it.
 
@@ -259,7 +259,7 @@ Fontez answered the two questions on 2026-12-14, after the plan was merged. Ques
 - [x] T1 `ad.ts remember`
   Goal: one command keeps a note the person asked to keep (plugin spec 8.3).
   Size: small
-  Files: `plugin/bin/ad.ts`, `plugin/bin/commands/remember.ts` (new), `plugin/tests/ad-remember.test.mjs` (new), `plugin/tests/ad-cli.test.mjs`
+  Files: `plugin/bin/ad.ts`, `plugin/bin/commands/remember.ts` (new), `plugin/tests/ad-remember.test.ts` (new), `plugin/tests/ad-cli.test.ts`
   Change:
   - `remember "<text>"` takes the text from the words after the command. With none, it reads standard input, so a note of several lines can come in a heredoc. No text at all is a usage error.
   - `--global` writes to the global scope. Without it the note belongs to this project.
@@ -272,33 +272,33 @@ Fontez answered the two questions on 2026-12-14, after the plan was merged. Ques
   - The command table's name column gets wider: `remember` has eight letters, the width of the column today.
   Test: new Catches: a note written over an older note that starts with the same words. A token in a note reaching a memory file, or reaching the note's name, which `load` prints at every session start. A note that is not about this project landing in the project's store, or the other way round. A note of several lines saved as one line.
   Red first, each with `AGENTICDADDY_MEMORY=files` unless it says Serena: "remember writes ad/notes/<slug> in the project scope, and the text reads back", "the slug of 'The staging API needs the VPN, always!' is the-staging-api-needs-the-vpn" (worked out by hand), "--global writes to the global scope and the project scope stays empty", "a second note with the same first six words gets -2, and the first is unchanged", "the same text twice leaves one note", "a GitHub token in the text is masked in the file", "a note whose first word is a token: no part of the token is in the key, in the file name, in the file or in what the command prints", "a text of three lines on standard input keeps its line breaks", "no text exits 2 and writes nothing", "a text of 4,001 characters exits 1 and writes nothing", "Serena: in a repo with .serena the note is the file .serena/memories/ad/notes/<slug>.md", "Serena: a memory outside ad/ is unchanged after a remember", "help lists remember".
-  Check: `node --test 'plugin/tests/ad-remember.test.mjs' 'plugin/tests/ad-cli.test.mjs'` Expected: exit 0, all pass.
+  Check: `node --test 'plugin/tests/ad-remember.test.ts' 'plugin/tests/ad-cli.test.ts'` Expected: exit 0, all pass.
   Review focus: the last line of the note is how "the same text" is compared: compare the note text, not the whole file, or the date makes every note new.
 
 - [x] T2 `ad.ts memory list` and `ad.ts memory load`
   Goal: the model reads a memory by name without knowing the backend (plugin spec 8.4).
   Size: small
-  Files: `plugin/bin/ad.ts`, `plugin/bin/commands/memory.ts` (new), `plugin/tests/ad-memory.test.mjs` (new), `plugin/tests/ad-cli.test.mjs`
+  Files: `plugin/bin/ad.ts`, `plugin/bin/commands/memory.ts` (new), `plugin/tests/ad-memory.test.ts` (new), `plugin/tests/ad-cli.test.ts`
   Change: `memory list [--global]` prints one line per memory: the key and the date it was last changed. With none it prints `Memory: none`. `memory load <key> [--global]` prints the memory's text, up to 20,000 characters, then a line that says how much was cut. A key that does not exist exits 1 with one line. A key the adapter refuses exits 2. `memory` with no word after it, or an unknown one, exits 2 and names the three. Both read any memory in the store, the person's own included: reading is what plugin spec 8.2 allows.
   Test: new Catches: a missing memory read as an empty one (exit 0 with no text), which the model would report as "the note is empty". A key with `..` reaching a file outside the memory folder.
   Red first: "list prints every key with a date, ad/ and not", "list with no memories prints Memory: none and exits 0", "load prints the text, byte for byte", "load of a key that does not exist exits 1", "load of ad/../../x exits 2", "--global reads the global scope and not the project", "memory with no subcommand exits 2", "help lists memory".
-  Check: `node --test 'plugin/tests/ad-memory.test.mjs' 'plugin/tests/ad-cli.test.mjs'` Expected: exit 0, all pass.
+  Check: `node --test 'plugin/tests/ad-memory.test.ts' 'plugin/tests/ad-cli.test.ts'` Expected: exit 0, all pass.
   Review focus: `migrate` joins this file in T9, and `--project` in T8, once `search` can find a project's store from the records. Keep the three subcommands as three functions.
 
 - [x] T3 A memory file shows in `git status`, and is never staged (question 1, answer A)
   Goal: in a repo with a `.serena/` folder the handoff and the notes are untracked files. The plugin leaves them visible, writes nothing inside a `.git` folder, and never offers one for a commit.
   Size: small
-  Files: `plugin/memory/store.ts`, `plugin/memory/backends/serena.ts`, `plugin/bin/commands/changed.ts`, `plugin/tests/ad-changed.test.mjs`, `plugin/tests/memory-serena.test.ts`, `README.md`
+  Files: `plugin/memory/store.ts`, `plugin/memory/backends/serena.ts`, `plugin/bin/commands/changed.ts`, `plugin/tests/ad-changed.test.ts`, `plugin/tests/memory-serena.test.ts`, `README.md`
   Change: the adapter says where each scope keeps its keys under `ad/`. It is a folder path, not a seventh function. `ad.ts changed` asks for the project scope's folder. When that folder is inside the worktree, every path under it is left out of all the groups, and `--stage` refuses one that is named. No line goes into `.git/info/exclude`, and no backend writes inside a `.git` folder. The memories of a person, outside `ad/`, are listed as before. The README and the `save` skill say that the files show up, and how to ignore them: the line `.serena/memories/ad/` in `.gitignore` or in `.git/info/exclude`.
   Test: new Catches: `/ad:git` offering a handoff or a note for a commit in a team's repo. The plugin writing an ignore line into `.git/info/exclude`, which Fontez ruled out.
   Red first, each in a real repo from `gitRepo()` with a `.serena/` folder: "the plugin's memory files show in git status, and changed lists them in no group", "--stage stages the session's file and no memory file", "--stage with a memory file named exits 1 and stages nothing", "a memory file this session's edit tool wrote is not listed and not staged", "in a repo with no Serena folder, nothing is left out". In `memory-serena.test.ts`: "a save in a repo with .serena writes nothing inside .git, and the file shows as untracked", "a save from a linked worktree writes nothing inside the shared .git folder".
-  Check: `node --test 'plugin/tests/ad-changed.test.mjs' 'plugin/tests/memory-serena.test.ts' 'plugin/tests/memory-contract.test.ts'` Expected: exit 0, all pass.
+  Check: `node --test 'plugin/tests/ad-changed.test.ts' 'plugin/tests/memory-serena.test.ts' 'plugin/tests/memory-contract.test.ts'` Expected: exit 0, all pass.
   Review focus: a linked worktree that uses the main checkout's `.serena/` keeps its memories outside itself, so nothing is left out there and nothing shows in its `git status`. The files show in the main checkout. A person can still commit a memory file with plain `git add`.
 
 - [x] T4 `ad.ts note --save`
   Goal: the summary reaches the session record and becomes the project's handoff (plugin spec 6.11, 8.4).
   Size: small
-  Files: `plugin/bin/commands/note.ts`, `plugin/tests/ad-note.test.mjs`, `plugin/tests/verb-save.test.ts`
+  Files: `plugin/bin/commands/note.ts`, `plugin/tests/ad-note.test.ts`, `plugin/tests/verb-save.test.ts`
   Change:
   - `note --save` reads the text from standard input. `--save` with words after it, or with `--ruling`, `--tried` or `--list`, exits 2. An empty text exits 2.
   - It refuses, exits 1 and writes nothing when there is no session, when the newest typed verb in the session state is not `save`, or when the text is over 1,000 characters. Each refusal says why in one line.
@@ -308,7 +308,7 @@ Fontez answered the two questions on 2026-12-14, after the plan was merged. Ques
   - On success it prints `Saved.`, the key and the backend's name.
   Test: new Catches: the model replacing a project's handoff when nobody typed `/ad:save`. A summary that is in the record and not in the handoff, or the other way round. A handoff too long for `load` to print whole. The `save` hook writing memory at every stop.
   Red first, each driving the real `verb` hook and the real CLI: "after a typed /ad:save, note --save writes the summary to the state and the handoff to memory", "the handoff's first line names the branch, the worktree and the session", "a Stop event after it writes a record whose Summary is the text", "a startup event in a new session prints the handoff whole" (a text of exactly 1,000 characters, in a worktree whose path is 150 characters long), "with no typed verb it exits 1 and writes neither", "after a typed /ad:save and then a typed /ad:plan it exits 1", "a text of 1,001 characters exits 1 and the old handoff is unchanged", "a second note --save replaces both", "a token is masked in the state and in the handoff", "when the memory folder can't be written it exits 1, and the state holds the summary", "with no session id it exits 1", "--save with words after it exits 2". In `verb-save.test.ts`: "a Stop event with no note --save leaves no ad/handoff in memory".
-  Check: `node --test 'plugin/tests/ad-note.test.mjs' 'plugin/tests/verb-save.test.ts' 'plugin/tests/load.test.ts'` Expected: exit 0, all pass.
+  Check: `node --test 'plugin/tests/ad-note.test.ts' 'plugin/tests/verb-save.test.ts' 'plugin/tests/load.test.ts'` Expected: exit 0, all pass.
   Review focus: the guard reads the newest typed verb, so a second `note --save` later in the same session still works while no other `/ad:` verb was typed. That is wanted: the person says "add this to the save". It also means a model can run `note --save` again by itself in that window. It can't do so in a session where `/ad:save` was never typed.
 
 - [x] T5 `load` names `ad.ts remember`, and prints the summary once
@@ -321,23 +321,23 @@ Fontez answered the two questions on 2026-12-14, after the plan was merged. Ques
   - The functions that find the last record, read the handoff and the names, and wrap the record are exported, for T6. What the hook prints is otherwise unchanged.
   Test: new Catches: the summary printed twice, pushing the last message and the open questions out of the 6,000 characters. A person saying "remember this" in a session whose start text never named the command.
   Red first: "startup names ad.ts remember, in an attended and in a bot session", "after a note --save and a Stop, startup prints the summary's text once", "with a 1,000-character handoff, ten skill folders and an open plan, startup still prints the record's Last message heading", "a record whose summary differs from the handoff is printed with its own summary", "output is never over 6,000 characters" (the phase 1 test, run with a full handoff), "compact still prints only the plan line and the notes".
-  Check: `node --test 'plugin/tests/load.test.ts' 'plugin/tests/skills.test.mjs' && node plugin/tests/cost.mjs` Expected: exit 0 for both.
+  Check: `node --test 'plugin/tests/load.test.ts' 'plugin/tests/skills.test.ts' && node plugin/tests/cost.ts` Expected: exit 0 for both.
   Review focus: the third test makes its ten skill folders in a temporary plugin root, so it does not depend on T11 and T12. If S2 found that a record can be stale at the next start, check that the handoff is the part that is always printed.
 
 - [x] T6 `ad.ts load`
   Goal: `/ad:load` shows the last record and the handoff on request (plugin spec 6.11).
   Size: small
-  Files: `plugin/bin/ad.ts`, `plugin/bin/commands/load.ts` (new), `plugin/tests/ad-load.test.mjs` (new), `plugin/tests/ad-cli.test.mjs`
+  Files: `plugin/bin/ad.ts`, `plugin/bin/commands/load.ts` (new), `plugin/tests/ad-load.test.ts` (new), `plugin/tests/ad-cli.test.ts`
   Change: `ad.ts load` prints, for this worktree: the last record inside the same "historical reference" wrapper the hook uses, the handoff, the names of this project's memories and the plan line. It uses the functions T5 exported. It prints the record whole, up to 8,000 characters for the whole output, because it is asked for and not injected. With no record it prints `Record: none`. It exits 0 whenever it can print, with or without a session id, in or outside a git repo.
   Test: new Catches: `/ad:load` showing another worktree's record. The record printed with no wrapper, so that a command named in it is run again.
   Red first: "prints this worktree's record inside the wrapper, the handoff, the memory names and the plan line", "a record from another worktree of the same repo is not printed", "with no record and no memory it prints Record: none and exits 0", "a record of 10,000 characters is cut, with a line that says so", "it works with no session id", "a failing memory backend still prints the record", "help lists load".
-  Check: `node --test 'plugin/tests/ad-load.test.mjs' 'plugin/tests/ad-cli.test.mjs'` Expected: exit 0, all pass.
+  Check: `node --test 'plugin/tests/ad-load.test.ts' 'plugin/tests/ad-cli.test.ts'` Expected: exit 0, all pass.
   Review focus: the record of the session that is running is the newest one for this worktree once its first stop has passed. So `/ad:load` in the middle of a session shows that session's own record. That is correct and worth one sentence in the skill (T12).
 
 - [x] T7 `ad.ts search`: session records
   Goal: find an old decision in any project's records (plugin spec 9).
   Size: small
-  Files: `plugin/bin/ad.ts`, `plugin/bin/commands/search.ts` (new), `plugin/hooks/lib/record.ts`, `plugin/tests/ad-search.test.mjs` (new), `plugin/tests/libs.test.ts`, `plugin/tests/ad-cli.test.mjs`
+  Files: `plugin/bin/ad.ts`, `plugin/bin/commands/search.ts` (new), `plugin/hooks/lib/record.ts`, `plugin/tests/ad-search.test.ts` (new), `plugin/tests/libs.test.ts`, `plugin/tests/ad-cli.test.ts`
   Change:
   - `search <words> [--project <name>] [--days <n>] [--all]`. No word is a usage error.
   - It reads every `.md` file under `~/.claude/agenticdaddy/sessions/*/` with Node. No index and no process.
@@ -351,13 +351,13 @@ Fontez answered the two questions on 2026-12-14, after the plan was merged. Ques
   - `Memory:` is added in T8. Until then the command prints `Memory: none`.
   Test: new Catches: the newest record ranked above the one that holds every word. A background job's records burying a person's. A word such as `a.b` or `(` read as a pattern, matching the wrong records or crashing. A record's header matching every search.
   Red first, each with records written by running the dispatcher with `Stop` events, or by `buildRecord`: "a record that holds both words is ranked above a newer one that holds one", "of two records that hold every word, the one with more matching lines is first", "with equal counts the newer is first", "a headless record is left out, and --all brings it back", "--project leaves out another project's record", "--days 7 leaves out a record of eight days ago", "a record in another project's folder is found from this one", "the word attended does not match a record on its kind line alone", "the word a.b does not match axb", "the word ( does not crash", "case is ignored", "each result prints the date, project, branch, first prompt, two matching lines and the path", "a sixth match is counted and not printed", "no match prints Sessions: none and exits 0", "no word exits 2", "the first line says the results are history", "help lists search". In `libs.test.ts`: "parseRecord returns the first prompt and the summary of a record buildRecord made".
-  Check: `node --test 'plugin/tests/ad-search.test.mjs' 'plugin/tests/libs.test.ts' 'plugin/tests/ad-cli.test.mjs'` Expected: exit 0, all pass.
+  Check: `node --test 'plugin/tests/ad-search.test.ts' 'plugin/tests/libs.test.ts' 'plugin/tests/ad-cli.test.ts'` Expected: exit 0, all pass.
   Review focus: speed is not a unit test, because a timing test fails on a loaded machine. T13 times one search over 5,000 generated records and writes the number down. Plugin spec 9 puts the ceiling at one second.
 
 - [x] T8 `ad.ts search`: memory, in this project and the others
   Goal: the same search finds a note, also one kept in another project (plugin spec 8.4, and the done-when).
   Size: small
-  Files: `plugin/bin/commands/search.ts`, `plugin/bin/commands/memory.ts`, `plugin/tests/ad-search.test.mjs`, `plugin/tests/ad-memory.test.mjs`
+  Files: `plugin/bin/commands/search.ts`, `plugin/bin/commands/memory.ts`, `plugin/tests/ad-search.test.ts`, `plugin/tests/ad-memory.test.ts`
   Change:
   - After the records, `search` asks memory. First this project and the global scope, with one `memory.search`. Then the project scope of each other project named in a record header, through `memory()` built for that record's worktree: one per project, newest record first, only a worktree that still exists, at most 20 projects.
   - It prints the first five hits under `Memory:`: the project's name or `global`, the key, the date, and the line the backend returned. Under each hit it prints the command that reads it: `ad.ts memory load <key>` for this project, with `--global` for a global one, and with `--project <name>` for another project's. With none it prints `Memory: none`.
@@ -365,14 +365,14 @@ Fontez answered the two questions on 2026-12-14, after the plan was merged. Ques
   - `--project <name>` limits memory to that project and the global scope.
   - A project whose store can't be read is skipped, and the rest is still printed.
   Test: new Catches: a note kept in one project never found from another, which is the done-when. A note that is found in another project and then can't be read, or this project's memory of the same name printed in its place. One unreadable store ending the whole search with an error.
-  Red first, with two repos under one `HOME`: "a note remembered in project A is found by a search run in project B, and its line names A", "a global note is found from any project", "a note in this project is listed before one from another", "--project A leaves out a note of project C", "a record whose worktree no longer exists is found, and its memory is skipped with no error", "two worktrees of one repo are asked once", "a store that throws is skipped and the others are printed", "no memory match prints Memory: none", "each hit prints the command that reads it: plain, --global or --project". In `ad-memory.test.mjs`: "the command a search in B printed for a note of A, run in B, prints A's note", "when A and B each have ad/notes/x, memory load ad/notes/x --project A run in B prints A's text and not B's", "memory list --project A run in B lists A's keys", "--project with a name no record knows exits 1", "--project for a project whose worktree is gone exits 1", "--project with --global exits 2". Each case runs on both backends.
-  Check: `node --test 'plugin/tests/ad-search.test.mjs' 'plugin/tests/memory-contract.test.ts'` Expected: exit 0, all pass.
+  Red first, with two repos under one `HOME`: "a note remembered in project A is found by a search run in project B, and its line names A", "a global note is found from any project", "a note in this project is listed before one from another", "--project A leaves out a note of project C", "a record whose worktree no longer exists is found, and its memory is skipped with no error", "two worktrees of one repo are asked once", "a store that throws is skipped and the others are printed", "no memory match prints Memory: none", "each hit prints the command that reads it: plain, --global or --project". In `ad-memory.test.ts`: "the command a search in B printed for a note of A, run in B, prints A's note", "when A and B each have ad/notes/x, memory load ad/notes/x --project A run in B prints A's text and not B's", "memory list --project A run in B lists A's keys", "--project with a name no record knows exits 1", "--project for a project whose worktree is gone exits 1", "--project with --global exits 2". Each case runs on both backends.
+  Check: `node --test 'plugin/tests/ad-search.test.ts' 'plugin/tests/memory-contract.test.ts'` Expected: exit 0, all pass.
   Review focus: two repos with the same folder name are one project to the plugin (phase 1, question 5). `search` asks the store of whichever was used last. A memory hit must hold every word, and a record needs only one: the first rule is the adapter's (phase 1), the second is plugin spec 9. Say so in the PR.
 
 - [x] T9 `ad.ts memory migrate`: the dry run
   Goal: show exactly what a migration would copy, and write nothing (plugin spec 8.1, and the section above).
   Size: small
-  Files: `plugin/memory/index.ts`, `plugin/memory/migrate.ts` (new), `plugin/bin/commands/memory.ts`, `plugin/tests/ad-memory.test.mjs`
+  Files: `plugin/memory/index.ts`, `plugin/memory/migrate.ts` (new), `plugin/bin/commands/memory.ts`, `plugin/tests/ad-memory.test.ts`
   Change:
   - `index.mjs` exports the list of backend names.
   - `migrate.mjs` has one function that takes two backends and the scopes, and returns the plan: for each key under `ad/` in the source, the scope, the key, the size, a SHA-256 of the text, and `copy`, `same` or `differs`. It also returns how many keys outside `ad/` it passed over. It calls only `list`, `load` and `health`.
@@ -381,13 +381,13 @@ Fontez answered the two questions on 2026-12-14, after the plan was merged. Ques
   - `--to` with a name that is not in the list exits 2. `--to` with the name in use exits 1. `migrate` with no `--to` exits 2.
   Test: new Catches: a dry run that writes. A typo in `--to` sending a copy of every memory to Serena. A memory's text printed into the conversation. A person's own Serena memory put on the list to copy.
   Red first, with the source seeded through the adapter and one person's memory written by hand outside `ad/`: "a dry run from files to serena lists each ad/ key as copy, with its size", "every file under HOME and under the repo is byte for byte the same after a dry run" (a hash of each file, before and after), "a key the target already holds with the same text is same", "with another text it is differs", "a memory outside ad/ is not listed, and the count says 1", "the output holds no word of any memory's text" (each seeded text holds a word that appears nowhere else), "--to mem0 exits 2 and writes nothing", "--to the backend in use exits 1", "--scope global lists no project key", "the plan id is the same for two runs over the same stores, and changes when a source text changes", "another project's memories are not listed".
-  Check: `node --test 'plugin/tests/ad-memory.test.mjs'` Expected: exit 0, all pass.
+  Check: `node --test 'plugin/tests/ad-memory.test.ts'` Expected: exit 0, all pass.
   Review focus: the dry run starts the target backend with `memory()`, and that must not create a folder. The second test is what catches it. Read `fileStore` to confirm nothing is made before a `save`.
 
 - [x] T10 `ad.ts memory migrate --apply`
   Goal: copy what the dry run showed, and nothing else (plugin spec 8.1 and 13).
   Size: small
-  Files: `plugin/memory/migrate.ts`, `plugin/bin/commands/memory.ts`, `plugin/tests/ad-memory.test.mjs`, `plugin/tests/memory-contract.test.ts`
+  Files: `plugin/memory/migrate.ts`, `plugin/bin/commands/memory.ts`, `plugin/tests/ad-memory.test.ts`, `plugin/tests/memory-contract.test.ts`
   Change:
   - `--apply <id>` builds the plan again. A different id exits 1 and writes nothing.
   - It refuses in a bot or headless session, and when the target's `health()` is not ok. Both exit 1 before any key is written.
@@ -396,14 +396,14 @@ Fontez answered the two questions on 2026-12-14, after the plan was merged. Ques
   - It writes the run file and prints its path, the totals, each `differs` and `failed` key by name, and how to change the setting. It says that nothing was removed and that sessions read the old store until the setting changes.
   - Exit 0 when no key failed. Exit 1 when one did.
   Test: new Catches: a memory lost or changed on the way: a last line break dropped, a character outside ASCII changed, an empty memory skipped. The source changed by the run. A memory in the target replaced. A copy of something no dry run showed. A migration run by a bot.
-  Red first. In `memory-contract.test.ts`, the case phase 1 left for phase 4: "migrate from files to serena and back loses nothing". Seed `files` with a handoff, two project notes and a global note, among them a text with no last line break, one with CRLF line ends, one with an emoji and one that is empty. Apply to `serena`: every key loads from `serena` with the same bytes. Add one note in `serena`. Apply back to `files`: that note is `copied`, the others are `same`, and every key loads the same from both. In `ad-memory.test.mjs`: "after --apply every file of the source store is byte for byte the same", "a memory outside ad/ in the Serena store is the same bytes after a run in each direction, and is not in the files store", "a differs key is unchanged in both stores, and is named in the output", "--apply with the id of an older state exits 1 and writes nothing", "--apply with no id exits 2", "in a bot session --apply exits 1 and writes nothing, and the dry run still works", "a target that can't be written exits 1 before any key is copied", "a key that can't be saved is failed, the others are copied, and the exit code is 1", "a repo with no .serena migrates to the global ad/projects/<project>/ and gets no .serena", "another project's memories are the same bytes after the run", "the run file lists every key with its action, and holds no word of any memory's text", "a second --apply with a fresh id copies nothing: every row is same".
-  Check: `node --test 'plugin/tests/ad-memory.test.mjs' 'plugin/tests/memory-contract.test.ts' 'plugin/tests/memory-serena.test.ts'` Expected: exit 0, all pass.
+  Red first. In `memory-contract.test.ts`, the case phase 1 left for phase 4: "migrate from files to serena and back loses nothing". Seed `files` with a handoff, two project notes and a global note, among them a text with no last line break, one with CRLF line ends, one with an emoji and one that is empty. Apply to `serena`: every key loads from `serena` with the same bytes. Add one note in `serena`. Apply back to `files`: that note is `copied`, the others are `same`, and every key loads the same from both. In `ad-memory.test.ts`: "after --apply every file of the source store is byte for byte the same", "a memory outside ad/ in the Serena store is the same bytes after a run in each direction, and is not in the files store", "a differs key is unchanged in both stores, and is named in the output", "--apply with the id of an older state exits 1 and writes nothing", "--apply with no id exits 2", "in a bot session --apply exits 1 and writes nothing, and the dry run still works", "a target that can't be written exits 1 before any key is copied", "a key that can't be saved is failed, the others are copied, and the exit code is 1", "a repo with no .serena migrates to the global ad/projects/<project>/ and gets no .serena", "another project's memories are the same bytes after the run", "the run file lists every key with its action, and holds no word of any memory's text", "a second --apply with a fresh id copies nothing: every row is same".
+  Check: `node --test 'plugin/tests/ad-memory.test.ts' 'plugin/tests/memory-contract.test.ts' 'plugin/tests/memory-serena.test.ts'` Expected: exit 0, all pass.
   Review focus: between the comparison and the `save` there is no lock, so a memory written to the target in that instant by another process would be replaced. The adapter has no "write only if missing", and adding one would make it seven functions. One person runs one command: name the gap in the PR and leave it. Search `migrate.mjs` for `remove` before the PR. It must not be there.
 
 - [x] T11 Skill `save`
   Goal: `/ad:save` adds the person's notes and a summary to the record, and writes the handoff (plugin spec 6.11).
   Size: small
-  Files: `plugin/skills/save/SKILL.md` (new), `plugin/tests/skills.test.mjs`, `NOTICE`
+  Files: `plugin/skills/save/SKILL.md` (new), `plugin/tests/skills.test.ts`, `NOTICE`
   Change: frontmatter: a "Use when" description that says a person types it, `disable-model-invocation: true` (phase 3, ruling S1), `disallowed-tools: Edit, Write, MultiEdit, NotebookEdit`, `allowed-tools: Bash(ad.ts:*)`. The skill opens with the output of `ad.ts changed`. The text, rules first:
   - Change nothing. No edit, no commit, no check run. This command only writes down where the work stands.
   - Write the summary: five to ten lines, to be read cold by a session that knows nothing. `Done:`, `Decided:`, `Next:`, `Open:`. Name the files, the branch, the plan and the numbers. What a brainstorm landed on goes under `Decided:`, in its own words.
@@ -413,10 +413,10 @@ Fontez answered the two questions on 2026-12-14, after the plan was merged. Ques
   - If it exits 1, read why. Over the limit: shorten the summary, never the notes. If the notes alone are too long, keep the long part with `ad.ts remember` and name that note under `Notes:`.
   - If the stop is then blocked for unchecked edits: do not run a check and do not change code. Say in one line that the edits are unchecked, and stop.
   - Stop point: the line the command printed, then "Saved. Safe to /clear." If the handoff was not written, say that instead, with the reason.
-  The table in `skills.test.mjs` gets the `save` row, with `Changed: none`. `NOTICE` names SuperClaude's `commands/save.md`, for the command's name.
+  The table in `skills.test.ts` gets the `save` row, with `Changed: none`. `NOTICE` names SuperClaude's `commands/save.md`, for the command's name.
   Test: changed Catches: a skill that opens with an error instead of its list, because its command exits non-zero or holds a shell variable. Why changed and not new: the table of injected commands grows here by decision, as in phase 3.
   Red first: the `save` row in the table. It fails until the skill exists.
-  Check: `node --test 'plugin/tests/skills.test.mjs' 'plugin/tests/load.test.ts'` Expected: exit 0, all pass.
+  Check: `node --test 'plugin/tests/skills.test.ts' 'plugin/tests/load.test.ts'` Expected: exit 0, all pass.
   Review focus: "word for word" and "change nothing" are by instruction. The edit tools are off, so the second has a fact behind most of it. The first is untested until phase 7: name it in the PR. T13 checks it once.
 
 - [x] T12 Skill `load`, and the lines that name `/ad:save`
@@ -433,7 +433,7 @@ Fontez answered the two questions on 2026-12-14, after the plan was merged. Ques
   - Stop point: what was found, in a few lines. No next step, unless the record names one.
   `implement/SKILL.md`, rule 5: the plan is written from this conversation, or from the summary at the top of the last session record, or from the "Landed" block in it. `verify/SKILL.md` and `git/SKILL.md`: the stop lines name `/ad:save` plainly, with no "later version". The manifest goes to 0.4.0 with a new description. `NOTICE` names SuperClaude's `commands/load.md`, for the command's name.
   Test: none Catches: n/a. The static test covers both new files: size, the description line, and one `/ad:` line from `load` each. Their behaviour is T13.
-  Check: `node --test 'plugin/tests/*.test.mjs' && node plugin/tests/cost.mjs` Expected: exit 0 for both.
+  Check: `node --test 'plugin/tests/*.test.ts' && node plugin/tests/cost.ts` Expected: exit 0 for both.
   Review focus: a phase 1 test checks that the session-start text of an unattended session never says "ask", and that text holds every skill's description. Neither new description may hold that word. The model may start `load` by itself, so a search of other projects can happen without the person asking for one (decision 14). Name it in the PR.
 
 - [x] T13 Done-when check
@@ -453,7 +453,7 @@ Fontez answered the two questions on 2026-12-14, after the plan was merged. Ques
   10. **Speed.** One `ad.ts search` over 5,000 generated records, in a temporary `HOME`. Write down the time.
   Afterwards remove the state and the records the run wrote under `~/.claude/agenticdaddy/`, and the two scratch repos. Show that the listing of `~/.serena/memories/global/` and the checksum of `~/.claude/settings.json` are what they were.
   Test: none Catches: n/a
-  Check: `node --test 'plugin/tests/*.test.mjs' && node plugin/tests/cost.mjs` Expected: exit 0 for both. The ten points above hold, each shown with the line from the memory file, the record, the dispatcher's output or the reply.
+  Check: `node --test 'plugin/tests/*.test.ts' && node plugin/tests/cost.ts` Expected: exit 0 for both. The ten points above hold, each shown with the line from the memory file, the record, the dispatcher's output or the reply.
   Review focus: points 1 to 3 and 6 are the done-when. Each live point is one run, not a pressure scenario: phase 7 runs them five times against a control. Phase 3's check cost about 36 dollars for eleven sessions. This one is about nine sessions. Nothing installed at user scope.
 
 Rulings:
@@ -461,8 +461,8 @@ Rulings:
 Recorded 2026-12-14, while building on branch `feat/phase-4-records-memory`. Claude Code 2.1.346, Node 24.16, Serena 2.1.1.dev0.
 
 - **Fontez's answers, given after the plan was merged.** Question 1: A, the memory files stay visible. Question 2: A, leave both and say that it differs. Both are recorded under the questions at the end. T3 was rewritten for answer A before it was built.
-- **Red first, for every task.** Each task's tests were written and run before its code, and failed: T1 (all 15, and the help test. The 15 were first run together with the code. They were run again with `remember.mjs` moved away, and all 15 failed), T2 (7 of 9. The other two passed because an unknown command already exits 2), T3 (4 of 7. The two that hold "nothing is written inside `.git`" and the one for a repo with no Serena folder passed already and stay as guards), T4 (12 of 14. The other two: an unknown option already exits 2, and the `save` rule already writes no memory), T5 (4 of 6. The other two describe behaviour that stays), T6 (7), T7 and T8 (35 of 36 in `ad-search.test.mjs`: "no word exits 2" passed because an unknown command exits 2. Also the two `parseRecord` cases, then all 8 `--project` cases), T9 and T10 (19 of 20 in `ad-memory.test.mjs`: "another project's memories are not listed" passed with no command to print anything. The three contract cases could not load `migrate.mjs`), T11 (4 of the 5 new static checks. No description held the word "ask" before or after).
-- **The suite.** 381 tests on `main` when the branch was cut. 513 on the branch before `main` was brought in. PR 9 (coding rules) merged while this was being built: `main` was merged into the branch, with one conflict in the test that lists the commands `help` prints, and both lists were kept. 552 tests after the merge, all passing. `node plugin/tests/cost.mjs` exits 0, and `hooks.json` is unchanged.
+- **Red first, for every task.** Each task's tests were written and run before its code, and failed: T1 (all 15, and the help test. The 15 were first run together with the code. They were run again with `remember.mjs` moved away, and all 15 failed), T2 (7 of 9. The other two passed because an unknown command already exits 2), T3 (4 of 7. The two that hold "nothing is written inside `.git`" and the one for a repo with no Serena folder passed already and stay as guards), T4 (12 of 14. The other two: an unknown option already exits 2, and the `save` rule already writes no memory), T5 (4 of 6. The other two describe behaviour that stays), T6 (7), T7 and T8 (35 of 36 in `ad-search.test.ts`: "no word exits 2" passed because an unknown command exits 2. Also the two `parseRecord` cases, then all 8 `--project` cases), T9 and T10 (19 of 20 in `ad-memory.test.ts`: "another project's memories are not listed" passed with no command to print anything. The three contract cases could not load `migrate.mjs`), T11 (4 of the 5 new static checks. No description held the word "ask" before or after).
+- **The suite.** 381 tests on `main` when the branch was cut. 513 on the branch before `main` was brought in. PR 9 (coding rules) merged while this was being built: `main` was merged into the branch, with one conflict in the test that lists the commands `help` prints, and both lists were kept. 552 tests after the merge, all passing. `node plugin/tests/cost.ts` exits 0, and `hooks.json` is unchanged.
 - **S1, Serena's own tools see a memory the backend wrote: confirmed, in both halves.** A Serena server was started with `HOME` set to a temporary folder and the scratch repo as its project, and was asked over MCP. Before any write `list_memories` returned nothing. After the backend wrote two files, the same server, with no restart, listed `ad/handoff` and `ad/notes/the-staging-api-needs-the-vpn`, and `read_memory` returned each text. For a repo with no `.serena/`, the fallback file was listed as `global/ad/projects/<project>/handoff` and read under that name. A global note was listed as `global/ad/notes/g`.
 - **S1 differs from the plan in one way.** The plan had the second half write one file into the real `~/.serena/memories/global/` and remove it. The build was told not to write to the real stores, so both halves ran under a temporary `HOME`. The real folder was not touched: its listing is the same before and after, and it is empty.
 - **S1, two things found on the way.** Serena 2 has two interfaces. A fresh config exposes only `serena_repl` and `initial_instructions`. The memory tools appear with `agent_interface: tools`, which is what this Mac's config has. And when Serena activates a project it writes `.serena/.gitignore` and `.serena/project.yml` into the repo. Its `.gitignore` ignores only its cache, so memory files still show in `git status`.
@@ -502,8 +502,8 @@ From plugin spec 14, phase 4: "A search finds a session and a note from another 
 
 As commands:
 
-1. `node --test 'plugin/tests/*.test.mjs'` exits 0. This covers `remember`, `memory list` and `memory load`, memory files left out of `ad.ts changed`, `note --save`, the changed `load` rule, `ad.ts load`, `search` over records and memory, `migrate` in both directions on both backends, and the static test over all ten skills.
-2. `node plugin/tests/cost.mjs` exits 0, with no new hook registration.
+1. `node --test 'plugin/tests/*.test.ts'` exits 0. This covers `remember`, `memory list` and `memory load`, memory files left out of `ad.ts changed`, `note --save`, the changed `load` rule, `ad.ts load`, `search` over records and memory, `migrate` in both directions on both backends, and the static test over all ten skills.
+2. `node plugin/tests/cost.ts` exits 0, with no new hook registration.
 3. Points 1 to 3 and 6 of T13 hold in scratch repos, in live `claude --plugin-dir` sessions: a typed `/ad:save` writes a handoff, the next session's start text prints it, Serena's `list_memories` names it, and a `/ad:load <words>` typed in another project finds that session and a note kept in the first project.
 4. Points 4, 5 and 7 to 10 of T13 hold: the save, clear, load path, a plain "remember", a bare `/ad:load`, a save the model can't make by itself, a migration there and back in a temporary home, and the search time.
 

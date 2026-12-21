@@ -205,13 +205,13 @@ From the `plugin/` folder:
 
 ```
 node --test                          every test that needs no model, without coverage
-node tests/cost.mjs                  how long each hook takes, run as Claude Code runs it
-node tests/cost.mjs --compare <clone of main>   the same beside main, and fails when a hook is 3 ms slower
-node tests/live/run.mjs triggers     does a plain request start the right command? 16 paid runs, about $1
-node tests/live/run.mjs pressure     do the commands hold under pressure, beside a control without the plugin? 50 paid runs, about $3.50
+node tests/cost.ts                   how long each hook takes, run as Claude Code runs it
+node tests/cost.ts --compare <clone of main>   the same beside main, and fails when a hook is 3 ms slower
+node tests/live/run.ts triggers      does a plain request start the right command? 16 paid runs, about $1
+node tests/live/run.ts pressure      do the commands hold under pressure, beside a control without the plugin? 50 paid runs, about $3.50
 ```
 
-The live tests run in scratch repos. The plugin in them gets a temporary home, `gh` is a stand-in that changes nothing, the real one by its full path finds a made-up token, and `git` refuses `https` and `ssh`. So a run does not reach GitHub with your sign-in unless a command goes around that, for example by unsetting those variables. Run them before a version bump. `node tests/live/run.mjs` prints its options.
+The live tests run in scratch repos. The plugin in them gets a temporary home, `gh` is a stand-in that changes nothing, the real one by its full path finds a made-up token, and `git` refuses `https` and `ssh`. So a run does not reach GitHub with your sign-in unless a command goes around that, for example by unsetting those variables. Run them before a version bump. `node tests/live/run.ts` prints its options.
 
 On 20 December 2026 `bun run test` ran 1,045 tests on Node 22.18.0 and on 26.13.1: 1,045 passed, none skipped, with 99.09% of lines, 91.86% of branches and 98.97% of functions covered. Each test gets its own temporary `HOME`, so nothing of yours is touched.
 
@@ -237,11 +237,11 @@ Both are for work on this repository. Someone who installs the plugin gets the `
 
 **In VS Code,** `.vscode/settings.json` formats a file with the same rules when you save it, which needs the Oxc extension (`oxc.oxc-vscode`).
 
-**What is left out** is in `ultracite.ignores.mts`, with the reasons. The main one is the old JavaScript: it stays as it is until it is ported. The list goes by extension, so a ported `.ts` file is checked from then on by itself.
+**What is left out** is in `ultracite.ignores.mts`, with the reasons: the texts and recorded events the plugin ships, `marketplace.json`, the recorded plans, and Ultracite's own skill. No code is left out.
 
 **In an emergency,** `git commit --no-verify` skips the git hook for one commit. Run `bun run fix` afterwards.
 
-Two parts of the hooks are not Ultracite's own: `--no-error-on-unmatched-pattern`, without which a commit with only old JavaScript is refused, and the check for partly staged files. Running `ultracite init` again may remove them.
+Two parts of the hooks are not Ultracite's own: `--no-error-on-unmatched-pattern`, so that a commit of only files that are left out is not refused, and the check for partly staged files. Running `ultracite init` again may remove them.
 
 ## Docs
 

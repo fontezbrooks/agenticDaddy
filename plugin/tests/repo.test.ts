@@ -1,6 +1,6 @@
-// The repository's own rules during the TypeScript port (spec "TypeScript port", step 1):
-// JavaScript only on a list that gets shorter with each step, no file of code over 800 lines,
-// no runtime dependency (R10), and test runs that never reach the paid live tests (R13).
+// The repository's own rules from the TypeScript port (spec "TypeScript port", step 1): no
+// JavaScript, since step 9 ported the last of it, no file of code over 800 lines, no runtime
+// dependency (R10), and test runs that never reach the paid live tests (R13).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -8,35 +8,6 @@ import path from "node:path";
 import test from "node:test";
 
 const TOP = path.join(import.meta.dirname, "..", "..");
-
-// The JavaScript of main before the port, and golden.test, which records main's outputs. Each step
-// takes away the files it ports; step 9 takes away the last, and this list with them.
-const JAVASCRIPT = [
-  "plugin/tests/ad-changed.test.mjs",
-  "plugin/tests/ad-cli.test.mjs",
-  "plugin/tests/ad-learn.test.mjs",
-  "plugin/tests/ad-load.test.mjs",
-  "plugin/tests/ad-memory.test.mjs",
-  "plugin/tests/ad-note.test.mjs",
-  "plugin/tests/ad-plan.test.mjs",
-  "plugin/tests/ad-remember.test.mjs",
-  "plugin/tests/ad-rules.test.mjs",
-  "plugin/tests/ad-run.test.mjs",
-  "plugin/tests/ad-search.test.mjs",
-  "plugin/tests/brainstorm.test.mjs",
-  "plugin/tests/cost.mjs",
-  "plugin/tests/doctor.test.mjs",
-  "plugin/tests/fixtures/claude-stubs/exit-97.mjs",
-  "plugin/tests/fixtures/claude-stubs/reply.mjs",
-  "plugin/tests/live-judges.test.mjs",
-  "plugin/tests/live/budget.mjs",
-  "plugin/tests/live/cases.mjs",
-  "plugin/tests/live/run.mjs",
-  "plugin/tests/live/session.mjs",
-  "plugin/tests/rule-packs.test.mjs",
-  "plugin/tests/skills.test.mjs",
-  "plugin/tests/task-approval.test.mjs",
-];
 
 const MAX_LINES = 800;
 // A file over the limit, with the lines it may keep. Step 8 split the last two (learn-worker and
@@ -98,22 +69,11 @@ const JAVASCRIPT_FILE = /\.(?:js|mjs|cjs|jsx)$/u;
 const CODE_FILE = /\.(?:js|mjs|cjs|jsx|ts|mts|cts|tsx)$/u;
 const TEST_FILE = /\.test\.[a-z]+$/u;
 
-// Catches: a new JavaScript file in a repository that is being ported to TypeScript.
+// Catches: a new JavaScript file in a repository that was ported to TypeScript. The list of files the
+// port had still to move is empty since step 9, and gone.
 test("every tracked JavaScript file is on the list of files the port has still to move", () => {
-  const extra = tracked().filter(
-    (file) => JAVASCRIPT_FILE.test(file) && !JAVASCRIPT.includes(file)
-  );
+  const extra = tracked().filter((file) => JAVASCRIPT_FILE.test(file));
   assert.deepEqual(extra, [], "write these in TypeScript");
-});
-
-// Catches: a list that keeps a ported file, so it could come back as JavaScript unseen.
-test("every file on the list is still tracked", () => {
-  const files = new Set(tracked());
-  assert.deepEqual(
-    JAVASCRIPT.filter((file) => !files.has(file)),
-    [],
-    "take these off the list"
-  );
 });
 
 // Catches: a file of code that grows past what one reader can hold, or a long file that grows longer.
