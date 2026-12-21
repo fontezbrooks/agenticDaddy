@@ -5,9 +5,12 @@
 //   disable, enable  switch one off and on again. Nothing is deleted.
 // --project means the repo's skills folder, and only a person asks for that.
 import { join } from 'node:path';
-import { saveLearned, addToLearned, switchSkill, switchLine, checkFields, listLearned, uses, spentThisMonth, monthLimit, lockPath, takeLock, releaseLock, ORIGIN } from '../../hooks/lib/learned.mjs';
-import { overlap as findOverlap } from '../../hooks/lib/overlap.mjs';
-import { KIND } from '../../hooks/lib/learn-brief.mjs';
+import { saveLearned, addToLearned, switchSkill, switchLine, listLearned, ORIGIN } from '../../hooks/lib/learned.ts';
+import { checkFields } from '../../hooks/lib/learned-checks.ts';
+import { spentThisMonth, monthLimit, lockPath, takeLock, releaseLock } from '../../hooks/lib/learn-state.ts';
+import { uses } from '../../hooks/lib/learned-retire.ts';
+import { overlap as findOverlap } from '../../hooks/lib/overlap.ts';
+import { KIND } from '../../hooks/lib/learn-brief.ts';
 import { sessionKind } from '../../hooks/lib/state.ts';
 import { readRecords } from './records.mjs';
 import { context, refuse, stdin, UsageError, EXIT } from './context.mjs';

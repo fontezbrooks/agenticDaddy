@@ -6,8 +6,8 @@
 import { readFileSync } from 'node:fs';
 import { update, writeAtomic } from '../../hooks/lib/state.ts';
 import { mask } from '../../hooks/lib/mask.ts';
-import { memory } from '../../memory/index.mjs';
-import { handoffKey } from '../../memory/handoff.mjs';
+import { memory } from '../../memory/index.ts';
+import { handoffKey } from '../../memory/handoff.ts';
 import { context, findPlan, refuse, oneLine, stdin, UsageError, EXIT } from './context.mjs';
 
 const TEXT_LENGTH = 300;

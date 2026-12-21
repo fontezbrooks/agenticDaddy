@@ -2,7 +2,7 @@
 // old decision in any project's session records, and a kept note in any project's memory.
 // A straight scan with Node. ponytail: no index. Plugin spec 9 names Node's built-in SQLite
 // with full-text search as the upgrade when one search takes over a second.
-import { memory } from '../../memory/index.mjs';
+import { memory } from '../../memory/index.ts';
 import { readRecords, projectWorktrees } from './records.mjs';
 import { context, UsageError, EXIT } from './context.mjs';
 

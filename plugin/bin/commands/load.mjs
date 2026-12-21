@@ -4,7 +4,7 @@
 // It exits 0 whenever it can print.
 import { join } from 'node:path';
 import { lastRecord, fromMemory, memoryText, withoutRepeat, wrap, learnedText } from '../../hooks/rules/load.mjs';
-import { activePlan, planLine } from '../../hooks/lib/plans.mjs';
+import { activePlan, planLine } from '../../hooks/lib/plans.ts';
 import { context, UsageError, EXIT } from './context.mjs';
 
 // It is asked for, not injected, so it gets more room than the session-start text.

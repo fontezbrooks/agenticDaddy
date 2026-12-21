@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { existsSync, readFileSync, readdirSync, cpSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { saveLearned } from '../hooks/lib/learned.mjs';
+import { saveLearned } from '../hooks/lib/learned.ts';
 import { typedByPerson } from '../hooks/lib/prompt.ts';
 import { PLUGIN, SESSION, tmp, dispatch, env, folderOf, readState, writeState, fixture } from './helpers.mjs';
 

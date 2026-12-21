@@ -4,7 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { saveLearned, switchSkill, noticesDir } from '../hooks/lib/learned.mjs';
+import { saveLearned, switchSkill } from '../hooks/lib/learned.ts';
+import { noticesDir } from '../hooks/lib/learn-state.ts';
 import { tmp, write, dispatch, writeState, gitRepo, SESSION } from './helpers.mjs';
 
 const FIELDS = {

@@ -1,7 +1,7 @@
 // ad.mjs remember "<text>" [--global] (plugin spec 8.3): keep one note the person asked to
 // keep. The note goes to memory under ad/notes/<slug>. The slug comes from the note's first
 // words, because load prints memory names and not bodies. It needs no session.
-import { memory } from '../../memory/index.mjs';
+import { memory } from '../../memory/index.ts';
 import { mask } from '../../hooks/lib/mask.ts';
 import { context, refuse, stdin, UsageError, EXIT } from './context.mjs';
 

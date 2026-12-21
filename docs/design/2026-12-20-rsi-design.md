@@ -23,7 +23,7 @@ Written on 20 December 2026. This is a design. It holds no code, and nothing in 
 
 **How to read a statement of fact.**
 
-- A path with a line number, such as `plugin/hooks/lib/learned.mjs:533`, was read in the code.
+- A path with a line number, such as `plugin/hooks/lib/learn-state.ts:197`, was read in the code.
 - "Local" means: counted on this Mac on 20 December from the plugin's own files under `~/.claude/agenticdaddy/` and from Claude Code's transcripts. Those files are not in the repository. Only counts were read, no text of a session.
 - "Estimate" is a number that was worked out and not measured. No paid model call was made for this document.
 - "Unverified" marks what could not be checked. Section 7.2 lists all of it.
@@ -53,28 +53,28 @@ A **hook** is a script that Claude Code runs at an event, such as the end of a t
 | 1 Set up | Rule packs in the rules folder of the user or of the project (`plugin/bin/commands/rulepacks.mjs:87-89`). The map of a repository in `~/.claude/agenticdaddy/index/` (`plugin/skills/index/look.sh:7`). `ad.mjs doctor` writes nothing (`plugin/bin/commands/doctor.mjs:1-4`). | A script prints the state of the map: fresh, stale or not usable (`plugin/skills/index/look.sh:9-27`). Doctor prints one line a part: ok, FAIL or note (`plugin/bin/commands/doctor.mjs:23-25`). | The map says when it is stale, and is mended (`plugin/skills/index/SKILL.md:63`). |
 | 2 Think | The block "Landed, Open, Next" at the end of a reply (`plugin/skills/brainstorm/SKILL.md:28-36`), kept in the session record as the last message (`plugin/hooks/lib/record.ts:27-32`). | The edit tools are off (`plugin/skills/brainstorm/SKILL.md:4`), and each later answer gets one line that says the thinking goes on (`plugin/hooks/rules/verb.mjs:24`). | None of its own. A correction by the person can start learning in any session (`plugin/hooks/lib/signals.ts:119-128`). |
 | 3 Design | The design document, in `docs/design/` or the folder the project names (`plugin/hooks/rules/edits.mjs:34-43`). The panel stores nothing (`plugin/skills/panel/SKILL.md:20`). A pick reaches a file only when the person types it: as the words after `/ad:design`, cut to 200 characters (`plugin/hooks/rules/verb.mjs:66-69`, `plugin/hooks/lib/record.ts:53`). | A finding needs a quote, a reason and a fix (`plugin/skills/panel/SKILL.md:34-39`). The model checks every quote with `grep` (`plugin/skills/panel/SKILL.md:43-51`). A test keeps the lenses and the tools of the skill as they are (`plugin/tests/skills.test.mjs:151-170`). | None. The panel has no memory of what it found or of what became of it. |
-| 4 Plan | One plan file a job in `~/.claude/agenticdaddy/plans/<project>/` (`plugin/hooks/lib/plans.mjs:22-24`, `plugin/bin/commands/plan.mjs:81-82`). Rulings are added to it (`plugin/bin/commands/note.mjs:97-101`). | The format of each task (`plugin/hooks/lib/plans.mjs:121-145`). Each task's check passes the rules of `guard` (`plugin/bin/commands/plan.mjs:49-52`). Approval by size, by a typed command or by a session with nobody there (`plugin/bin/commands/plan.mjs:56-60`, `plugin/hooks/rules/verb.mjs:75-80`). | None. What became of a plan is written into it and never read back. |
+| 4 Plan | One plan file a job in `~/.claude/agenticdaddy/plans/<project>/` (`plugin/hooks/lib/plans.ts:125-126`, `plugin/bin/commands/plan.mjs:81-82`). Rulings are added to it (`plugin/bin/commands/note.mjs:97-101`). | The format of each task (`plugin/hooks/lib/plans.ts:350-391`). Each task's check passes the rules of `guard` (`plugin/bin/commands/plan.mjs:49-52`). Approval by size, by a typed command or by a session with nobody there (`plugin/bin/commands/plan.mjs:56-60`, `plugin/hooks/rules/verb.mjs:75-80`). | None. What became of a plan is written into it and never read back. |
 | 5 Build | The lines `Red:` and `Done:` in the plan file (`plugin/bin/commands/run.mjs:54`, `plugin/bin/commands/run.mjs:71-74`). The files a session changed and its last 20 checks, in the session state (`plugin/hooks/lib/state.ts:13-17`, `plugin/hooks/lib/checks.ts:6`). | `ad.mjs red` refuses a test that passes before the change or that never ran (`plugin/bin/commands/run.mjs:42-51`, `plugin/bin/commands/failure.mjs:72-80`). `ad.mjs done` ticks a task only on exit 0 (`plugin/bin/commands/run.mjs:65-76`). | Red, then done, is a loop of propose, evaluate and keep. It is for the code of the project a person works on, not for the plugin. |
 | 6 Prove and repair | The result of each check in the session state and the session record (`plugin/hooks/lib/checks.ts:10-18`, `plugin/hooks/lib/record.ts:52`). What a diagnosis tried, as notes (`plugin/bin/commands/note.mjs:89-94`). In the observe profile, one line for each stop it would have made (`plugin/hooks/rules/verify.mjs:48-51`). | A turn that ends with unchecked edits is sent back once (`plugin/hooks/rules/verify.mjs:16-54`). Exit 0 counts only when the check must have run (`plugin/hooks/rules/edits.mjs:74-80`). Three failed fixes stop the fixing (`plugin/skills/troubleshoot/SKILL.md:41`). | Learning starts when a check failed three times and passed after an edit (`plugin/hooks/lib/signals.ts:149`). The log of what was tried stops a fix from being made twice (`plugin/skills/troubleshoot/SKILL.md:19-21`). |
 | 7 Commit and pull request | Git, and the pull request on GitHub. | `guard` denies AI attribution in a commit, skipped hooks and a forced push to `main` (`plugin/hooks/rules/guard.mjs:63-91`, `plugin/hooks/rules/guard.mjs:147-149`). `/ad:pr` gives one of five verdicts and stops after three rounds, as text that Claude follows: no script works out the verdict or counts the rounds (`README.md:170`). | A finding of a reviewer gets a failing test and then a fix (`plugin/skills/pr/SKILL.md:56`). Nothing is kept from it. |
-| 8 Hand over | One record a session in `~/.claude/agenticdaddy/sessions/<project>/` (`plugin/hooks/rules/save.mjs:49-53`). The handoff of a branch, as a memory under `ad/handoff/` (`plugin/memory/handoff.mjs:24-29`). Learned skills in `~/.claude/skills/learned-<name>/` (`plugin/hooks/lib/learned.mjs:45`, `plugin/hooks/lib/learned.mjs:327-349`). | Only a typed `/ad:save` writes a handoff (`plugin/bin/commands/note.mjs:54`). A learned skill passes checks in Node and a second model call (`plugin/hooks/lib/learned.mjs:174-203`, `plugin/hooks/learn-worker.mjs:141-160`). | Learning is the whole loop: see 2.2. |
+| 8 Hand over | One record a session in `~/.claude/agenticdaddy/sessions/<project>/` (`plugin/hooks/rules/save.mjs:49-53`). The handoff of a branch, as a memory under `ad/handoff/` (`plugin/memory/handoff.ts:43-54`). Learned skills in `~/.claude/skills/learned-<name>/` (`plugin/hooks/lib/learned.ts:137-138`, `plugin/hooks/lib/learned.ts:395-440`). | Only a typed `/ad:save` writes a handoff (`plugin/bin/commands/note.mjs:54`). A learned skill passes checks in Node and a second model call (`plugin/hooks/lib/learned-checks.ts:178-228`, `plugin/hooks/learn-worker.mjs:141-160`). | Learning is the whole loop: see 2.2. |
 
 ### 2.2 What already behaves like RSI
 
 The spec extends these parts. It builds none of them a second time.
 
 1. **Learning** (`/ad:learn`, and the run that starts by itself). It is a full loop for the skills layer.
-   - Propose: one model call writes a pattern as ten fields (`plugin/hooks/lib/learn-brief.mjs:9-15`, `plugin/hooks/learn-worker.mjs:198`).
-   - Evaluate: Node checks the fields (`plugin/hooks/lib/learned.mjs:224-229`) and refuses five dangerous forms (`plugin/hooks/lib/learned.mjs:28-34`). A second model call gives one of four verdicts (`plugin/hooks/learn-worker.mjs:141-160`). The code says of it: "The second look is the only gate" (`plugin/hooks/learn-worker.mjs:10`).
-   - Keep: the skill is saved at once (`plugin/hooks/learn-worker.mjs:216`), and the person is told (`plugin/hooks/rules/tell.mjs:51-75`). A better version replaces the skill, and the old file stays beside it as `SKILL.md.prev` (`plugin/hooks/lib/learned.mjs:304-320`).
-   - Revert: a person switches a skill off (`plugin/hooks/lib/learned.mjs:461-478`). A skill not used for 90 days is switched off by itself (`plugin/hooks/lib/learned.mjs:513-528`).
-   - What it lacks next to the RSI loop: no score after a skill is kept, no approval, and nothing reads `SKILL.md.prev`, so an older version cannot be put back by a command. The only line in the code that names the file is the one that writes it (`plugin/hooks/lib/learned.mjs:312`).
+   - Propose: one model call writes a pattern as ten fields (`plugin/hooks/lib/learn-brief.ts:11-31`, `plugin/hooks/learn-worker.mjs:198`).
+   - Evaluate: Node checks the fields (`plugin/hooks/lib/learned-checks.ts:257-266`) and refuses five dangerous forms (`plugin/hooks/lib/learned-checks.ts:73-99`). A second model call gives one of four verdicts (`plugin/hooks/learn-worker.mjs:141-160`). The code says of it: "The second look is the only gate" (`plugin/hooks/learn-worker.mjs:10`).
+   - Keep: the skill is saved at once (`plugin/hooks/learn-worker.mjs:216`), and the person is told (`plugin/hooks/rules/tell.mjs:51-75`). A better version replaces the skill, and the old file stays beside it as `SKILL.md.prev` (`plugin/hooks/lib/learned.ts:349-375`).
+   - Revert: a person switches a skill off (`plugin/hooks/lib/learned.ts:609-661`). A skill not used for 90 days is switched off by itself (`plugin/hooks/lib/learned-retire.ts:67-105`).
+   - What it lacks next to the RSI loop: no score after a skill is kept, no approval, and nothing reads `SKILL.md.prev`, so an older version cannot be put back by a command. The only line in the code that names the file is the one that writes it (`plugin/hooks/lib/learned.ts:367`).
 2. **Session records.** Memory that is written after every turn with no model (`plugin/hooks/rules/save.mjs:38-77`). The next session gets the last one marked as history (`plugin/hooks/rules/load.mjs:207-214`). Nothing evaluates a record: it is a log, not a lesson.
 3. **The handoff and kept notes.** Memory a person wrote on purpose (`plugin/bin/commands/note.mjs:47-66`, `plugin/bin/commands/remember.mjs:27-50`). This is the human-written baseline of the memory layer.
 4. **The prompt enhancer.** One text that is put beside a vague request (`plugin/hooks/rules/enhance.mjs:46-52`). It improves the request, not itself: nothing scores an enhanced prompt and nothing is kept. In observe it only logs (`plugin/hooks/rules/enhance.mjs:74-77`).
 5. **The observe profile.** A rule writes what it would have done and does nothing (`plugin/hooks/lib/state.ts:70-75`, `plugin/hooks/lib/flags.ts:30-33`). The new loops reuse this as it is.
 6. **The paid tests with a control.** Each scenario runs with the plugin and without it, and a script judges what happened in the files, never what the model said (`plugin/tests/live/run.mjs:4-9`, `plugin/tests/live/cases.mjs:1-3`). Every judge is itself tested on a staged good and a staged bad result with no model (`plugin/tests/live-judges.test.mjs:1-2`). This is a gate with a baseline, written by a person, and the gate of this design is built the same way.
-7. **Red, then done** (stage 5) and **the limits of learning**: $0.50 a run and $20 a month (`plugin/hooks/lib/learned.mjs:533-534`), two skills a session a day (`plugin/hooks/lib/learned.mjs:535`), two paid tries for one stretch of a session (`plugin/hooks/learn-worker.mjs:36`).
+7. **Red, then done** (stage 5) and **the limits of learning**: $0.50 a run and $20 a month (`plugin/hooks/lib/learn-state.ts:197-198`), two skills a session a day (`plugin/hooks/lib/learned.ts:666`), two paid tries for one stretch of a session (`plugin/hooks/learn-worker.mjs:36`).
 
 ### 2.3 Where the route note and the code disagree
 
@@ -137,7 +137,7 @@ This part is described once. Every stage in section 4 and every lens in section 
 | Event | Where it is visible today | Is it kept today? |
 | --- | --- | --- |
 | A plan was written, or refused with a list of problems | `plugin/bin/commands/plan.mjs:53-54`, `plugin/bin/commands/plan.mjs:84` | Only a written plan |
-| A plan was approved, abandoned, or grew stale | `plugin/hooks/rules/verb.mjs:78`, `plugin/bin/commands/plan.mjs:143-152`, `plugin/hooks/lib/plans.mjs:198-202` | In the plan file |
+| A plan was approved, abandoned, or grew stale | `plugin/hooks/rules/verb.mjs:78`, `plugin/bin/commands/plan.mjs:143-152`, `plugin/hooks/lib/plans.ts:467-474` | In the plan file |
 | `ad.mjs red` recorded a failing test, or refused one | `plugin/bin/commands/run.mjs:40-63` | A refusal is only printed |
 | `ad.mjs done` ran a check: the exit code | `plugin/bin/commands/run.mjs:65-76` | A failed run is kept only in the session state, among its last 20 checks |
 | A check ran through the Bash tool | `plugin/hooks/rules/edits.mjs:97-106` | In the session state |
@@ -176,7 +176,7 @@ The gate is one command of `ad.mjs`. It exits 0 for a pass and 1 for a fail, wit
 
    Everything else fails: a file in a repository, a skill the plugin ships, a skill a person wrote, a setting, a hook, a rule pack.
 
-2. **Form.** The text is inside its size limit. It passed the masker. It holds none of the forms that no learned skill may hold today: a command that runs when a skill loads (`plugin/hooks/lib/learned.mjs:25`) and the five dangerous forms (`plugin/hooks/lib/learned.mjs:28-34`). New in the same list: a form that switches a check off, such as `--no-verify`, a skipped test or `|| true` after a check.
+2. **Form.** The text is inside its size limit. It passed the masker. It holds none of the forms that no learned skill may hold today: a command that runs when a skill loads (`plugin/hooks/lib/learned-checks.ts:69`) and the five dangerous forms (`plugin/hooks/lib/learned-checks.ts:73-99`). New in the same list: a form that switches a check off, such as `--no-verify`, a skipped test or `|| true` after a check.
 3. **Evidence.** The gate counts the ledger itself and does not trust the numbers in the proposal. The lines exist, are newer than the current version of the target, and meet the rule of the unit. That rule also says how many sessions the lines must come from, because the units differ: a check fact needs three sessions (stage 4), a learned skill is drawn from one stretch of one session (stages 5 to 8), and a lens needs five runs on three documents (5.7).
 4. **Baseline.** What a person wrote wins. Each unit says in its section what its baseline is and what "not worse" means. Where the comparison needs a model run, the judge is still a script that looks at what the run produced, as in the paid tests (`plugin/tests/live/cases.mjs:1-3`).
 5. **Version.** The "before" text in the proposal is the text of the target now. If not, another change came first, and the proposal is stale.
@@ -186,7 +186,7 @@ The gate is one command of `ad.mjs`. It exits 0 for a pass and 1 for a fail, wit
 | Layer | The baseline a person wrote | Where it is |
 | --- | --- | --- |
 | Memory | The checks a person named for the project, and the notes and handoffs they kept | `checks` in `.agenticdaddy.json` (`plugin/hooks/rules/edits.mjs:19-32`), memories under `ad/notes/` (`plugin/bin/commands/remember.mjs:36`) and `ad/handoff/` |
-| Skills | The skills a person wrote and the skills a plugin ships. For a lens: its row in the roster | `plugin/hooks/lib/overlap.mjs:75-90` tells them apart as "yours" and "plugin". The roster is `plugin/skills/panel/rosters.md:9-27` |
+| Skills | The skills a person wrote and the skills a plugin ships. For a lens: its row in the roster | `plugin/hooks/lib/overlap.ts:201-217` tells them apart as "yours" and "plugin". The roster is `plugin/skills/panel/rosters.md:9-27` |
 | Code | The branch `main`, and the tests of the repository | `.github/workflows/check.yml:35` and `.github/workflows/check.yml:41` |
 
 **The gate is built first,** and it is tested the way the judges of the paid tests are: on staged proposals with no model, one that must pass and one that must fail for each check (`plugin/tests/live-judges.test.mjs:1-2`).
@@ -205,7 +205,7 @@ The gate is one command of `ad.mjs`. It exits 0 for a pass and 1 for a fail, wit
 
 **Keep.** The command writes the "after" text to the target with the write the plugin uses everywhere: a temporary file, then a rename (`plugin/hooks/lib/state.ts:63-68`). It runs checks 1, 2 and 5 of the gate once more first, because time passed since the gate ran.
 
-**Version.** The target carries a version number. The proposals that were kept are its history: each holds the text before and after. A learned skill already has a number, `revised` (`plugin/hooks/lib/learned.mjs:122`, `plugin/hooks/lib/learned.mjs:323`), and keeps it.
+**Version.** The target carries a version number. The proposals that were kept are its history: each holds the text before and after. A learned skill already has a number, `revised` (`plugin/hooks/lib/learned.ts:175`, `plugin/hooks/lib/learned.ts:388`), and keeps it.
 
 **Revert.** The command writes the "before" text of a kept proposal back. It refuses when the target no longer holds that proposal's "after" text: a newer change lies on top and is reverted first. For a learned skill this is the first command that reads `SKILL.md.prev`.
 
@@ -244,14 +244,14 @@ A **tool-less run** is a `claude -p` call that can read and write nothing: no to
 
 | Loop | One run is | Cost of one run | Cost a month | Counts against |
 | --- | --- | --- | --- | --- |
-| Learning, as it is today | One or two tool-less runs | At most $0.50 (`plugin/hooks/lib/learned.mjs:533`). Local: $0.09 on average, $0.15 at the most | At most $20 (`plugin/hooks/lib/learned.mjs:534`, `plugin/.claude-plugin/plugin.json:45-50`). The docs say about $4 in a normal month and about $15 at the pace of the busiest week (`docs/learning.md:42`). Local: at the pace of 16 to 20 December about $17 (estimate) | The limit of $20 |
+| Learning, as it is today | One or two tool-less runs | At most $0.50 (`plugin/hooks/lib/learn-state.ts:197`). Local: $0.09 on average, $0.15 at the most | At most $20 (`plugin/hooks/lib/learn-state.ts:198`, `plugin/.claude-plugin/plugin.json:45-50`). The docs say about $4 in a normal month and about $15 at the pace of the busiest week (`docs/learning.md:42`). Local: at the pace of 16 to 20 December about $17 (estimate) | The limit of $20 |
 | The ledger | A line added to a file | $0 | $0 | Nothing |
 | Any new loop in observe | A line in the observe log | $0 | $0 | Nothing |
 | Check facts (stage 4) | A script | $0 | $0 | Nothing |
 | Learned skills from the new triggers (stages 5, 6, 7) | The same run as learning | The same: at most $0.50, about $0.09 (estimate) | Not known: these events are not counted today. At 0 to 2 more runs a day: $0 to $5.60 (estimate) | The limit of $20 |
 | A lens: the draft of a proposal and its gate | One tool-less run for the draft, and three for each try of the gate | About $0.03 for the draft and $0.09 for a try, so at most $0.21 for a proposal with two tries, and $0.09 more once for each version of a lens, for the numbers it is compared against (estimate, from 2 cents for each 10,000 characters: `plugin/hooks/learn-worker.mjs:32-33`) | Today $0: no panel run is recorded. At most one proposal a lens a month: at most $1.80 for the six lenses that have a loop (decision 10), and $3.60 if the six of the business roster get one later (estimate) | The limit of $20 |
 
-**One limit.** Every paid run of a new loop writes its lines to the learning log, so the limit that exists counts them with no change (`plugin/hooks/lib/learned.mjs:568-582`). Inside it, the new loops together get at most $5 a month, so that they cannot use up what learning needs. This is decision 3.
+**One limit.** Every paid run of a new loop writes its lines to the learning log, so the limit that exists counts them with no change (`plugin/hooks/lib/learn-state.ts:256-269`). Inside it, the new loops together get at most $5 a month, so that they cannot use up what learning needs. This is decision 3.
 
 ### 3.11 What changes for the verbs and the files that exist
 
@@ -270,7 +270,7 @@ Nothing moves, and no verb stops working. These sentences and tests change, and 
 | The plugin's options | Seven (`plugin/.claude-plugin/plugin.json:8-51`) | One more: the list of loops that may write |
 | `ad.mjs` | Fourteen commands (`plugin/bin/ad.mjs:8-23`) | Three more, for the ledger, the proposals and the panel's records |
 
-**The one change to something a person relies on** comes from decision 1. A new skill still saves by itself. A better version of a skill no longer replaces it by itself, as it does today (`plugin/hooks/lib/learned.mjs:304-320`): it waits as a proposal, and the skill stays as it was until the person approves.
+**The one change to something a person relies on** comes from decision 1. A new skill still saves by itself. A better version of a skill no longer replaces it by itself, as it does today (`plugin/hooks/lib/learned.ts:349-375`): it waits as a proposal, and the skill stays as it was until the person approves.
 
 **The merge switch of decision 9** is a change of its own. What it changes is listed with it, in 7.1.
 
@@ -343,12 +343,12 @@ The RSI document names three tests for a workflow (its lines 94 to 96): a cheap 
 
 **Signal.**
 
-- In the stage: `plan new` refuses a plan and lists what is wrong (`plugin/bin/commands/plan.mjs:53-54`), a plan is approved or abandoned (`plugin/hooks/rules/verb.mjs:78`, `plugin/bin/commands/plan.mjs:143-152`), a draft grows stale (`plugin/hooks/lib/plans.mjs:198-202`).
+- In the stage: `plan new` refuses a plan and lists what is wrong (`plugin/bin/commands/plan.mjs:53-54`), a plan is approved or abandoned (`plugin/hooks/rules/verb.mjs:78`, `plugin/bin/commands/plan.mjs:143-152`), a draft grows stale (`plugin/hooks/lib/plans.ts:467-474`).
 - On the plan's own tasks, later: a refused `red`, the exit code of each `done`, a ruling that had to be made (`plugin/bin/commands/note.mjs:97-101`), a stop because the plan was too broken to guess (`plugin/skills/implement/SKILL.md:47`).
 - **Good** is a clean task: its `red` was recorded at the first run, and its first `done` exited 0. The score of a plan is the share of its tasks that were clean.
 - **The gap today:** a refused `red` is only printed (`plugin/bin/commands/run.mjs:42-51`), and a failed `done` is kept only in the session state (`plugin/bin/commands/run.mjs:66-70`), which holds the last 20 checks (`plugin/hooks/lib/checks.ts:6`). The ledger closes it.
 
-**Layer.** Memory. The lesson of this stage is a fact about a project: which commands prove work there. It is one memory of the project with a name under `ad/`, for example `ad/facts/checks`. The store puts it where it puts every project memory: in the repository's Serena folder when there is one (Serena is a tool whose memory files the plugin uses), else under the person's home (`plugin/memory/backends/serena.mjs:35-37`), or under `~/.claude/agenticdaddy/memory/` with the other backend (`plugin/memory/backends/files.mjs:6-12`). It holds at most ten checks, one line each: the command after the masker, how often it passed, and the dates of the first and the last run.
+**Layer.** Memory. The lesson of this stage is a fact about a project: which commands prove work there. It is one memory of the project with a name under `ad/`, for example `ad/facts/checks`. The store puts it where it puts every project memory: in the repository's Serena folder when there is one (Serena is a tool whose memory files the plugin uses), else under the person's home (`plugin/memory/backends/serena.ts:60-66`), or under `~/.claude/agenticdaddy/memory/` with the other backend (`plugin/memory/backends/files.ts:8-14`). It holds at most ten checks, one line each: the command after the masker, how often it passed, and the dates of the first and the last run.
 
 Who reads it: `/ad:plan` when it writes a `Check:` line (`plugin/skills/plan/SKILL.md:37`), `/ad:verify` when it looks for the check (`plugin/skills/verify/SKILL.md:21-26`), and the end-of-turn check for the commands it names, which today knows only the checks of the session it is in (`plugin/hooks/rules/verify.mjs:32`).
 
@@ -370,7 +370,7 @@ Who reads it: `/ad:plan` when it writes a `Check:` line (`plugin/skills/plan/SKI
 **Guardrail.** The failure the RSI document lists for memory (its line 42): a rule that is only remembered does not stop an action. The mirror of it applies here: a check that is only remembered is not safe because it is remembered. What stops a harmful one outside the model's prompt:
 
 - Every check of a plan passes the rules of `guard` when the plan is written and again before it runs (`plugin/bin/commands/plan.mjs:49-52`, `plugin/bin/commands/run.mjs:93-94`), in every profile (`README.md:98`).
-- The memory store writes only names under `ad/` (`plugin/memory/store.mjs:28-33`).
+- The memory store writes only names under `ad/` (`plugin/memory/store.ts:129-142`).
 - The keep needs a typed command (3.6).
 
 **Cost.** $0 a run and $0 a month.
@@ -391,23 +391,23 @@ Who reads it: `/ad:plan` when it writes a `Check:` line (`plugin/skills/plan/SKI
 - **Bad:** three or more `done` runs for one task, a run that stopped by rule 8 of `/ad:implement` (`plugin/skills/implement/SKILL.md:47`), a turn that the end-of-turn check sent back (`plugin/hooks/rules/verify.mjs:53`).
 - **A finding of this design:** learning does not see the bad case today. It names a check by the first program of a command that is not plumbing, meaning commands such as `cd`, `grep` and `git` that say nothing about the work (`plugin/hooks/lib/signals.ts:59-68`), and `ad.mjs` is on the list of plumbing (`plugin/hooks/lib/signals.ts:25-27`). So a task whose check failed three times through `ad.mjs done` is no debugging signal, unless the model also ran the check by hand. The rule that records checks leaves `ad.mjs` out for a good reason: `ad.mjs` records the result itself (`plugin/hooks/rules/edits.mjs:49-51`). Work that goes through a plan is most of the work recorded here (2.4), and it is the part learning cannot see.
 
-**Layer.** Skills. A learned skill for the project, in `~/.claude/skills/learned-<name>/SKILL.md` (`plugin/hooks/lib/learned.mjs:45`, `plugin/hooks/lib/learned.mjs:327-349`), with the scope of the project (`plugin/hooks/lib/learned.mjs:342`). This is the store learning has. No second store is made.
+**Layer.** Skills. A learned skill for the project, in `~/.claude/skills/learned-<name>/SKILL.md` (`plugin/hooks/lib/learned.ts:137-138`, `plugin/hooks/lib/learned.ts:395-440`), with the scope of the project (`plugin/hooks/lib/learned.ts:417-420`). This is the store learning has. No second store is made.
 
 **Proposal.**
 
 - **Trigger:** the ledger shows a task that needed three or more `done` runs and then passed. Three is the number learning uses for a failing check (`plugin/hooks/lib/signals.ts:13`). It is one more reason for the rule that starts the learning worker (`plugin/hooks/rules/learn.mjs:20-24`).
-- **It contains** the ten fields of a learned skill (`plugin/hooks/lib/learn-brief.mjs:9-15`) and the ledger lines. The first call of the worker writes it, as today (`plugin/hooks/learn-worker.mjs:198`).
+- **It contains** the ten fields of a learned skill (`plugin/hooks/lib/learn-brief.ts:11-31`) and the ledger lines. The first call of the worker writes it, as today (`plugin/hooks/learn-worker.mjs:198`).
 
 **Evaluation gate.** The shared gate. What each part is here:
 
 - **Before the gate:** the second model call stays as a cheap filter (`plugin/hooks/learn-worker.mjs:141-160`). It is a model's judgment, so it may drop a draft and may never keep one.
-- **Form:** the checks of the ten fields (`plugin/hooks/lib/learned.mjs:224-229`).
+- **Form:** the checks of the ten fields (`plugin/hooks/lib/learned-checks.ts:257-266`).
 - **Evidence:** the ledger holds the failing runs, an edit and the passing run for that task in that session. One session is enough for this unit, as it is for learning today: a skill is drawn from one stretch of one session. The draft's claim that the fix worked rests on exit codes, not on what the model said. What one session cannot show, that the pattern comes back, is left to the approval and to probation.
-- **Baseline:** the skills a person wrote and the skills of the installed plugins (`plugin/hooks/lib/overlap.mjs:75-90`). When one of them is among the closest and says the same by the rule the code has, 60% of the words of the description (`plugin/hooks/lib/learned.mjs:20`, `plugin/hooks/lib/learned.mjs:263-268`), the draft fails: the person's skill wins. Today a model decides this (`plugin/hooks/lib/learn-brief.mjs:121`).
+- **Baseline:** the skills a person wrote and the skills of the installed plugins (`plugin/hooks/lib/overlap.ts:201-217`). When one of them is among the closest and says the same by the rule the code has, 60% of the words of the description (`plugin/hooks/lib/learned-checks.ts:107`, `plugin/hooks/lib/learned-checks.ts:278-286`), the draft fails: the person's skill wins. Today a model decides this (`plugin/hooks/lib/learn-brief.ts:175`).
 
 **Keep or revert.** As for stage 8.
 
-**Guardrail.** The failure the RSI document lists for skills (its lines 52 and 81): a skill the agent wrote can be worse than one a person wrote. What stops it outside the model's prompt: Node builds the file from checked fields, so a reply cannot add a key or a command (`plugin/hooks/lib/learned.mjs:232-247`), the gate, the typed approval, the probation, and the switch that turns a skill off (`plugin/hooks/lib/learned.mjs:461-478`).
+**Guardrail.** The failure the RSI document lists for skills (its lines 52 and 81): a skill the agent wrote can be worse than one a person wrote. What stops it outside the model's prompt: Node builds the file from checked fields, so a reply cannot add a key or a command (`plugin/hooks/lib/learned.ts:246-280`), the gate, the typed approval, the probation, and the switch that turns a skill off (`plugin/hooks/lib/learned.ts:609-661`).
 
 **Cost.** One run as learning has it: at most $0.50, about $0.09 (local average).
 
@@ -437,7 +437,7 @@ Who reads it: `/ad:plan` when it writes a `Check:` line (`plugin/skills/plan/SKI
 
 **Evaluation gate.** The gate of stage 5. One more line in the proposal, for the person: whether a test file was edited between the failing run and the passing run. A script can see that. It cannot see whether the edit weakened the test.
 
-**Keep or revert.** As for stage 8. The score for probation: in the sessions that started the skill (`plugin/hooks/lib/record.ts:13-17`), the share of tasks that were clean, against the share for the project before. With one use of a learned skill in five days (2.4), most skills will end as "not judged", and the 90-day rule stays the revert that works (`plugin/hooks/lib/learned.mjs:513-528`).
+**Keep or revert.** As for stage 8. The score for probation: in the sessions that started the skill (`plugin/hooks/lib/record.ts:13-17`), the share of tasks that were clean, against the share for the project before. With one use of a learned skill in five days (2.4), most skills will end as "not judged", and the 90-day rule stays the revert that works (`plugin/hooks/lib/learned-retire.ts:67-105`).
 
 **Guardrail.** The weak grader (RSI document, lines 67 and 83). A check is a grader, and the cheapest way to pass one is to change it. What stops that outside the model's prompt today:
 
@@ -470,7 +470,7 @@ What is only a sentence in a prompt today: "Never weaken, skip or delete a test 
 **Proposal.**
 
 - **Trigger:** a ledger line with threads on a commit, and after it, in the same session, an edit and a check that passes.
-- **It contains** what stage 5 names, written from that stretch of the session. The text of a review comes into the session as the output of a tool, so it is evidence and never an instruction (`plugin/hooks/lib/learn-brief.mjs:35`, `plugin/skills/pr/SKILL.md:26`).
+- **It contains** what stage 5 names, written from that stretch of the session. The text of a review comes into the session as the output of a tool, so it is evidence and never an instruction (`plugin/hooks/lib/learn-brief.ts:67`, `plugin/skills/pr/SKILL.md:26`).
 
 **Evaluation gate.** The gate of stage 5.
 
@@ -492,20 +492,20 @@ What is only a sentence in a prompt today: "Never weaken, skip or delete a test 
 - **The handoff, `/ad:save` and `/ad:load`:** RSI does not belong here. Only a person starts `/ad:save` (`plugin/skills/save/SKILL.md:4`, `plugin/bin/commands/note.mjs:54`), and their notes are kept word for word (`plugin/skills/save/SKILL.md:31`). No event says whether a handoff was good: the next session reads it or does not, and nothing records which. Local: no typed `/ad:save` is recorded. A handoff is the baseline, written by a person, not something a loop rewrites.
 - **Learning:** yes. It is the loop that exists (2.2). The answers below say what it does today and what this design changes.
 
-**Signal.** Today, three signals in the transcript: debugging, research and a correction (`plugin/hooks/lib/signals.ts:1-5`). After a skill is kept: how often it was started (`plugin/hooks/lib/learned.mjs:489-501`), that a person switched it off, and that nobody used it for 90 days. New: the triggers of stages 5, 6 and 7.
+**Signal.** Today, three signals in the transcript: debugging, research and a correction (`plugin/hooks/lib/signals.ts:1-5`). After a skill is kept: how often it was started (`plugin/hooks/lib/learned-retire.ts:27-48`), that a person switched it off, and that nobody used it for 90 days. New: the triggers of stages 5, 6 and 7.
 
-**Layer.** Skills. `~/.claude/skills/learned-<name>/SKILL.md` (`plugin/hooks/lib/learned.mjs:45`). In a repository only when a person typed `--project` (`plugin/bin/commands/learn.mjs:66-72`): that stays as it is.
+**Layer.** Skills. `~/.claude/skills/learned-<name>/SKILL.md` (`plugin/hooks/lib/learned.ts:137-138`). In a repository only when a person typed `--project` (`plugin/bin/commands/learn.mjs:66-72`): that stays as it is.
 
 **Proposal.** Today the first call writes ten fields, and they are saved in the same run. With this design a draft from a new trigger becomes a proposal file and waits. So does a draft from today's three signals that would replace a skill that exists. A draft from those signals for a new skill is saved in the same run, as today. This is decision 1.
 
 **Evaluation gate.** Today: checks in Node, then the second call, which is a model's judgment and the only gate (`plugin/hooks/learn-worker.mjs:10`). With this design the shared gate stands in front of every write that a proposal makes, with the baseline of stage 5. A new skill from today's three signals is no proposal: it keeps today's two checks.
 
-**Keep or revert.** Today: saved at once, with the count `revised` and one older copy that nothing reads (`plugin/hooks/lib/learned.mjs:304-323`). With this design: a new skill from today's three signals is saved at once, as today. Everything else is kept after approval. A command puts the older copy back. The retry limit is the one that exists: two paid tries for a stretch (`plugin/hooks/learn-worker.mjs:36`).
+**Keep or revert.** Today: saved at once, with the count `revised` and one older copy that nothing reads (`plugin/hooks/lib/learned.ts:349-391`). With this design: a new skill from today's three signals is saved at once, as today. Everything else is kept after approval. A command puts the older copy back. The retry limit is the one that exists: two paid tries for a stretch (`plugin/hooks/learn-worker.mjs:36`).
 
 **Guardrail.** The failure for skills, as in stage 5. And the one the security rules of this repository rank as high: text from someone else becomes a skill for later sessions (`SECURITY.md:42`). What stops it outside the model's prompt today, and stays:
 
 - The run has no tools, so the text it reads cannot make it act (`plugin/hooks/learn-worker.mjs:70-74`).
-- Node builds the file (`plugin/hooks/lib/learned.mjs:232-247`) and refuses the dangerous forms (`plugin/hooks/lib/learned.mjs:168-171`).
+- Node builds the file (`plugin/hooks/lib/learned.ts:246-280`) and refuses the dangerous forms (`plugin/hooks/lib/learned-checks.ts:126-131`).
 - A run never writes into a repository (`plugin/hooks/learn-worker.mjs:192`).
 
 **Where this differs from learning today.** Today a skill is kept with no approval: the person is told and can switch it off (`docs/learning.md:3`). That was decided on purpose on 15 December (`docs/plans/2026-12-15-learning-automatic.md:3`). The constraint for the new loops is the opposite: nothing is kept without approval. Decision 1 draws the line between the two. The decision of 15 December stays for a skill that is created from today's three signals. The new rule holds for a new version of a skill that exists, and for everything the new triggers propose.
@@ -591,7 +591,7 @@ Each check is a script. None of them asks a model.
 
 1. **A fixed charter.** The row of a lens in the roster is its charter: the question and what to look for (`plugin/skills/panel/rosters.md:9-27`). A person wrote it, and no loop changes it. A lesson may sharpen a lens inside its charter and may never widen it.
 2. **Its own evidence.** The draft of a proposal for a lens reads the findings file of that lens and nothing of another lens.
-3. **A check of distance.** The gate compares the words of a lens's lessons with the charter and the lessons of every other lens of its roster, by the measure the code has for "the same pattern" (`plugin/hooks/lib/learned.mjs:263-268`). Above a share of 0.3 the proposal fails. The number is a starting value, set again after 30 days of the ledger (decision 7).
+3. **A check of distance.** The gate compares the words of a lens's lessons with the charter and the lessons of every other lens of its roster, by the measure the code has for "the same pattern" (`plugin/hooks/lib/learned-checks.ts:278-286`). Above a share of 0.3 the proposal fails. The number is a starting value, set again after 30 days of the ledger (decision 7).
 4. **No poaching.** On the planted documents a lens may not find more of the faults tagged for other lenses than it did before the change.
 5. **No ranking.** Lenses are chosen for a document by fit (`plugin/skills/panel/SKILL.md:32`), and never by score. A lens with few picks is not dropped. Otherwise the panel would end with five copies of the lens the person agrees with most.
 6. **Each alone.** One proposal for one lens. No proposal changes two lenses.

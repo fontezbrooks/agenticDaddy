@@ -49,10 +49,10 @@ Read from the code on `main` at 67226e8, not from the spec. That is `main` with 
 
 | Code on main | What it does today | Phase 4 |
 |---|---|---|
-| `plugin/memory/index.mjs`, `memory()` | Picks the backend from `AGENTICDADDY_MEMORY` or the `memory_backend` option. An unknown name means `serena`. Builds the backend for one folder: `project` scope is that folder's repo | Exports the list of backend names, so `migrate` can refuse an unknown `--to` instead of falling back to Serena (T9) |
-| `plugin/memory/store.mjs`, `fileStore()` and `backend()` | The six functions over a folder of Markdown files. `search` returns one hit per memory that holds every word. `list` returns every key in the folder | No change. `remember`, `note --save`, `search` and `migrate` call only the six functions |
-| `plugin/memory/backends/serena.mjs` | `project` scope is `<repo>/.serena/memories/` when the worktree or the main checkout has a `.serena` folder, else `~/.serena/memories/global/ad/projects/<project>/`. Writes only under `ad/`. Reads and lists everything. The global scope hides `ad/projects/` | No change. Its files in a repo show in `git status` (question 1, answer A). The adapter says where each scope keeps its `ad/` keys, so `ad.mjs changed` can leave them out (T3) |
-| `plugin/memory/backends/files.mjs` | The same Markdown under `~/.claude/agenticdaddy/memory/` | No change. It is the other end of every `migrate` test |
+| `plugin/memory/index.ts`, `memory()` | Picks the backend from `AGENTICDADDY_MEMORY` or the `memory_backend` option. An unknown name means `serena`. Builds the backend for one folder: `project` scope is that folder's repo | Exports the list of backend names, so `migrate` can refuse an unknown `--to` instead of falling back to Serena (T9) |
+| `plugin/memory/store.ts`, `fileStore()` and `backend()` | The six functions over a folder of Markdown files. `search` returns one hit per memory that holds every word. `list` returns every key in the folder | No change. `remember`, `note --save`, `search` and `migrate` call only the six functions |
+| `plugin/memory/backends/serena.ts` | `project` scope is `<repo>/.serena/memories/` when the worktree or the main checkout has a `.serena` folder, else `~/.serena/memories/global/ad/projects/<project>/`. Writes only under `ad/`. Reads and lists everything. The global scope hides `ad/projects/` | No change. Its files in a repo show in `git status` (question 1, answer A). The adapter says where each scope keeps its `ad/` keys, so `ad.mjs changed` can leave them out (T3) |
+| `plugin/memory/backends/files.ts` | The same Markdown under `~/.claude/agenticdaddy/memory/` | No change. It is the other end of every `migrate` test |
 | `plugin/tests/memory-contract.test.mjs` | One contract, run on both backends | Gets the `migrate` case that phase 1 left for phase 4 (T10) |
 | `plugin/hooks/rules/load.mjs`, `fromMemory()` | At `startup`, `resume` and `clear`: prints the handoff (`ad/handoff`, up to 1,200 characters) and the names of this project's memories | Prints the summary once, not twice. Its parts are exported for `ad.mjs load` (T5, T6) |
 | `plugin/hooks/rules/load.mjs`, `rules()` | Seven working rules, and since PR 7 the two stack rules and a line about bun. None says what to do when the person says "remember this" | One more line names `ad.mjs remember` (T5) |
@@ -288,7 +288,7 @@ Fontez answered the two questions on 2026-12-14, after the plan was merged. Ques
 - [x] T3 A memory file shows in `git status`, and is never staged (question 1, answer A)
   Goal: in a repo with a `.serena/` folder the handoff and the notes are untracked files. The plugin leaves them visible, writes nothing inside a `.git` folder, and never offers one for a commit.
   Size: small
-  Files: `plugin/memory/store.mjs`, `plugin/memory/backends/serena.mjs`, `plugin/bin/commands/changed.mjs`, `plugin/tests/ad-changed.test.mjs`, `plugin/tests/memory-serena.test.mjs`, `README.md`
+  Files: `plugin/memory/store.ts`, `plugin/memory/backends/serena.ts`, `plugin/bin/commands/changed.mjs`, `plugin/tests/ad-changed.test.mjs`, `plugin/tests/memory-serena.test.mjs`, `README.md`
   Change: the adapter says where each scope keeps its keys under `ad/`. It is a folder path, not a seventh function. `ad.mjs changed` asks for the project scope's folder. When that folder is inside the worktree, every path under it is left out of all the groups, and `--stage` refuses one that is named. No line goes into `.git/info/exclude`, and no backend writes inside a `.git` folder. The memories of a person, outside `ad/`, are listed as before. The README and the `save` skill say that the files show up, and how to ignore them: the line `.serena/memories/ad/` in `.gitignore` or in `.git/info/exclude`.
   Test: new Catches: `/ad:git` offering a handoff or a note for a commit in a team's repo. The plugin writing an ignore line into `.git/info/exclude`, which Fontez ruled out.
   Red first, each in a real repo from `gitRepo()` with a `.serena/` folder: "the plugin's memory files show in git status, and changed lists them in no group", "--stage stages the session's file and no memory file", "--stage with a memory file named exits 1 and stages nothing", "a memory file this session's edit tool wrote is not listed and not staged", "in a repo with no Serena folder, nothing is left out". In `memory-serena.test.mjs`: "a save in a repo with .serena writes nothing inside .git, and the file shows as untracked", "a save from a linked worktree writes nothing inside the shared .git folder".
@@ -372,7 +372,7 @@ Fontez answered the two questions on 2026-12-14, after the plan was merged. Ques
 - [x] T9 `ad.mjs memory migrate`: the dry run
   Goal: show exactly what a migration would copy, and write nothing (plugin spec 8.1, and the section above).
   Size: small
-  Files: `plugin/memory/index.mjs`, `plugin/memory/migrate.mjs` (new), `plugin/bin/commands/memory.mjs`, `plugin/tests/ad-memory.test.mjs`
+  Files: `plugin/memory/index.ts`, `plugin/memory/migrate.ts` (new), `plugin/bin/commands/memory.mjs`, `plugin/tests/ad-memory.test.mjs`
   Change:
   - `index.mjs` exports the list of backend names.
   - `migrate.mjs` has one function that takes two backends and the scopes, and returns the plan: for each key under `ad/` in the source, the scope, the key, the size, a SHA-256 of the text, and `copy`, `same` or `differs`. It also returns how many keys outside `ad/` it passed over. It calls only `list`, `load` and `health`.
@@ -387,7 +387,7 @@ Fontez answered the two questions on 2026-12-14, after the plan was merged. Ques
 - [x] T10 `ad.mjs memory migrate --apply`
   Goal: copy what the dry run showed, and nothing else (plugin spec 8.1 and 13).
   Size: small
-  Files: `plugin/memory/migrate.mjs`, `plugin/bin/commands/memory.mjs`, `plugin/tests/ad-memory.test.mjs`, `plugin/tests/memory-contract.test.mjs`
+  Files: `plugin/memory/migrate.ts`, `plugin/bin/commands/memory.mjs`, `plugin/tests/ad-memory.test.mjs`, `plugin/tests/memory-contract.test.mjs`
   Change:
   - `--apply <id>` builds the plan again. A different id exits 1 and writes nothing.
   - It refuses in a bot or headless session, and when the target's `health()` is not ok. Both exit 1 before any key is written.

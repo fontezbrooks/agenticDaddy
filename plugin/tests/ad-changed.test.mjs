@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { rmSync, mkdirSync, symlinkSync } from 'node:fs';
-import { memory } from '../memory/index.mjs';
+import { memory } from '../memory/index.ts';
 import { ad, dispatch, fixture, git, gitRepo, tmp, write, writeState, SESSION } from './helpers.mjs';
 
 const editEvent = fixture('PostToolUse/edit.json');

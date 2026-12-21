@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { existsSync, readFileSync, readdirSync, utimesSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { tmp, write, dispatch, fixture, gitRepo, readState, writeState, SESSION } from './helpers.mjs';
-import { writeLearn } from '../hooks/lib/learned.mjs';
+import { writeLearn } from '../hooks/lib/learn-state.ts';
 import { debugging, research, correction, accepted, plain, lines } from './stretches.mjs';
 
 const STUB = join(import.meta.dirname, 'fixtures', 'claude-stubs', 'reply.mjs');

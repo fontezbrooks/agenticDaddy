@@ -4,8 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { overlap } from '../hooks/lib/overlap.mjs';
-import { saveLearned, switchSkill, skillsDir } from '../hooks/lib/learned.mjs';
+import { overlap } from '../hooks/lib/overlap.ts';
+import { saveLearned, switchSkill, skillsDir } from '../hooks/lib/learned.ts';
 import { tmp, write, snapshot } from './helpers.mjs';
 
 const FIELDS = {

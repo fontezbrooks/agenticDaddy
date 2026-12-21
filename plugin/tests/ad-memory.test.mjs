@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { join, basename } from 'node:path';
 import { existsSync, rmSync, readFileSync, readdirSync, mkdirSync, chmodSync } from 'node:fs';
 import { buildRecord } from '../hooks/lib/record.ts';
-import { memory } from '../memory/index.mjs';
+import { memory } from '../memory/index.ts';
 import { ad, gitRepo, tmp, write, writeState, snapshot } from './helpers.mjs';
 
 export const BACKENDS = ['files', 'serena'];

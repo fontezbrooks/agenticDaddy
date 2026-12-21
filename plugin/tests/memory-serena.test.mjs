@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join, basename } from 'node:path';
 import { existsSync, readFileSync, chmodSync, mkdirSync } from 'node:fs';
-import { memory } from '../memory/index.mjs';
+import { memory } from '../memory/index.ts';
 import { gitRepo, git, tmp, write, snapshot } from './helpers.mjs';
 
 async function open({ serenaFolder }) {

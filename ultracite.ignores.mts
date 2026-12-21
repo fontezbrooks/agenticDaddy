@@ -11,7 +11,7 @@ export const ignores = [
   "plugin/**/*.{md,json,jsonl}",
   ".claude-plugin/marketplace.json",
 
-  // Recorded plans. Their format is one field per line (plugin/hooks/lib/plans.mjs
+  // Recorded plans. Their format is one field per line (plugin/hooks/lib/plans.ts
   // reads it so), and the formatter would join the fields into one paragraph.
   "docs/plans/*.md",
 

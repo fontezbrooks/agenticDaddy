@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join, basename } from 'node:path';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { memory } from '../memory/index.mjs';
+import { memory } from '../memory/index.ts';
 import { ad, folderOf, gitRepo, tmp, write } from './helpers.mjs';
 
 const FILES = { AGENTICDADDY_MEMORY: 'files' };

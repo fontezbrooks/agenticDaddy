@@ -5,7 +5,7 @@
 // this process before it writes anything.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { parsePlan, setFront } from '../../hooks/lib/plans.mjs';
+import { parsePlan, setFront } from '../../hooks/lib/plans.ts';
 import { writeAtomic } from '../../hooks/lib/state.ts';
 import { recordCheck } from '../../hooks/lib/checks.ts';
 import { reasonToRefuseCheck } from '../../hooks/rules/guard.mjs';

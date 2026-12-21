@@ -2,8 +2,8 @@
 // name here without knowing which backend is in use. list and load read any memory in the
 // store, the person's own included. Nothing in this file writes one, except migrate --apply.
 import { join } from 'node:path';
-import { memory, BACKENDS } from '../../memory/index.mjs';
-import { plan, apply, SCOPES } from '../../memory/migrate.mjs';
+import { memory, BACKENDS } from '../../memory/index.ts';
+import { plan, apply, SCOPES } from '../../memory/migrate.ts';
 import { root, sessionKind, writeAtomic } from '../../hooks/lib/state.ts';
 import { readRecords, projectWorktrees } from './records.mjs';
 import { context, refuse, UsageError, EXIT } from './context.mjs';
