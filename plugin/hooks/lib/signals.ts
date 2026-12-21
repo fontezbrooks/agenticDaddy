@@ -12,7 +12,7 @@
 // Kelvin sign (U+212A) matches k, so a pattern would match text it does not match today.
 import { at, isRecord } from "./read.ts";
 import type { UnknownRecord } from "./read.ts";
-import { parts, words } from "./shell.ts";
+import { commandOf, parts } from "./shell.ts";
 import { typedText } from "./transcript.ts";
 
 const FAILURES = 3;
@@ -105,10 +105,11 @@ const lastPart = (path: string): string =>
   path.slice(path.lastIndexOf("/") + 1);
 
 // The check a command runs, as "node --test" or "npx tsc": its first program that is not
-// plumbing, with its first argument. Null when there is none.
+// plumbing, with its first argument. Read past timeout, env and the other wrappers in front, so
+// "timeout 600 npm test" is the same check as "npm test". Null when there is none.
 const checkOf = (command: string): string | null => {
   for (const { text } of parts(command.replaceAll(HEREDOC, " $<rest>"))) {
-    const [first = "", ...args] = words(text);
+    const [first = "", ...args] = commandOf(text).words;
     const program = lastPart(first);
     if (!PROGRAM.test(program) || PLUMBING.has(program)) {
       continue;
