@@ -445,10 +445,12 @@ test("rm -rf of a temp folder itself is denied, and of a folder inside it is not
 });
 
 // Catches: the same, reached by a cd first: the folder the shell stands in is the temp folder.
+// Only /tmp, which every system has: a cd to a folder that is not there (/private/tmp on Linux)
+// leaves the shell in the project, where rm -rf ./ is allowed.
 test("a cd into a temp folder, then rm -rf of the temp folder itself, is denied", () => {
   for (const command of [
     "cd /tmp && rm -rf .",
-    "cd /private/tmp && rm -rf ./",
+    "cd /tmp && rm -rf ./",
     "cd /tmp; rm -rf /tmp",
   ]) {
     assert.equal(guard(command).allowed, false, command);
