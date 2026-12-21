@@ -9,7 +9,7 @@ import { root } from '../../hooks/lib/state.ts';
 import { readLog, logPath, spentThisMonth, monthLimit } from '../../hooks/lib/learn-state.ts';
 import { memory } from '../../memory/index.ts';
 import { fileStore } from '../../memory/store.ts';
-import { context, UsageError, EXIT } from './context.mjs';
+import { context, UsageError, EXIT } from './context.ts';
 
 const PLUGIN_ROOT = join(import.meta.dirname, '..', '..');
 const KEY = 'ad@agenticdaddy';

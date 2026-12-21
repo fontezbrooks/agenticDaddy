@@ -69,7 +69,7 @@ Read from the code on `main` at 93d68b6, not from the spec. That is `main` with 
 | `plugin/hooks/rules/load.ts` | Rules, verbs, the last record, the handoff, the memory names, the plan line. No learned line | Up to five learned skills, each new one named once, and the failure line (T9) |
 | `plugin/hooks/rules/load.ts`, `verbs()` | One `/ad:` line per skill folder | No change. `/ad:learn` appears by itself |
 | `plugin/bin/ad.mjs` | Routes twelve commands. Its header says "Phase 5 adds learn" | Adds `learn`, in `commands/learn.mjs` (T5, T6) |
-| `plugin/bin/commands/records.mjs`, `readRecords()` | Every record on the machine, newest first | `learn list` and the 90-day rule count uses from it (T6) |
+| `plugin/bin/commands/records.ts`, `readRecords()` | Every record on the machine, newest first | `learn list` and the 90-day rule count uses from it (T6) |
 | `plugin/bin/commands/memory.mjs`, `migrate --apply` | Refused in a bot or headless session. A dry run is the default, and `--apply` takes the id the dry run printed | No change. `learn import` would have followed this shape. It is dropped (question 1) |
 | `plugin/tests/helpers.mjs`, `env()` | A clean environment with a temporary `HOME` | Also points `AGENTICDADDY_CLAUDE` at a stub that exits 97 (T4) |
 | `plugin/tests/cost.mjs` | Times ten dispatcher cases | Gets a `PreCompact` case and keeps the `SessionEnd` case, both with the rule on (T7) |
@@ -483,7 +483,7 @@ All six come before any task. They use a throwaway plugin in a scratch folder, n
 - [x] T9 `load` names learned skills
   Goal: the session knows which learned skills exist, hears about each new one once, and hears when learning is broken (plugin spec 10.4, 10.6, 11 addition 5).
   Size: small
-  Files: `plugin/hooks/rules/load.ts`, `plugin/bin/commands/load.mjs`, `plugin/tests/load.test.mjs`, `plugin/tests/ad-load.test.mjs`
+  Files: `plugin/hooks/rules/load.ts`, `plugin/bin/commands/load.ts`, `plugin/tests/load.test.mjs`, `plugin/tests/ad-load.test.mjs`
   Change:
   - At `startup`, `resume` and `clear`: a block of at most five lines and 700 characters. Skills scoped to this project first, then global ones, newest first.
   - In an attended session, each name in `learned-new/` is printed first as "New learned skill", with its path and `/ad:learn forget <name>`. Then the file of each printed name is removed, and no other. A name whose skill folder is gone is removed without a line.

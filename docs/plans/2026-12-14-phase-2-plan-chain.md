@@ -149,7 +149,7 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
 - [x] T2 `ad.mjs plan new`, `plan status`, `plan abandon`
   Goal: the only way a plan file is written, and the text `implement` opens with.
   Size: small
-  Files: `plugin/bin/ad.mjs`, `plugin/bin/commands/plan.mjs` (new), `plugin/tests/ad-plan.test.mjs` (new), `plugin/tests/ad-cli.test.mjs`
+  Files: `plugin/bin/ad.mjs`, `plugin/bin/commands/plan.ts` (new), `plugin/tests/ad-plan.test.mjs` (new), `plugin/tests/ad-cli.test.mjs`
   Change:
   - `plan new --size small|standard|large [--design <path>]` reads the body (title, goal, constraints, tasks) from standard input. It runs `validatePlan`. With any problem it prints each one, writes nothing and exits 1. Otherwise it writes the front matter itself: `status`, `approved`, `size`, `worktree`, `branch` (from `gitInfo` of the working folder) and `design`, one field per line. The file is `~/.claude/agenticdaddy/plans/<project>/<date>-<slug>.md`, with the slug made from the title and a number added if the name is taken. It always writes the `approved:` line, empty for a draft, and a `Rulings:` heading at the end.
   - Status on creation: `approved, by: size` for a small plan. `approved, by: unattended` when the session kind is `bot` or `headless` (plugin spec 11). Otherwise `draft`.
@@ -166,7 +166,7 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
 - [x] T3 `ad.mjs red` and `ad.mjs done`
   Goal: the two hard checks. A box is ticked only by a script that ran the check, and a new test is ticked only after a recorded failing run (plugin spec 6.5, 6.7).
   Size: small
-  Files: `plugin/bin/ad.mjs`, `plugin/bin/commands/run.mjs` (new), `plugin/hooks/lib/checks.ts` (new), `plugin/hooks/rules/edits.ts`, `plugin/tests/ad-run.test.mjs` (new), `plugin/tests/edits-verify.test.mjs`
+  Files: `plugin/bin/ad.mjs`, `plugin/bin/commands/run.ts` (new), `plugin/hooks/lib/checks.ts` (new), `plugin/hooks/rules/edits.ts`, `plugin/tests/ad-run.test.mjs` (new), `plugin/tests/edits-verify.test.mjs`
   Change:
   - Both commands find the plan and the task, refuse an unknown task, and refuse when the plan's status is not `approved`. Both run the task's `Check` with `sh -c` in the plan's worktree, print all of its output, and keep the last line that is not empty (masked, cut at 200 characters).
   - `red T1`: the check must exit non-zero. Then it writes `  Red: <time> exit <n> <last line>` under the task, replacing an older `Red:` line, and exits 0. If the check exits 0 it writes nothing, says "the check passes before the change, so this test catches nothing yet", and exits 1.
@@ -182,7 +182,7 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
 - [x] T4 `ad.mjs note`
   Goal: rulings and notes that survive compaction and reach the record (plugin spec 6.5, 6.8).
   Size: small
-  Files: `plugin/bin/ad.mjs`, `plugin/bin/commands/note.mjs` (new), `plugin/tests/ad-note.test.mjs` (new)
+  Files: `plugin/bin/ad.mjs`, `plugin/bin/commands/note.ts` (new), `plugin/tests/ad-note.test.mjs` (new)
   Change: `note "<text>"` appends to `notes` in the session state. `note --tried "<text>"` does the same with the prefix `tried: `. `note --ruling "<text>"` appends to `rulings` in the state, and to the `Rulings:` section of the active plan as `- <time> <text>`. The `implement` skill gives the text its shape: what, why, cost if wrong. Text is masked, made one line and cut at 300 characters. The state keeps the newest 30 notes and 50 rulings, because `load` reprints every note after compaction. Empty text exits 2. With no session id, a ruling still goes into the plan, and a plain note exits 1 and says there is no session.
   Test: new Catches: a ruling that reaches the state and not the plan, so it is gone in the next session. Notes growing without limit, which would make every compaction reprint all of them.
   Red first: "a ruling appears in the state and under Rulings: in the plan", "a ruling with no plan goes to the state only and exits 0", "a note appears in the output of load after compaction" (run the dispatcher with a `compact` event), "tried: is added by --tried", "the 31st note drops the oldest", "a token in a note is masked", "a note with a newline is stored as one line", "note with no text exits 2".
@@ -313,7 +313,7 @@ Recorded 2026-12-14, while building on branch `feat/phase-2-plan-chain`. Claude 
 - **The `verify` hook keeps one stop note and replaces it** (T4, review focus). Before, each stop with unchecked edits added a note, and 30 of them would have pushed every real note out of the list.
 - **`edits` skips `ad.mjs` per command segment.** `ad.mjs note x && npm test` still counts `npm test`.
 - **The `verify` skill also opens with `ad.mjs plan status`,** not only `implement`. Why: `/ad:verify` in a fresh session must find the plan that was just finished, and that call is what puts the plan into the session record (T11, point 6).
-- **One file the plan did not list: `plugin/bin/commands/context.mjs`.** It holds what `plan`, `red`, `done` and `note` share: arguments, the session, the worktree and which plan a command means.
+- **One file the plan did not list: `plugin/bin/commands/context.ts`.** It holds what `plan`, `red`, `done` and `note` share: arguments, the session, the worktree and which plan a command means.
 - **`claude plugin validate` passes with two notes.** claude.ai refuses a plugin with a `bin/` folder, though Claude Code loads it (this plugin is installed from a local marketplace, phase 8). The repo README is too short for the plugin directory (phase 7).
 - **T11, the done-when check, on 2026-12-14.** In a scratch repo (`ad-scratch-p2`, one source file, `node --test`), with `claude -p --plugin-dir ./plugin` and `AGENTICDADDY_KIND=attended`. ecc's hooks were on.
   1. `/ad:plan add a slugify function with a test. Make it more than three tasks.` wrote `plans/ad-scratch-p2/2026-12-14-add-slugify-to-the-string-helpers.md`: `status: draft`, an empty `approved:` line, four tasks, three of them `Test: new` with `Catches` filled. `git status` in the repo was empty.

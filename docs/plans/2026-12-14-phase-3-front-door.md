@@ -52,9 +52,9 @@ Read from the code on `main` at ced9238, not from the spec. Claude Code on this 
 | `plugin/hooks/lib/record.ts`, `buildRecord()` | Keeps the first 1,000 characters of the last assistant message | Keeps the "Landed" block whole when the message has one (T1) |
 | `plugin/hooks/rules/edits.ts`, `recordEdit()` | Adds a path to `changed` and sets `unverified`, but only for a file in a git repo that is not `.md` or `.txt` | Also adds every edited path in a git repo to a new list, `edited`. `changed` and `unverified` keep their meaning, because the `verify` rule reads them (T2) |
 | `plugin/hooks/rules/edits.ts`, `projectChecks()` | Reads `checks` from `.agenticdaddy.json` | A second reader beside it reads `designDir` from the same file (T3) |
-| `plugin/bin/commands/note.mjs` | Writes notes, `tried:` notes and rulings. Nothing prints them | `note --list [--tried]` prints them (T4) |
+| `plugin/bin/commands/note.ts` | Writes notes, `tried:` notes and rulings. Nothing prints them | `note --list [--tried]` prints them (T4) |
 | `plugin/hooks/rules/verb.ts` | Logs each typed `/ad:` verb. Stamps approval for a bare `/ad:implement` | Also sets a grant when the verb is `task`, and removes it when any other verb is typed (T5) |
-| `plugin/bin/commands/plan.mjs`, `create()` | Approves a plan `by: size` (small) or `by: unattended` (bot or headless session). Anything else is a draft | Also approves one standard plan `by: task` when the grant is set, and uses the grant up (T5) |
+| `plugin/bin/commands/plan.ts`, `create()` | Approves a plan `by: size` (small) or `by: unattended` (bot or headless session). Anything else is a draft | Also approves one standard plan `by: task` when the grant is set, and uses the grant up (T5) |
 | `plugin/hooks/rules/save.ts` | Writes the record at every Stop. It never writes the state | Removes the grant at Stop, after the record is written (T5) |
 | `plugin/hooks/rules/load.ts`, `verbs()` | Prints one `/ad:` line per skill folder | No change. The five new skills appear by themselves |
 | `plugin/hooks/rules/load.ts` | Prints the last record for this worktree at `startup`, `resume` and `clear`, wrapped as history | No change. This is the "load" of the loop |
@@ -187,7 +187,7 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
 - [x] T3 `ad.mjs changed`
   Goal: one command that says what this session changed, and stages exactly that (plugin spec 6.10).
   Size: small
-  Files: `plugin/bin/ad.mjs`, `plugin/bin/commands/changed.mjs` (new), `plugin/hooks/rules/edits.ts`, `plugin/tests/ad-changed.test.mjs` (new), `plugin/tests/ad-cli.test.mjs`
+  Files: `plugin/bin/ad.mjs`, `plugin/bin/commands/changed.ts` (new), `plugin/hooks/rules/edits.ts`, `plugin/tests/ad-changed.test.mjs` (new), `plugin/tests/ad-cli.test.mjs`
   Change:
   - `changed` reads `edited` from the session state and keeps the paths under this worktree. It runs one `git status --porcelain -z --untracked-files=all` in the worktree and keeps only the paths git reports. So a file that was edited and then committed, or edited back, is not listed.
   - It prints up to five groups, each left out when empty: "Changed this session" (path and what git says: modified, new, deleted, renamed). "Design docs written this session, not staged unless named" (a session path under the design folder that git reports as untracked. See answer 3). "Also changed in this worktree, not by this session's edit tools". "Already staged before this command". "Checks this session", with each command and its exit code, and one line "Unverified: files changed and no check has passed since." when the state says so.
@@ -203,7 +203,7 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
 - [x] T4 `ad.mjs note --list`
   Goal: `troubleshoot` opens with what was already tried (plugin spec 6.8).
   Size: trivial
-  Files: `plugin/bin/commands/note.mjs`, `plugin/tests/ad-note.test.mjs`
+  Files: `plugin/bin/commands/note.ts`, `plugin/tests/ad-note.test.mjs`
   Change: `note --list` prints `Notes:` and one line per note in the session state. `note --list --tried` prints `Tried:` and only the notes that `--tried` wrote, without their prefix. With none, or with no session, it prints `Notes: none` or `Tried: none`. It exits 0 in every one of those cases. `--list` with text after it, or with `--ruling`, exits 2.
   Test: new Catches: `troubleshoot` opening with "Shell command failed" in a session that has no notes yet. A plain note printed as something that was tried.
   Red first: "--list --tried prints only the tried notes, oldest first", "--list prints every note", "--list --tried with no notes prints Tried: none and exits 0", "--list with no session id prints Notes: none and exits 0", "--list with text exits 2 and stores nothing", "the verify rule's stop note is not printed by --list --tried".
@@ -213,7 +213,7 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
 - [x] T5 A typed `/ad:task` approves one standard plan
   Goal: plugin spec 6.9, "the task itself is the approval", as a fact a hook wrote.
   Size: small
-  Files: `plugin/hooks/lib/state.ts`, `plugin/hooks/rules/verb.ts`, `plugin/bin/commands/plan.mjs`, `plugin/hooks/rules/save.ts`, `plugin/tests/ad-plan.test.mjs`, `plugin/tests/verb-save.test.mjs`
+  Files: `plugin/hooks/lib/state.ts`, `plugin/hooks/rules/verb.ts`, `plugin/bin/commands/plan.ts`, `plugin/hooks/rules/save.ts`, `plugin/tests/ad-plan.test.mjs`, `plugin/tests/verb-save.test.mjs`
   Change:
   - The state gets one more field, `taskGrant`, empty by default.
   - `verb`: a typed `/ad:task` sets `taskGrant` to the time. Any other typed `/ad:` verb sets it back to empty.

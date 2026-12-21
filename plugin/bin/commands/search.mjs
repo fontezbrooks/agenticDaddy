@@ -3,8 +3,8 @@
 // A straight scan with Node. ponytail: no index. Plugin spec 9 names Node's built-in SQLite
 // with full-text search as the upgrade when one search takes over a second.
 import { memory } from '../../memory/index.ts';
-import { readRecords, projectWorktrees } from './records.mjs';
-import { context, UsageError, EXIT } from './context.mjs';
+import { readRecords, projectWorktrees } from './records.ts';
+import { context, UsageError, EXIT } from './context.ts';
 
 const SHOWN = 5;
 const LINE_LENGTH = 200;

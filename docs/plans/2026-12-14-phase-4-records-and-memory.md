@@ -61,9 +61,9 @@ Read from the code on `main` at 67226e8, not from the spec. That is `main` with 
 | `plugin/hooks/lib/record.ts`, `buildRecord()` | Prints `## Summary` first, from the state's `summary`, then notes, rulings and the last message | No change to the format. `parseRecord()` is added beside `parseHeader()`, for search (T7) |
 | `plugin/hooks/rules/save.ts` | Writes the record at every Stop and at SessionEnd. Removes headless records older than 30 days. Never writes memory | No change. A test now holds "never writes memory" (T4) |
 | `plugin/hooks/rules/verb.ts` | Logs every typed `/ad:` verb with its words | No change. `note --save` reads that log (T4) |
-| `plugin/bin/commands/note.mjs` | A note is one line of at most 300 characters from the command line | `--save` reads a longer text from standard input (T4) |
+| `plugin/bin/commands/note.ts` | A note is one line of at most 300 characters from the command line | `--save` reads a longer text from standard input (T4) |
 | `plugin/bin/ad.mjs` | Routes `help`, `plan`, `red`, `done`, `note`, `changed`, and since PR 7 `bun` | Adds `remember`, `memory`, `load`, `search`, each in its own file under `commands/` |
-| `plugin/bin/commands/changed.mjs` | Lists what this session changed, from the state and from git | Leaves the plugin's memory files out of every group and never stages one (T3). The `save` skill opens with it (T11) |
+| `plugin/bin/commands/changed.ts` | Lists what this session changed, from the state and from git | Leaves the plugin's memory files out of every group and never stages one (T3). The `save` skill opens with it (T11) |
 | `plugin/skills/implement/SKILL.md`, rule 5 | With no plan, writes one "from this conversation or from the Landed block in the last session record" | Reads the summary first, then the block (T12) |
 | `plugin/skills/verify/SKILL.md` and `git/SKILL.md`, stop lines | Say `/ad:save` "arrives in a later version" | Name `/ad:save` plainly (T12) |
 | `plugin/tests/skills.test.mjs` | A table of the skills that open with a command | Gets the `save` row (T11) |
@@ -259,7 +259,7 @@ Fontez answered the two questions on 2026-12-14, after the plan was merged. Ques
 - [x] T1 `ad.mjs remember`
   Goal: one command keeps a note the person asked to keep (plugin spec 8.3).
   Size: small
-  Files: `plugin/bin/ad.mjs`, `plugin/bin/commands/remember.mjs` (new), `plugin/tests/ad-remember.test.mjs` (new), `plugin/tests/ad-cli.test.mjs`
+  Files: `plugin/bin/ad.mjs`, `plugin/bin/commands/remember.ts` (new), `plugin/tests/ad-remember.test.mjs` (new), `plugin/tests/ad-cli.test.mjs`
   Change:
   - `remember "<text>"` takes the text from the words after the command. With none, it reads standard input, so a note of several lines can come in a heredoc. No text at all is a usage error.
   - `--global` writes to the global scope. Without it the note belongs to this project.
@@ -288,7 +288,7 @@ Fontez answered the two questions on 2026-12-14, after the plan was merged. Ques
 - [x] T3 A memory file shows in `git status`, and is never staged (question 1, answer A)
   Goal: in a repo with a `.serena/` folder the handoff and the notes are untracked files. The plugin leaves them visible, writes nothing inside a `.git` folder, and never offers one for a commit.
   Size: small
-  Files: `plugin/memory/store.ts`, `plugin/memory/backends/serena.ts`, `plugin/bin/commands/changed.mjs`, `plugin/tests/ad-changed.test.mjs`, `plugin/tests/memory-serena.test.mjs`, `README.md`
+  Files: `plugin/memory/store.ts`, `plugin/memory/backends/serena.ts`, `plugin/bin/commands/changed.ts`, `plugin/tests/ad-changed.test.mjs`, `plugin/tests/memory-serena.test.mjs`, `README.md`
   Change: the adapter says where each scope keeps its keys under `ad/`. It is a folder path, not a seventh function. `ad.mjs changed` asks for the project scope's folder. When that folder is inside the worktree, every path under it is left out of all the groups, and `--stage` refuses one that is named. No line goes into `.git/info/exclude`, and no backend writes inside a `.git` folder. The memories of a person, outside `ad/`, are listed as before. The README and the `save` skill say that the files show up, and how to ignore them: the line `.serena/memories/ad/` in `.gitignore` or in `.git/info/exclude`.
   Test: new Catches: `/ad:git` offering a handoff or a note for a commit in a team's repo. The plugin writing an ignore line into `.git/info/exclude`, which Fontez ruled out.
   Red first, each in a real repo from `gitRepo()` with a `.serena/` folder: "the plugin's memory files show in git status, and changed lists them in no group", "--stage stages the session's file and no memory file", "--stage with a memory file named exits 1 and stages nothing", "a memory file this session's edit tool wrote is not listed and not staged", "in a repo with no Serena folder, nothing is left out". In `memory-serena.test.mjs`: "a save in a repo with .serena writes nothing inside .git, and the file shows as untracked", "a save from a linked worktree writes nothing inside the shared .git folder".
@@ -298,7 +298,7 @@ Fontez answered the two questions on 2026-12-14, after the plan was merged. Ques
 - [x] T4 `ad.mjs note --save`
   Goal: the summary reaches the session record and becomes the project's handoff (plugin spec 6.11, 8.4).
   Size: small
-  Files: `plugin/bin/commands/note.mjs`, `plugin/tests/ad-note.test.mjs`, `plugin/tests/verb-save.test.mjs`
+  Files: `plugin/bin/commands/note.ts`, `plugin/tests/ad-note.test.mjs`, `plugin/tests/verb-save.test.mjs`
   Change:
   - `note --save` reads the text from standard input. `--save` with words after it, or with `--ruling`, `--tried` or `--list`, exits 2. An empty text exits 2.
   - It refuses, exits 1 and writes nothing when there is no session, when the newest typed verb in the session state is not `save`, or when the text is over 1,000 characters. Each refusal says why in one line.
@@ -327,7 +327,7 @@ Fontez answered the two questions on 2026-12-14, after the plan was merged. Ques
 - [x] T6 `ad.mjs load`
   Goal: `/ad:load` shows the last record and the handoff on request (plugin spec 6.11).
   Size: small
-  Files: `plugin/bin/ad.mjs`, `plugin/bin/commands/load.mjs` (new), `plugin/tests/ad-load.test.mjs` (new), `plugin/tests/ad-cli.test.mjs`
+  Files: `plugin/bin/ad.mjs`, `plugin/bin/commands/load.ts` (new), `plugin/tests/ad-load.test.mjs` (new), `plugin/tests/ad-cli.test.mjs`
   Change: `ad.mjs load` prints, for this worktree: the last record inside the same "historical reference" wrapper the hook uses, the handoff, the names of this project's memories and the plan line. It uses the functions T5 exported. It prints the record whole, up to 8,000 characters for the whole output, because it is asked for and not injected. With no record it prints `Record: none`. It exits 0 whenever it can print, with or without a session id, in or outside a git repo.
   Test: new Catches: `/ad:load` showing another worktree's record. The record printed with no wrapper, so that a command named in it is run again.
   Red first: "prints this worktree's record inside the wrapper, the handoff, the memory names and the plan line", "a record from another worktree of the same repo is not printed", "with no record and no memory it prints Record: none and exits 0", "a record of 10,000 characters is cut, with a line that says so", "it works with no session id", "a failing memory backend still prints the record", "help lists load".
