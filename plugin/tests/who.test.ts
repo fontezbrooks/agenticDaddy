@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 // Tests for the who rule (UserPromptSubmit), through the dispatcher and the real CLI: an Orca
@@ -49,13 +50,13 @@ const start = (home: string, source = "startup", extra: Vars = ORCA) =>
     extra
   ).stdout;
 // `turn` is the prompt_id. Each prompt starts a turn of its own unless a test names one. Null leaves it out.
-let turns = 0;
+// A random id, not a count kept between tests: no test depends on what ran before it.
 const prompt = (
   home: string,
   text: string,
   {
     extra = ORCA,
-    turn = `turn-${(turns += 1)}`,
+    turn = `turn-${randomUUID()}`,
     more = {},
   }: { extra?: Vars; turn?: string | null; more?: Fields | undefined } = {}
 ) => {
