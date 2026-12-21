@@ -76,6 +76,11 @@ const COMMANDS: Readonly<Record<string, Command>> = {
       "overlap | save [--project] | list | disable <name> | enable <name>. Compare a pattern with what exists, save it as a learned skill, list the learned skills, or switch one off or on again.",
     file: "learn.ts",
   },
+  fresh: {
+    summary:
+      "[--count]. Fetch origin's default branch and fast-forward or merge it into a clean branch, or with --count only count behind and ahead. Always exits 0.",
+    file: "fresh.ts",
+  },
   doctor: {
     summary:
       "Check that the plugin is installed and works here. It changes nothing.",

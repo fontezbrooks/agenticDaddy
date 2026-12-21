@@ -72,6 +72,8 @@ export interface SessionState {
   readonly isEnhancing: boolean;
   // the enhancer carried this turn on past a stop, and verify has not blocked since
   readonly isCarriedOn: boolean;
+  // the fresh rule's line was given, or a verb that runs ad.ts fresh was typed (rules/fresh.ts)
+  readonly isFreshOffered: boolean;
 }
 
 const SESSION_ID = /^[A-Za-z0-9_-]{1,128}$/u;
@@ -103,6 +105,7 @@ const DEFAULTS: SessionState = Object.freeze({
   isEnhancerSent: false,
   isEnhancing: false,
   isCarriedOn: false,
+  isFreshOffered: false,
 });
 
 // The readers of the state file: a field is kept when it has the type the plugin writes, and
@@ -188,6 +191,7 @@ const fromFile = (raw: UnknownRecord): SessionState => ({
   isEnhancerSent: field(raw, "isEnhancerSent", isFlag, DEFAULTS.isEnhancerSent),
   isEnhancing: field(raw, "isEnhancing", isFlag, DEFAULTS.isEnhancing),
   isCarriedOn: field(raw, "isCarriedOn", isFlag, DEFAULTS.isCarriedOn),
+  isFreshOffered: field(raw, "isFreshOffered", isFlag, DEFAULTS.isFreshOffered),
 });
 
 // A folder the plugin keeps its files in. HOME is set in every session; without it there is no

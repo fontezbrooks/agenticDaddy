@@ -23,6 +23,8 @@ const COMPACT = /^\/compact\b/u;
 // At the start of any line: Orca puts its own notes in front of a message.
 const FROM_AN_AGENT =
   /^─{2,} ?From:|^You are working inside Orca, a multi-agent IDE\b/mu;
+// The brief that starts an Orca worker: it opens with this sentence, after Orca's notes.
+const WORKER_BRIEF = /^You are working inside Orca, a multi-agent IDE\b/u;
 const NOTE_START =
   /^\[(?:Orca(?: rules update)?:|Your (?:SOUL|MEMORY)\.md|Your memory\/)/u;
 const [OPEN, CLOSE] = ["<<<\n", "\n>>>"];
@@ -113,3 +115,16 @@ export const writerOf = ({
   const text = typedByPerson(prompt);
   return text === "" || COMPACT.test(text) ? null : "person";
 };
+
+// An Orca worker's brief: writerOf() says null for it, as an agent wrote it, but it starts work like
+// a person's first prompt does. A turn Claude Code starts by itself is never one.
+export const isWorkerBrief = ({
+  prompt,
+  source,
+}: {
+  readonly prompt?: unknown;
+  readonly source?: unknown;
+}): boolean =>
+  typeof prompt === "string" &&
+  !NOT_TYPED.has(source) &&
+  WORKER_BRIEF.test(withoutNotes(prompt));

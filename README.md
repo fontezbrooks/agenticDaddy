@@ -83,8 +83,8 @@ On 17 December 2026 it runs on my Mac in the `observe` profile, `ad.ts doctor` t
 | Profile | What runs |
 | --- | --- |
 | `standard` | Everything |
-| `observe` | Everything, but nothing is stopped and no request is rewritten. What it would have done is in `~/.claude/agenticdaddy/observe.jsonl`. Learning runs for real, and costs |
-| `minimal` | No check at the end of a turn, and no enhancer. Dangerous commands are still stopped |
+| `observe` | Everything, but nothing is stopped, no request is rewritten and `ad.ts fresh` moves no branch. What it would have done is in `~/.claude/agenticdaddy/observe.jsonl`. Learning runs for real, and costs |
+| `minimal` | No check at the end of a turn, no enhancer and no reminder to run `ad.ts fresh`, which only counts there. Dangerous commands are still stopped |
 
 | To | Do this |
 | --- | --- |
@@ -95,7 +95,7 @@ On 17 December 2026 it runs on my Mac in the `observe` profile, `ad.ts doctor` t
 | Switch all of it off for good | `/plugin disable ad@agenticdaddy` |
 | Remove it | `/plugin uninstall ad@agenticdaddy` |
 
-The parts are `load`, `guard`, `edits`, `verify`, `save`, `verb`, `learn`, `tell`, `enhance` and `who`. In every profile a plan's own checks go through the `guard` rules.
+The parts are `load`, `guard`, `edits`, `verify`, `save`, `verb`, `learn`, `tell`, `enhance`, `who` and `fresh`. In every profile a plan's own checks go through the `guard` rules.
 
 After removing it, your files are still there: `~/.claude/agenticdaddy/` (records, plans, repo maps, briefs, logs), the learned skills in `~/.claude/skills/learned-*`, and the memories in `.serena/memories/ad/` or `~/.serena/memories/global/ad/`.
 
@@ -145,6 +145,7 @@ Only you can start `git`, `save` and `rules`. Claude may start the others when t
 | **Prompt enhancer** | Turns a vague request into a full one, and shows it to you ([more](docs/prompt-enhancer.md)). |
 | **Learning** | Turns what a session found into a skill. This is the one part that costs extra: at most $20 a month. Learning stops for the rest of a calendar month before it passes $20 ([more](docs/learning.md)). |
 | **Memory** | `/ad:save` writes a handoff for each branch, and `ad.ts remember` keeps a note ([more](docs/memory-files.md)). |
+| **Fresh branch** | `/ad:task`, `/ad:plan` and `/ad:implement` run `ad.ts fresh` when they load: it fetches `origin`'s default branch and fast-forwards a clean branch, or merges it into one with commits of its own. Changed files, a merge in progress, a conflict or no network: it moves nothing and says why. In other sessions the first prompt gets one line that asks Claude to run it. `/ad:pr` counts how far a pull request is behind with `ad.ts fresh --count`. |
 | **Who is there** | Asks you questions when you are there, and decides by itself when nobody is ([more](docs/who-is-there.md)). |
 
 **Plans and approval:**
@@ -168,6 +169,7 @@ A task is ticked by a script, after the script ran its check. A new test must fa
 - The map of `/ad:index` is written by Claude and saved by `ad.ts index save`, which masks the shape of known keys and refuses a map that is not in the skill's form or is over 6,144 bytes. The look checks its commit, its size, the files it was read from and the shape of known keys, and nothing checks that each line is right. What it saves is not measured.
 - A brief is as good as what Claude found. Nothing checks that a point marked as proven is right, and `/ad:brief check` looks only at what it can reach from where it runs. Whether briefs save follow-ups is not measured.
 - `/ad:pr` needs `gh`, signed in. It is text that Claude follows: no script works out the verdict or counts the rounds. It knows how Codex answers, and reads other review bots as plain reviews. In a session that asks for permission it asks before it reads the threads, because the same `gh` command can also write. In each round it waits about half an hour at most, then says what is still open, and nothing wakes it later.
+- `ad.ts fresh` compares with `origin`'s default branch, also for `/ad:pr` when a pull request goes into another branch. The first-prompt line asks Claude to run it, and nothing checks that it did.
 - A scheduled Orca automation counts as a person unless its prompt starts with one sentence ([Who is there](docs/who-is-there.md)).
 - `plugin/enhancer/chatgpt.md` is there and unused.
 
@@ -213,7 +215,7 @@ node tests/live/run.ts pressure      do the commands hold under pressure, beside
 
 The live tests run in scratch repos. The plugin in them gets a temporary home, `gh` is a stand-in that changes nothing, the real one by its full path finds a made-up token, and `git` refuses `https` and `ssh`. So a run does not reach GitHub with your sign-in unless a command goes around that, for example by unsetting those variables. Run them before a version bump. `node tests/live/run.ts` prints its options.
 
-On 21 December 2026 `bun run test` ran 1,162 tests on Node 22.18.0 and on 26.13.1, three times on each: 1,160 passed, none skipped, and two are `todo`: each names a fault of today that its own pull request fixes. Covered: 99.11% of lines, 91.34% to 91.42% of branches and 98.62% of functions. Each test gets its own temporary `HOME`, so nothing of yours is touched. Each of 20 faults put in on purpose, one at a time, fails at least two tests.
+On 21 December 2026 `bun run test` ran 1,301 tests on Node 22.18.0 and on 26.13.1: 1,299 passed, none skipped, and two are `todo`: each names a fault of today that its own pull request fixes. Covered: 99.16% of lines, 91.56% of branches and 98.66% of functions. Each test gets its own temporary `HOME`, so nothing of yours is touched. Each of 20 faults put in on purpose, one at a time, fails at least two tests.
 
 On every pull request and every push to `main`, [CI](.github/workflows/check.yml) runs `bun run check` and `bun run typecheck` on Node 22.22.2, and the tests on Node 22.18.0, the oldest each supports, and never the live tests. The tests run in two halves at once (`bun run test:part`), and `bun run test:coverage` checks the limits of `bun run test` on the coverage of both together.
 
