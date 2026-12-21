@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { existsSync, readFileSync, readdirSync, mkdirSync, rmSync, renameSync, utimesSync, writeFileSync, chmodSync, symlinkSync, appendFileSync } from 'node:fs';
-import { saveLearned, addToLearned, switchSkill, switchLine, switchedOff, listLearned, readLearn, writeLearn, skillsDir, noticesDir, uses, retireUnused, retireDue, reasonNotToRun, startRun, readLog, spentThisMonth, logPath, ORIGIN } from '../hooks/lib/learned.mjs';
+import { saveLearned, addToLearned, switchSkill, switchLine, switchedOff, listLearned, skillsDir, reasonNotToRun, startRun, ORIGIN } from '../hooks/lib/learned.ts'; import { readLearn, writeLearn, noticesDir, readLog, spentThisMonth, logPath } from '../hooks/lib/learn-state.ts'; import { uses, retireUnused, retireDue } from '../hooks/lib/learned-retire.ts';
 import { tmp, write, snapshot, PLUGIN } from './helpers.mjs';
 
 const SESSION = 'learn-session-1';
@@ -338,7 +338,7 @@ test('a file that fails halfway leaves no temporary file, the old skill and no l
 
 // --- two sessions at the same moment: each save is its own process ---
 
-const LEARNED = join(PLUGIN, 'hooks', 'lib', 'learned.mjs');
+const LEARNED = join(PLUGIN, 'hooks', 'lib', 'learned.ts');
 function saveInProcess(env, fields, session) {
   const code = `import { saveLearned } from ${JSON.stringify(LEARNED)}; console.log(JSON.stringify(saveLearned(JSON.parse(process.argv[1]), { session: process.argv[2], project: 'proj' })));`;
   return new Promise((resolve) => {

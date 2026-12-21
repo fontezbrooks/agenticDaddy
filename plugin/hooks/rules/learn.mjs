@@ -11,7 +11,8 @@ import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { read, update, sessionKind } from '../lib/state.ts';
-import { lockPath, takeLock, releaseLock, readLearn, reasonNotToRun } from '../lib/learned.mjs';
+import { reasonNotToRun } from '../lib/learned.ts';
+import { lockPath, takeLock, releaseLock, readLearn } from '../lib/learn-state.ts';
 import { readFrom } from '../lib/transcript.ts';
 import { signals } from '../lib/signals.ts';
 

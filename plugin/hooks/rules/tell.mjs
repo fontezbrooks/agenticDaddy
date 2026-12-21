@@ -9,7 +9,8 @@
 import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { read, gitInfo, sessionKind } from '../lib/state.ts';
-import { noticesDir, listLearned, switchLine } from '../lib/learned.mjs';
+import { listLearned, switchLine } from '../lib/learned.ts';
+import { noticesDir } from '../lib/learn-state.ts';
 import { writerOf } from '../lib/prompt.ts';
 
 const AT_ONCE = 5;

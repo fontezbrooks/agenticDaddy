@@ -4,8 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
-import { handoffKey } from '../memory/handoff.mjs';
-import { memory, BACKENDS } from '../memory/index.mjs';
+import { handoffKey } from '../memory/handoff.ts';
+import { memory, BACKENDS } from '../memory/index.ts';
 import { ad, body, task, dispatch, fixture, git, gitRepo, tmp, write } from './helpers.mjs';
 
 const on = (branch) => {

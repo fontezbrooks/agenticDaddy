@@ -6,9 +6,9 @@ import { existsSync, readdirSync, readFileSync, unlinkSync, statSync, writeFileS
 import { join } from 'node:path';
 import { read, update, root, gitInfo, project, sessionKind, writeAtomic } from '../lib/state.ts';
 import { readTranscript } from '../lib/transcript.ts';
-import { readPlan } from '../lib/plans.mjs';
+import { readPlan } from '../lib/plans.ts';
 import { buildRecord } from '../lib/record.ts';
-import { readLearn } from '../lib/learned.mjs';
+import { readLearn } from '../lib/learn-state.ts';
 
 const RETENTION_DAYS = 30;
 const DAY_MS = 86400000;

@@ -392,7 +392,7 @@ All six come before any task. They use a throwaway plugin in a scratch folder, n
 - [x] T3 A learned skill on disk: check, write, replace, list
   Goal: the one function that writes a learned skill, and everything it refuses (plugin spec 10.3 step 8, 10.4, 10.5).
   Size: small
-  Files: `plugin/hooks/lib/learned.mjs` (new), `plugin/tests/learned.test.mjs` (new)
+  Files: `plugin/hooks/lib/learned.ts` (new), `plugin/tests/learned.test.mjs` (new)
   Change:
   - `listLearned()` returns, for each `learned-*` folder with a `SKILL.md`: name, description, scope, origin, the day it was learned, how many times it was revised and the day of the last revision.
   - `saveLearned(fields, { session, project })` checks the eight fields, and returns what it did: `new`, `updated`, or a refusal with its reason. Nothing is written on a refusal.
@@ -442,9 +442,9 @@ All six come before any task. They use a throwaway plugin in a scratch folder, n
 - [x] T6 `ad.mjs learn list`, `learn forget`, and the 90-day rule
   Goal: see what was learned, remove one, and keep the unused ones from piling up (plugin spec 6.12, 10.5).
   Size: small
-  Files: `plugin/bin/commands/learn.mjs`, `plugin/hooks/lib/learned.mjs`, `plugin/hooks/learn-worker.mjs`, `plugin/tests/ad-learn.test.mjs`, `plugin/tests/learned.test.mjs`
+  Files: `plugin/bin/commands/learn.mjs`, `plugin/hooks/lib/learned.ts`, `plugin/hooks/learn-worker.mjs`, `plugin/tests/ad-learn.test.mjs`, `plugin/tests/learned.test.mjs`
   Change:
-  - `uses(records)` in `learned.mjs` returns, for each learned name, the count and the newest date from the records' "Learned skills used" sections.
+  - `uses(records)` in `learned-retire.ts` returns, for each learned name, the count and the newest date from the records' "Learned skills used" sections.
   - `learn list` prints one line per learned skill: name, scope, the day it was learned, how often it was used, and `new` when it is not yet announced. With none: `Learned: none`.
   - `learn forget <name>` moves the folder to `learned-archive/<name>-<date>/` and removes its file in `learned-new/`. It accepts the name with or without `learned-`. A name that is not a learned skill of this plugin exits 1. A second archive of the same name on the same day gets `-2`.
   - `archiveUnused()` moves each learned skill whose newest of three dates is more than 90 days ago: `learned`, `revised_on` and the last use. The count in `revised` is not a date and is not read here. The worker calls it after a run, at most once a day, behind a marker file.
@@ -499,12 +499,12 @@ All six come before any task. They use a throwaway plugin in a scratch folder, n
 - [ ] T10 `ad.mjs learn import` **DROPPED (question 1). Not built. The text below is the draft, kept for the record.**
   Goal: the 17 old files become skills by a copy, once (plugin spec, question 21).
   Size: small
-  Files: `plugin/bin/commands/learn.mjs`, `plugin/hooks/lib/learned.mjs`, `plugin/tests/ad-learn.test.mjs`
+  Files: `plugin/bin/commands/learn.mjs`, `plugin/hooks/lib/learned.ts`, `plugin/tests/ad-learn.test.mjs`
   Change: as the section on the 17 files says. The dry run reads `~/.claude/skills/learned/`: each `.md` file, and each folder's `README.md`. It prints one line per entry and a plan id. `--apply <id>` works the plan out again, refuses when the id differs, refuses in a bot or headless session, and writes each `copy` row. Each written file is read back, and its body is compared with the old file's. It never writes inside `learned/`.
   Test: new Catches: an old file changed, moved or removed. A body cut or reworded on the way. An import that runs twice and makes 34 skills. A file with a shell-command form copied into a skill that runs it.
   Red first, with a `learned/` folder of made-up files in a temporary `HOME`, in the shapes found: a flat file, a folder with a `README.md`, one with frontmatter and a "Use when" description, one over 6 KB, one with a command form, one with a token. "the dry run lists each with its new name and changes no file under HOME" (a snapshot before and after), "--apply writes a SKILL.md for each copy row, whose text after the frontmatter is the old file's text from its first heading, byte for byte", "the old folder is the same bytes after --apply", "the description is Use when this applies: and the Context line", "the file with its own Use when description keeps it", "the file over 6 KB is copied whole", "the file with a command form is held back and named", "the file with a token is held back and named", "a second dry run says every row exists, and a second --apply writes nothing", "--apply with an old id exits 1", "in a bot session --apply exits 1 and the dry run still works", "with no learned folder it prints nothing to import and exits 0", "an imported skill has origin agenticdaddy-import, scope global, and today as learned".
   Check: `node --test 'plugin/tests/ad-learn.test.mjs' 'plugin/tests/learned.test.mjs'` Expected: exit 0, all pass.
-  Review focus: no file from the real `learned/` folder, and no sentence from one, goes into a fixture or a commit. Search `learned.mjs` and `learn.mjs` for a delete or a rename that touches the old folder. Neither must be there.
+  Review focus: no file from the real `learned/` folder, and no sentence from one, goes into a fixture or a commit. Search `learned.ts`, `learned-retire.ts` and `learn.mjs` for a delete or a rename that touches the old folder. Neither must be there.
 
 - [x] T11 Skill `learn`, the option, `NOTICE` and the README
   Goal: `/ad:learn` works, and the things a person needs to know about learning are written down (plugin spec 6.12).

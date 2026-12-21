@@ -12,7 +12,7 @@
 // and a person who has moved on is never stopped.
 import { readFileSync } from 'node:fs';
 import { read, update, gitInfo, project, kind, writeAtomic } from '../lib/state.ts';
-import { plansFor, isStale, setFront } from '../lib/plans.mjs';
+import { plansFor, isStale, setFront } from '../lib/plans.ts';
 import { mask } from '../lib/mask.ts';
 import { typedByPerson, writerOf } from '../lib/prompt.ts';
 

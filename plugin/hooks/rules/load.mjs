@@ -8,11 +8,12 @@ import { join } from 'node:path';
 import { read, update, root, gitInfo, project, kind, sessionKind } from '../lib/state.ts';
 import { profile, disabled } from '../lib/flags.ts';
 import { parseHeader } from '../lib/record.ts';
-import { activePlan, planLine, isOpen } from '../lib/plans.mjs';
-import { memory } from '../../memory/index.mjs';
-import { handoffKey, isHandoff } from '../../memory/handoff.mjs';
+import { activePlan, planLine, isOpen } from '../lib/plans.ts';
+import { memory } from '../../memory/index.ts';
+import { handoffKey, isHandoff } from '../../memory/handoff.ts';
 import { STACK_RULES, bunLine } from '../lib/stack.ts';
-import { listLearned, logPath, readLog, spentThisMonth, monthLimit, isVisibleFrom, RUN_USD, ORIGIN } from '../lib/learned.mjs';
+import { listLearned, isVisibleFrom, ORIGIN } from '../lib/learned.ts';
+import { logPath, readLog, spentThisMonth, monthLimit, RUN_USD } from '../lib/learn-state.ts';
 
 const CAP = 6000;
 const HANDOFF_CAP = 1200;

@@ -2,7 +2,7 @@
 // advice to a model: the live check says whether it works. These hold its parts in place.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { brief, secondBrief, secondInput, SCHEMA, SECOND_SCHEMA } from '../hooks/lib/learn-brief.mjs';
+import { brief, secondBrief, secondInput, SCHEMA, SECOND_SCHEMA } from '../hooks/lib/learn-brief.ts';
 
 const FIELDS = { title: 'T', context: 'C', name: 'n-n', description: 'Use when x.', scope: 'global', problem: 'P', solution: 'one\ntwo', example: '', when_to_use: 'W', updates: '' };
 

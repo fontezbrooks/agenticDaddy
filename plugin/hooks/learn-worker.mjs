@@ -19,9 +19,12 @@ import { root, project, gitInfo } from './lib/state.ts';
 import { rulesFor } from './lib/flags.ts';
 import { signals, around } from './lib/signals.ts';
 import { readFrom, digest, DIGEST_TOTAL } from './lib/transcript.ts';
-import { brief, SCHEMA, secondBrief, secondInput, improvedFields, SECOND_SCHEMA } from './lib/learn-brief.mjs';
-import { saveLearned, addToLearned, replacedBy, checkFields, switchedOff, listLearned, readLearn, writeLearn, lockPath, logPath, takeLock, releaseLock, retireDue, retireUnused, isVisibleFrom, reasonNotToRun, startRun, RUN_USD, ORIGIN } from './lib/learned.mjs';
-import { overlap } from './lib/overlap.mjs';
+import { brief, SCHEMA, secondBrief, secondInput, improvedFields, SECOND_SCHEMA } from './lib/learn-brief.ts';
+import { saveLearned, addToLearned, replacedBy, switchedOff, listLearned, isVisibleFrom, reasonNotToRun, startRun, ORIGIN } from './lib/learned.ts';
+import { checkFields } from './lib/learned-checks.ts';
+import { readLearn, writeLearn, lockPath, logPath, takeLock, releaseLock, RUN_USD } from './lib/learn-state.ts';
+import { retireDue, retireUnused } from './lib/learned-retire.ts';
+import { overlap } from './lib/overlap.ts';
 
 const started = Date.now();
 const RUN = randomUUID(); // names this run in the log

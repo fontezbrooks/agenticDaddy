@@ -1,8 +1,8 @@
 // One contract, run against every backend (plugin spec 8.1, 13). A new backend is done when it passes.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { memory, BACKENDS as NAMES } from '../memory/index.mjs';
-import { plan, apply } from '../memory/migrate.mjs';
+import { memory, BACKENDS as NAMES } from '../memory/index.ts';
+import { plan, apply } from '../memory/migrate.ts';
 import { gitRepo, tmp } from './helpers.mjs';
 
 const BACKENDS = ['files', 'serena'];

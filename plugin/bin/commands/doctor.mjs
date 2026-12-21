@@ -6,9 +6,9 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, delimiter } from 'node:path';
 import { root } from '../../hooks/lib/state.ts';
-import { readLog, logPath, spentThisMonth, monthLimit } from '../../hooks/lib/learned.mjs';
-import { memory } from '../../memory/index.mjs';
-import { fileStore } from '../../memory/store.mjs';
+import { readLog, logPath, spentThisMonth, monthLimit } from '../../hooks/lib/learn-state.ts';
+import { memory } from '../../memory/index.ts';
+import { fileStore } from '../../memory/store.ts';
 import { context, UsageError, EXIT } from './context.mjs';
 
 const PLUGIN_ROOT = join(import.meta.dirname, '..', '..');
