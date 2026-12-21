@@ -12,17 +12,12 @@ const TOP = path.join(import.meta.dirname, "..", "..");
 // The JavaScript of main before the port, and golden.test, which records main's outputs. Each step
 // takes away the files it ports; step 9 takes away the last, and this list with them.
 const JAVASCRIPT = [
-  "plugin/tests/brainstorm.test.mjs",
   "plugin/tests/cost.mjs",
-  "plugin/tests/doctor.test.mjs",
   "plugin/tests/live-judges.test.mjs",
   "plugin/tests/live/budget.mjs",
   "plugin/tests/live/cases.mjs",
   "plugin/tests/live/run.mjs",
   "plugin/tests/live/session.mjs",
-  "plugin/tests/rule-packs.test.mjs",
-  "plugin/tests/skills.test.mjs",
-  "plugin/tests/task-approval.test.mjs",
 ];
 
 const MAX_LINES = 800;
