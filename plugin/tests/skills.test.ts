@@ -110,9 +110,12 @@ test("load at startup prints one /ad: line per skill folder, each with its whole
 // Each row: the skill, the command it opens with, and what that command prints in a clean worktree with no session state.
 const INJECTED = [
   ["git", "ad.ts changed", "Changed: none\n"],
+  ["implement", "ad.ts fresh", "Fresh: no origin here, nothing to do.\n"],
   ["implement", "ad.ts plan status", "Plan: none\n"],
   ["panel", "ad.ts plan status", "Plan: none\n"],
+  ["plan", "ad.ts fresh", "Fresh: no origin here, nothing to do.\n"],
   ["save", "ad.ts changed", "Changed: none\n"],
+  ["task", "ad.ts fresh", "Fresh: no origin here, nothing to do.\n"],
   ["task", "ad.ts plan status", "Plan: none\n"],
   ["troubleshoot", "ad.ts note --list --tried", "Tried: none\n"],
   ["verify", "ad.ts plan status", "Plan: none\n"],

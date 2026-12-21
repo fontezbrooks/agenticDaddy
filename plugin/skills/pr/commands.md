@@ -107,6 +107,16 @@ gh api 'repos/<owner>/<repo>/issues/comments?sort=created&direction=desc&per_pag
 
 A review of an older commit says nothing about the last one, and neither does a `running` that names an older commit. Two comments with `codex-review-state` can be there: the one that names the last commit counts.
 
+## Behind
+
+For rule 7, in the folder that has the branch:
+
+```sh
+ad.ts fresh --count
+```
+
+It fetches `origin` and moves nothing. Its last line says how far the branch is behind and ahead of `origin`'s default branch. A count above 0 behind is behind, also when `mergeStateStatus` is not `BEHIND`: GitHub may say that only under a protection rule.
+
 ## Answer
 
 These write. Only under the rules of "Look after it". Write the answer to a file outside the repository first, so that the shell runs nothing in it.

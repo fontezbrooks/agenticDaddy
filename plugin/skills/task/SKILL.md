@@ -10,9 +10,13 @@ Do one described job from start to finish: size it, plan it when the size needs 
 
 Request: $ARGUMENTS
 
-The plan for this worktree, read from disk just now:
+The branch, brought up to date with origin's default branch, and the plan for this worktree, read just now:
+
+!`ad.ts fresh`
 
 !`ad.ts plan status`
+
+A `Fresh:` line that says nothing was moved, or that the branch was left as it was, names why. Go on with the job on this branch, and put that line first in the report.
 
 ## Rules
 

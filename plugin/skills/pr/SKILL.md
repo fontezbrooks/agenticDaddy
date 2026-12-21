@@ -55,7 +55,7 @@ No such pull request: say so and stop.
 7. **One round,** for all that is open now:
    - **Check each finding against the code first.** True: write a test that fails because of it, then fix the cause (`/ad:troubleshoot` when it is not known). Nothing to test: say so. Wrong: change nothing, and answer with the reason. Only the person can decide: leave it open for the report.
    - **A red check:** read its log and repeat it here. A cause outside this pull request: run it once more. Still red: needs the person.
-   - **A conflict, or behind:** merge the base branch into this one. Keep what both sides meant. Not clear: needs the person.
+   - **A conflict, or behind** (`ad.ts fresh --count`): merge the base in. Keep what both sides meant. Not clear: needs the person.
    - Run the project's whole check with the verify skill. Stage by name only what you changed. Commit by rules 8 and 9 of `${CLAUDE_PLUGIN_ROOT}/skills/git/SKILL.md`. One push for the round.
    - **Then answer** each thread with the commands under "Answer", short and in the first person: the commit and what it changes, or the reason why not. Resolve it. One exception: a person's finding that you call wrong stays open for them.
    - **Then one comment `@codex review`,** and only where the repository uses Codex. Not while a review of the last commit runs or after one has ended. One that failed is asked for once more.
