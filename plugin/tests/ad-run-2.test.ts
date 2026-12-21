@@ -186,30 +186,27 @@ for (const [what, check, files] of NEVER_RAN) {
   });
 }
 
-// F10 of the port spec, a fault of today: red reads Node's messages for a JavaScript file that
-// does not parse, not the one for a TypeScript file (ERR_INVALID_TYPESCRIPT_SYNTAX), and records
-// the run as a test that failed. F10's own pull request turns this into a real test.
-test(
-  "F10: red refuses a .ts test file that does not parse",
-  {
-    todo: "F10: red takes a .ts test file that does not parse for a test that ran and failed",
-  },
-  () => {
+// F10 of the port spec. Catches: red reading only Node's message for a JavaScript file that does
+// not parse, so that a TypeScript test file that does not parse (ERR_INVALID_TYPESCRIPT_SYNTAX), or
+// that holds what type stripping can't take (ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX), counts as a test
+// that ran and failed.
+for (const [what, text] of [
+  ["does not parse", 'test("slug", () => {'],
+  ["holds an enum", 'enum Case { Lower }\ntest("slug", () => {});'],
+] as const) {
+  test(`F10: red refuses a .ts test file that ${what}`, () => {
     const t = "test/slug.test.ts";
     const r = redOn(`node --test ${t}`, {
-      [t]: test1(
-        "import { slug } from '../src/slug.ts';",
-        'test("slug", () => {'
-      ),
+      [t]: test1("import { slug } from '../src/slug.ts';", text),
       "src/slug.ts": "export const slug = (text: string): string => text;\n",
     });
     refused(
       r,
-      /exited \d+ without running the test: \S/u,
-      "does not parse, .ts"
+      /exited \d+ without running the test: SyntaxError \[ERR_(?:INVALID|UNSUPPORTED)_TYPESCRIPT_SYNTAX\]/u,
+      `${what}, .ts`
     );
-  }
-);
+  });
+}
 
 // Catches: the rule above refusing a real failing test, so that the model can't get past red.
 test("red records a test that ran and failed, also when the code it tests could not find a module or parse a text", () => {
