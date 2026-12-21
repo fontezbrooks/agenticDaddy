@@ -66,18 +66,23 @@ export const segments = (command: string): string[] =>
 const SPACE = /\s/u;
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/u;
 
+const isAssignment = (word: string): boolean => ASSIGNMENT.test(word);
+
 // A leading VAR=value assignment, or a sudo or command wrapper.
 const isWrapper = (word: string): boolean =>
-  ASSIGNMENT.test(word) || word === "sudo" || word === "command";
+  isAssignment(word) || word === "sudo" || word === "command";
 
-// Drop leading VAR=value assignments and sudo/command wrappers.
-const withoutPrefixes = (all: readonly string[]): string[] => {
-  const first = all.findIndex((word) => !isWrapper(word));
+// The words from the first one that is not a prefix on.
+const withoutLeading = (
+  all: readonly string[],
+  isPrefix: (word: string) => boolean
+): string[] => {
+  const first = all.findIndex((word) => !isPrefix(word));
   return first === -1 ? [] : all.slice(first);
 };
 
-// Shell-like words with the quotes removed. Variables are left as written.
-export const words = (segment: string): string[] => {
+// Shell-like words with the quotes removed, every word kept. Variables are left as written.
+const rawWords = (segment: string): string[] => {
   const out: string[] = [];
   let current = "";
   let quote: string | null = null;
@@ -105,8 +110,12 @@ export const words = (segment: string): string[] => {
   if (current !== "" || isOpen) {
     out.push(current);
   }
-  return withoutPrefixes(out);
+  return out;
 };
+
+// Shell-like words with the quotes removed, without the VAR=value, sudo and command in front.
+export const words = (segment: string): string[] =>
+  withoutLeading(rawWords(segment), isWrapper);
 
 // A program that starts the command after its own options, and which options take a value.
 interface Wrapper {
@@ -116,29 +125,96 @@ interface Wrapper {
   readonly long: readonly string[];
   // the words between the options and the command: timeout's duration
   readonly operands: number;
+  // the options that name the folder the command runs in: env -C, sudo -D
+  readonly chdir: readonly string[];
+  // the options with which the program runs no command: command -v, sudo -l
+  readonly inert: readonly string[];
 }
 
 // The programs guard reads past. xargs is left out on purpose: the words it adds to its
-// command come from standard input, which guard can't read.
+// command come from standard input, which guard can't read. sudo's options are those of its man
+// page (1.9.17p2), with -r and -t of a sudo built with SELinux. sudo -h is help, or with sudoers
+// a remote host that it refuses: either way nothing runs.
 const WRAPPERS = new Map<string, Wrapper>([
+  [
+    "command",
+    { chdir: [], inert: ["-V", "-v"], long: [], operands: 0, short: "" },
+  ],
   [
     "env",
     {
+      chdir: ["-C", "--chdir"],
+      inert: [],
       long: ["--argv0", "--chdir", "--split-string", "--unset"],
       operands: 0,
       short: "CPSau",
     },
   ],
-  ["exec", { long: [], operands: 0, short: "a" }],
-  ["nice", { long: ["--adjustment"], operands: 0, short: "n" }],
-  ["nohup", { long: [], operands: 0, short: "" }],
-  ["time", { long: ["--format", "--output"], operands: 0, short: "fo" }],
-  ["timeout", { long: ["--kill-after", "--signal"], operands: 1, short: "ks" }],
+  ["exec", { chdir: [], inert: [], long: [], operands: 0, short: "a" }],
+  [
+    "nice",
+    { chdir: [], inert: [], long: ["--adjustment"], operands: 0, short: "n" },
+  ],
+  ["nohup", { chdir: [], inert: [], long: [], operands: 0, short: "" }],
+  [
+    "sudo",
+    {
+      chdir: ["-D", "--chdir"],
+      inert: [
+        "-K",
+        "-V",
+        "-e",
+        "-h",
+        "-l",
+        "-v",
+        "--edit",
+        "--help",
+        "--list",
+        "--remove-timestamp",
+        "--validate",
+        "--version",
+      ],
+      long: [
+        "--chdir",
+        "--chroot",
+        "--close-from",
+        "--command-timeout",
+        "--group",
+        "--host",
+        "--other-user",
+        "--prompt",
+        "--role",
+        "--type",
+        "--user",
+      ],
+      operands: 0,
+      short: "CDRTUgprtu",
+    },
+  ],
+  [
+    "time",
+    {
+      chdir: [],
+      inert: [],
+      long: ["--format", "--output"],
+      operands: 0,
+      short: "fo",
+    },
+  ],
+  [
+    "timeout",
+    {
+      chdir: [],
+      inert: [],
+      long: ["--kill-after", "--signal"],
+      operands: 1,
+      short: "ks",
+    },
+  ],
 ]);
 
-// env options whose value guard uses: a string of more words, and the folder the command runs in.
+// env's option whose value is a string of more words.
 const SPLIT = new Set(["-S", "--split-string"]);
-const CHDIR = new Set(["-C", "--chdir"]);
 
 interface Option {
   // the long name, or "-" and the letter whose option takes the value
@@ -182,33 +258,63 @@ const readOption = (
     : { name, next: i + 2, value: following };
 };
 
+// Does this option make the program run no command? A letter of a group counts until the first
+// letter whose option takes the rest as its value; a long name also cut short ("--li").
+const runsNothing = (word: string, wrapper: Wrapper): boolean => {
+  if (word.startsWith("--")) {
+    const [given = word] = word.split("=");
+    return wrapper.inert.some(
+      (name) => name.startsWith("--") && name.startsWith(given)
+    );
+  }
+  for (const letter of word.slice(1)) {
+    if (wrapper.inert.includes(`-${letter}`)) {
+      return true;
+    }
+    if (wrapper.short.includes(letter)) {
+      return false;
+    }
+  }
+  return false;
+};
+
 // What a segment runs: its words, read past the programs in front that start the command.
 export interface Command {
   readonly words: readonly string[];
-  // the folders env -C moves to before the command starts, in order: one per env
+  // the folders env -C and sudo -D move to before the command starts, in order: one per wrapper
   readonly dirs: readonly string[];
 }
 
+const NOTHING: Command = { dirs: [], words: [] };
+
 // The command one wrapper starts: the words after its options and its operands. env -S puts the
 // words of its string where it stood, and they are read on from there, options too. Of several
-// -C in one env only the last counts, from the folder env starts in, as env itself does.
+// -C in one env only the last counts, from the folder env starts in, as env itself does. An
+// option such as command -v or sudo -l means that no command runs.
 const unwrap = (tokens: readonly string[], wrapper: Wrapper): Command => {
   let rest = tokens.slice(1);
   let chdir: string | null = null;
   // Each round drops an option, or puts in its place the words of a string that is shorter.
-  while ((rest[0] ?? "").startsWith("-")) {
-    if (rest[0] === "--") {
+  for (
+    let first = rest[0] ?? "";
+    first.startsWith("-");
+    first = rest[0] ?? ""
+  ) {
+    if (first === "--") {
       rest = rest.slice(1);
       break;
     }
+    if (runsNothing(first, wrapper)) {
+      return NOTHING;
+    }
     const option = readOption(rest, 0, wrapper);
-    if (option.value !== null && CHDIR.has(option.name)) {
+    if (option.value !== null && wrapper.chdir.includes(option.name)) {
       chdir = option.value;
     }
     const after = rest.slice(option.next);
     rest =
       option.value !== null && SPLIT.has(option.name)
-        ? [...words(option.value), ...after]
+        ? [...rawWords(option.value), ...after]
         : after;
   }
   return {
@@ -217,16 +323,19 @@ const unwrap = (tokens: readonly string[], wrapper: Wrapper): Command => {
   };
 };
 
-// The command a segment runs, for guard: "timeout 5 env X=1 git push" runs git push. A cd
+// The command a segment runs, for guard: "timeout 5 sudo -u root git push" runs git push. A cd
 // behind a wrapper runs in a child process; guard reads a cd with words(), not with this.
 export const commandOf = (segment: string): Command => {
-  let command: Command = { dirs: [], words: words(segment) };
+  let command: Command = {
+    dirs: [],
+    words: withoutLeading(rawWords(segment), isAssignment),
+  };
   let wrapper = WRAPPERS.get(command.words[0] ?? "");
   while (wrapper) {
     const inner = unwrap(command.words, wrapper);
     command = {
       dirs: [...command.dirs, ...inner.dirs],
-      words: withoutPrefixes(inner.words),
+      words: withoutLeading(inner.words, isAssignment),
     };
     wrapper = WRAPPERS.get(command.words[0] ?? "");
   }
