@@ -12,8 +12,8 @@ import { uses } from '../../hooks/lib/learned-retire.ts';
 import { overlap as findOverlap } from '../../hooks/lib/overlap.ts';
 import { KIND } from '../../hooks/lib/learn-brief.ts';
 import { sessionKind } from '../../hooks/lib/state.ts';
-import { readRecords } from './records.mjs';
-import { context, refuse, stdin, UsageError, EXIT } from './context.mjs';
+import { readRecords } from './records.ts';
+import { context, refuse, stdin, UsageError, EXIT } from './context.ts';
 
 const USAGE = [
   'Usage: ad.mjs learn overlap [--project]   the pattern\'s fields on standard input, one "key: value" each, or as JSON: title, context, name, description, scope, problem, solution, example, when_to_use, updates',

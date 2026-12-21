@@ -1,6 +1,6 @@
 {
   "name": "ad",
-  "version": "0.9.5",
+  "version": "0.9.6",
   "description": "agenticDaddy: one path of quality expectations for every Claude Code session. Phase 5 adds learning: after debugging, research or a correction, one capped run turns what the session found into a skill, checks it a second time and saves it. You get a message with each new skill and the line that disables it, and /ad:learn lists them. A prompt enhancer turns a vague request you type into a full prompt: it asks what is missing, shows you the result and goes on. Phase 6 adds /ad:panel: four or five expert lenses review a spec, a plan or a product note and return one findings table. Phase 7 hardens it: a plan's checks pass the same rules as a typed command, a test must really fail first, large plans wait for a person, and each branch has its own handoff. ad.mjs doctor checks the install. /ad:index keeps a short map of a repository, outside it, and says when the map is stale. /ad:task and /ad:plan answer five questions before a described job is built. /ad:brief writes the whole assignment for another agent, and checks its report against it. /ad:pr looks after one pull request until it is ready to merge, and never merges it. Beside /ad:brainstorm, /ad:design, /ad:plan, /ad:implement, /ad:verify, /ad:task, /ad:troubleshoot, /ad:git, /ad:save, /ad:load and /ad:rules.",
   "author": {
     "name": "Fontez Brooks"

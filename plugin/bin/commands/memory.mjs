@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { memory, BACKENDS } from '../../memory/index.ts';
 import { plan, apply, SCOPES } from '../../memory/migrate.ts';
 import { root, sessionKind, writeAtomic } from '../../hooks/lib/state.ts';
-import { readRecords, projectWorktrees } from './records.mjs';
-import { context, refuse, UsageError, EXIT } from './context.mjs';
+import { readRecords, projectWorktrees } from './records.ts';
+import { context, refuse, UsageError, EXIT } from './context.ts';
 
 const LOAD_CAP = 20000;
 const USAGE = [

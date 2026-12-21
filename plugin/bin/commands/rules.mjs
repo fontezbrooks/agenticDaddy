@@ -3,7 +3,7 @@
 // Exit 0 on success, 1 for a refusal or when uninstall had to keep a file, 2 for a wrong call.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { context, refuse, UsageError, EXIT } from './context.mjs';
+import { context, refuse, UsageError, EXIT } from './context.ts';
 import { shipped, rulesDir, projectRulesDir, baseDir, planInstall, apply, planUninstall, applyUninstall, installedState, scan, shows, isPackName, RulesError, BASE_PACK } from './rulepacks.mjs';
 
 const USAGE = [

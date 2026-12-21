@@ -24,7 +24,7 @@ Adapted files:
 - plugin/skills/verify/SKILL.md
   in part from skills/verification-before-completion/SKILL.md: run it fresh, read it,
   then claim
-No file is copied for these: plugin/bin/commands/run.mjs runs a task's check and
+No file is copied for these: plugin/bin/commands/run.ts runs a task's check and
 writes the record, as skills/executing-plans/scripts/task-done does.
 plugin/hooks/rules/load.ts names the verbs at a session's start, as
 hooks/session-start does. plugin/tests/live/ tests the skills by what an agent does,
@@ -75,7 +75,7 @@ Adapted files:
 The layout of plugin/rules/ (a common pack, language packs that extend it, paths
 front matter) follows rules/README.md.
 The size tiers in plugin/skills/plan/SKILL.md and plugin/skills/task/SKILL.md follow
-skills/orch-pipeline/SKILL.md. The recorded failing run (plugin/bin/commands/run.mjs)
+skills/orch-pipeline/SKILL.md. The recorded failing run (plugin/bin/commands/run.ts)
 follows skills/tdd-workflow/SKILL.md.
 No file is copied for these, and each follows an idea of the file after it:
 - plugin/hooks/rules/guard.ts, after scripts/hooks/block-no-verify.js and

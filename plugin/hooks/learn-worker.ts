@@ -39,7 +39,6 @@ import {
 import { checkFields } from "./lib/learned-checks.ts";
 import type { CheckedFields } from "./lib/learned-checks.ts";
 import { retireDue, retireUnused } from "./lib/learned-retire.ts";
-import type { RecordOfUses } from "./lib/learned-retire.ts";
 import {
   saveLearned,
   addToLearned,
@@ -128,10 +127,6 @@ interface RuleModule {
   readonly default: RuleRun;
 }
 
-interface RecordsModule {
-  readonly readRecords: () => readonly RecordOfUses[];
-}
-
 const started = Date.now();
 // names this run in the log
 const RUN = randomUUID();
@@ -160,8 +155,6 @@ const milliseconds = (value: string | undefined, fallback: number): number =>
 const WAIT_MS = milliseconds(env.AGENTICDADDY_LEARN_WAIT_MS, 2000);
 const TIMEOUT_MS = milliseconds(env.AGENTICDADDY_LEARN_TIMEOUT_MS, 120_000);
 const HARD_STOP_MS = 5000;
-// bin/commands is still JavaScript, with no types for the checker: its one function is named here.
-const RECORDS = "../bin/commands/records.mjs";
 
 // What a log line says about an error: its code, else its name. Never its message, which can
 // quote a reply.
@@ -675,7 +668,7 @@ const recordAgain = async ({ raw }: WorkerEvent): Promise<void> => {
 const tidy = async (): Promise<void> => {
   try {
     if (retireDue()) {
-      const { readRecords }: RecordsModule = await import(RECORDS);
+      const { readRecords } = await import("../bin/commands/records.ts");
       retireUnused(readRecords());
     }
   } catch {
