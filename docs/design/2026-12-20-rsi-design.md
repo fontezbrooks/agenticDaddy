@@ -187,7 +187,7 @@ The gate is one command of `ad.ts`. It exits 0 for a pass and 1 for a fail, with
 | --- | --- | --- |
 | Memory | The checks a person named for the project, and the notes and handoffs they kept | `checks` in `.agenticdaddy.json` (`plugin/hooks/rules/edits.ts:56-76`), memories under `ad/notes/` (`plugin/bin/commands/remember.ts:53`) and `ad/handoff/` |
 | Skills | The skills a person wrote and the skills a plugin ships. For a lens: its row in the roster | `plugin/hooks/lib/overlap.ts:201-217` tells them apart as "yours" and "plugin". The roster is `plugin/skills/panel/rosters.md:9-27` |
-| Code | The branch `main`, and the tests of the repository | `.github/workflows/check.yml:35` and `.github/workflows/check.yml:41` |
+| Code | The branch `main`, and the tests of the repository | `.github/workflows/check.yml:39-40`, `.github/workflows/check.yml:67` and `.github/workflows/check.yml:96` |
 
 **The gate is built first,** and it is tested the way the judges of the paid tests are: on staged proposals with no model, one that must pass and one that must fail for each check (`plugin/tests/live-judges.test.mjs:1-2`).
 
@@ -234,7 +234,7 @@ Otherwise a trigger that fires writes one line to the observe log with the funct
 
 ### 3.9 What no loop writes
 
-- **Code.** No loop writes a patch, a file in a repository, a commit or a pull request. The loop for code exists already and is run by people and agents on the normal route: a failing test first (`plugin/bin/commands/run.ts:215-219`), the checks in CI, which are the checks GitHub runs on every push and pull request (`.github/workflows/check.yml:35`, `.github/workflows/check.yml:41`), a pull request, and a merge by the person. Git is the version, and `git revert` is the undo.
+- **Code.** No loop writes a patch, a file in a repository, a commit or a pull request. The loop for code exists already and is run by people and agents on the normal route: a failing test first (`plugin/bin/commands/run.ts:215-219`), the checks in CI, which are the checks GitHub runs on every push and pull request (`.github/workflows/check.yml:39-40`, `.github/workflows/check.yml:67`, `.github/workflows/check.yml:96`), a pull request, and a merge by the person. Git is the version, and `git revert` is the undo.
 - **What the plugin ships.** A lesson is kept beside the text of a shipped skill and never in it. The installed copy of the plugin is not one of the places the plugin writes (`SECURITY.md:26-27`), an update would replace it, and the baseline must stay as the person wrote it, so that it can be compared against. Moving a proven lesson into the shipped text is a code change, made by hand as a normal pull request, after 60 days with no revert (decision 11).
 - **The ledger's counts for code** are printed by a command and judged by a person. One example from 2.4: the observe log holds 49 lines of one `guard` rule in five days. Whether that rule is right is a question for a person, not for a loop.
 
@@ -280,7 +280,7 @@ Nothing moves, and no verb stops working. These sentences and tests change, and 
 - The gate: a staged proposal that passes and one that fails, for each of its five checks.
 - The ledger: a test that sends broken input through the dispatcher and sees the session go on (`AGENTS.md:59`), and a test with marker values that looks for typed text in every line.
 - The cost of the hooks: the test that exists keeps the median of a tool-call event under 60 ms (`plugin/tests/cost.mjs:12`). It runs again once the ledger writes from a hook.
-- The paid runs of a lens gate are never part of `node --test`, as the paid tests are not today (`.github/workflows/check.yml:2-3`).
+- The paid runs of a lens gate are never part of `node --test`, as the paid tests are not today (`.github/workflows/check.yml:5-7`).
 
 ## 4. The stages
 
@@ -454,7 +454,7 @@ What is only a sentence in a prompt today: "Never weaken, skip or delete a test 
 **Qualification.** Yes.
 
 - **Cheap score:** the checks of the pushed commit pass or fail, and a reviewer opens threads on it or does not.
-- **Mistakes easy to catch:** by review and by CI (`.github/workflows/check.yml:35`, `.github/workflows/check.yml:41`).
+- **Mistakes easy to catch:** by review and by CI (`.github/workflows/check.yml:39-40`, `.github/workflows/check.yml:67`, `.github/workflows/check.yml:96`).
 - **Daily repetition:** local, GitHub lists 36 pull requests for this repository.
 - **A limit:** `/ad:pr` is text that Claude follows, and no script works out the verdict or counts the rounds (`README.md:170`). So the signal has to be handed to a script.
 

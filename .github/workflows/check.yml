@@ -1,7 +1,10 @@
 # Refuses what the two hooks missed: a clone without `bun install`, or a commit with --no-verify.
-# One job on Linux, because minutes of a private repository count. The live tests cost money and
-# stay out: `bun run test` takes the *.test.mjs and *.test.ts files at the top of plugin/tests
-# only, and nothing in plugin/tests/live is named so.
+# Linux, because minutes of a private repository count, and each job's minutes count on their own.
+# The tests run in two halves at once, because one run took 12 of the 15 minutes. Each half keeps
+# Node's raw coverage, and the job coverage merges both with Node's own test runner and fails under
+# the limits of `bun run test` (scripts/coverage-merge.ts). The live tests cost money and stay out:
+# the halves take the *.test.mjs and *.test.ts files at the top of plugin/tests only, and nothing
+# in plugin/tests/live is named so.
 name: Check
 
 on:
@@ -36,9 +39,60 @@ jobs:
       - run: bun run check
       - run: bun run typecheck
 
+  test:
+    name: test (${{ matrix.part }}/2)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        part: [1, 2]
+    env:
+      TEST_SHARD: ${{ matrix.part }}/2
+      # An absolute path: the hooks the tests start run in other folders.
+      NODE_V8_COVERAGE: ${{ github.workspace }}/coverage/part-${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+
       # The oldest Node that the plugin promises to run on: it runs a .ts file with no flag.
-      # bun run starts the script; the tests run on node, and fail below the coverage limits.
+      # bun run starts the script; the tests run on node.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.18.0
-      - run: bun run test
+      - run: bun install --frozen-lockfile
+      - run: bun run test:part
+      # Node's own modules are nine tenths of the bytes, and its coverage skips them anyway.
+      - run: node scripts/coverage-parts.ts trim "$NODE_V8_COVERAGE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-part-${{ matrix.part }}
+          path: coverage/part-${{ matrix.part }}
+          if-no-files-found: error
+          retention-days: 1
+
+  coverage:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # The same folder as the halves': the coverage names each file by its full path.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.18.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-part-*
+          path: coverage
+      - run: bun run test:coverage
+        env:
+          COVERAGE_PARTS: ${{ github.workspace }}/coverage/coverage-part-1:${{ github.workspace }}/coverage/coverage-part-2
