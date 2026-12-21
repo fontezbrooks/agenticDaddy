@@ -110,10 +110,17 @@ test("the plugin has no dependency, and the top has only the six tools for devel
 
 // R13. Catches: a test run that starts the paid live tests, which call the real claude.
 test("the test runs name only the test files at the top of plugin/tests, and no live file is named like one", () => {
-  const script = recordAt(readJson("package.json"), "scripts").test;
-  assert.equal(typeof script, "string");
-  const patterns = String(script).match(/"tests\/[^"]*"/gu) ?? [];
-  assert.deepEqual(patterns, ['"tests/*.test.mjs"', '"tests/*.test.ts"']);
+  // `test` runs on your computer, `test:part` runs each half of the tests in CI.
+  const scripts = recordAt(readJson("package.json"), "scripts");
+  for (const name of ["test", "test:part"]) {
+    assert.equal(typeof scripts[name], "string", name);
+    const patterns = String(scripts[name]).match(/"tests\/[^"]*"/gu) ?? [];
+    assert.deepEqual(
+      patterns,
+      ['"tests/*.test.mjs"', '"tests/*.test.ts"'],
+      name
+    );
+  }
   // `node --test` with no pattern takes every *.test.* file under the folder, live/ too.
   assert.deepEqual(
     tracked().filter(
@@ -125,6 +132,6 @@ test("the test runs name only the test files at the top of plugin/tests, and no 
     path.join(TOP, ".github", "workflows", "check.yml"),
     "utf-8"
   );
-  assert.match(workflow, /run: bun run test\n/u);
+  assert.match(workflow, /run: bun run test:part\n/u);
   assert.doesNotMatch(workflow, /node --test/u);
 });

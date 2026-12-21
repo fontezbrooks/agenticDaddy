@@ -6,6 +6,8 @@
     "fix": "ultracite fix",
     "prepare": "husky",
     "test": "cd plugin && node --test --experimental-test-coverage --test-coverage-include='hooks/**' --test-coverage-include='bin/**' --test-coverage-include='memory/**' --test-coverage-lines=99 --test-coverage-branches=91 --test-coverage-functions=98 \"tests/*.test.mjs\" \"tests/*.test.ts\"",
+    "test:coverage": "cd plugin && node --test --experimental-test-coverage --test-coverage-include='hooks/**' --test-coverage-include='bin/**' --test-coverage-include='memory/**' --test-coverage-lines=99 --test-coverage-branches=91 --test-coverage-functions=98 ../scripts/coverage-merge.ts",
+    "test:part": "cd plugin && node --test --test-shard=$TEST_SHARD \"tests/*.test.mjs\" \"tests/*.test.ts\"",
     "typecheck": "tsc -p . && node --test \"scripts/*.test.ts\" && node scripts/type-rules.ts"
   },
   "dependencies": {},

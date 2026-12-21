@@ -215,7 +215,7 @@ The live tests run in scratch repos. The plugin in them gets a temporary home, `
 
 On 21 December 2026 `bun run test` ran 1,162 tests on Node 22.18.0 and on 26.13.1, three times on each: 1,160 passed, none skipped, and two are `todo`: each names a fault of today that its own pull request fixes. Covered: 99.11% of lines, 91.34% to 91.42% of branches and 98.62% of functions. Each test gets its own temporary `HOME`, so nothing of yours is touched. Each of 20 faults put in on purpose, one at a time, fails at least two tests.
 
-On every pull request and every push to `main`, [CI](.github/workflows/check.yml) runs `bun run check` and `bun run typecheck` on Node 22.22.2 and `bun run test` on Node 22.18.0, the oldest each supports, and never the live tests.
+On every pull request and every push to `main`, [CI](.github/workflows/check.yml) runs `bun run check` and `bun run typecheck` on Node 22.22.2, and the tests on Node 22.18.0, the oldest each supports, and never the live tests. The tests run in two halves at once (`bun run test:part`), and `bun run test:coverage` checks the limits of `bun run test` on the coverage of both together.
 
 ### Formatting and linting
 
