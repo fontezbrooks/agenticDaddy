@@ -541,3 +541,51 @@ test("FB5: when git can't work out the merge first, nothing moves and git's reas
     `Fresh: "feat", was 1 behind "origin/main": left as it was (git could not work out the merge first: git said "fatal: no --write-tree here").`
   );
 });
+
+// A branch feat that renamed old/ to new/, origin adding old/b.txt, and an ignored old/b.txt here.
+const renamedWithIgnoredOld = () => {
+  const origin = makeOrigin();
+  const seed = clone(origin);
+  commitFile(seed, "old/a.txt", "a\n");
+  git(seed, "push", "-q", "origin", "main");
+  const work = clone(origin);
+  git(work, "switch", "-q", "-c", "feat");
+  git(work, "mv", "old", "new");
+  git(work, "commit", "-qm", "rename old to new");
+  advance(origin, 1, () => "old/b.txt");
+  write(nodePath.join(work, ".git", "info", "exclude"), "old/\n");
+  write(nodePath.join(work, "old", "b.txt"), "mine\n");
+  return work;
+};
+
+// Catches: a merge with a strategy git config chooses (resolve follows no rename), which puts
+// origin's file elsewhere than merge-tree said and writes over an ignored file there. Found on
+// d25f162 by Codex review.
+test("FB4: a merge strategy set in git config holds the merge back, and the ignored file stays", () => {
+  for (const [key, value, shown] of [
+    ["branch.feat.mergeOptions", "-s resolve", `"branch.feat.mergeOptions"`],
+    [
+      "branch.feat.mergeOptions",
+      "--no-ff -Xno-renames",
+      `"branch.feat.mergeOptions"`,
+    ],
+    ["branch.feat.mergeOptions", "'-s' resolve", `"branch.feat.mergeOptions"`],
+    ["pull.twohead", "resolve", `"pull.twohead"`],
+  ] as const) {
+    const work = renamedWithIgnoredOld();
+    git(work, "config", key, value);
+    const own = head(work);
+    const { last } = fresh(work);
+    assert.equal(head(work), own, value);
+    assert.equal(
+      readFileSync(nodePath.join(work, "old", "b.txt"), "utf-8"),
+      "mine\n",
+      value
+    );
+    assert.equal(
+      last,
+      `Fresh: "feat", was 1 behind "origin/main": left as it was (git config chooses how to merge in ${shown}, and where that puts each file can't be checked first).`,
+      value
+    );
+  }
+});

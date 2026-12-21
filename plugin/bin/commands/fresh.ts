@@ -30,6 +30,14 @@ const IN_PROGRESS_FILES = ["MERGE_HEAD", "rebase-merge", "rebase-apply"];
 // a commit, and git refuses where it would overwrite an ignored file, which it does by default.
 const MERGE_ALWAYS = ["--commit", "--no-squash", "--no-overwrite-ignore"];
 const MOST_NAMED = 5;
+// A word of branch.<name>.mergeOptions that can choose the strategy or its options: -s or -X, also
+// bundled in a short option (-qsresolve), and a long one that starts like --strategy(-option). It
+// errs on the side of refusing: -S with a key id that has an s in it counts too.
+const STRATEGY_WORD = /^-[^-]*[sX]|^--str/u;
+const SPACES = /\s+/u;
+// git splits mergeOptions as a shell would: a quoted word counts without its quotes.
+const QUOTES = /["']/gu;
+const DEFAULT_STRATEGY = "ort";
 // A tree id, SHA-1 or SHA-256.
 const OBJECT_ID = /^[\da-f]{40}(?:[\da-f]{24})?$/u;
 const COUNTS = /^(?<ahead>\d+)\s+(?<behind>\d+)$/u;
@@ -280,6 +288,24 @@ const mergeResult = (s: Standing): { tree: string } | { why: string } => {
   return OBJECT_ID.test(tree) ? { tree } : { why: run.why };
 };
 
+// The setting in git config that chooses how git merges, or null. merge-tree follows git's default
+// strategy and the merge.* settings, as git merge does, but not a strategy chosen here: resolve, for
+// one, follows no rename, so it can put a file where nothing was checked.
+const strategySetting = (s: Standing): string | null => {
+  const key = `branch.${s.branch}.mergeOptions`;
+  const words = (name: string): string[] =>
+    git(s.top, ["config", "--get-all", name]).out.split(SPACES).filter(Boolean);
+  if (
+    words(key).some((word) => STRATEGY_WORD.test(word.replaceAll(QUOTES, "")))
+  ) {
+    return key;
+  }
+  const twohead = words("pull.twohead");
+  return twohead.some((name) => name !== DEFAULT_STRATEGY)
+    ? "pull.twohead"
+    : null;
+};
+
 // The paths that moving to `target` adds that are already in the work tree, untracked or ignored, and
 // the files that stand where it adds a folder. git's ort merge writes over an ignored file even with
 // --no-overwrite-ignore (git 2.56), and deletes an ignored file where it makes a folder, so this
@@ -329,6 +355,13 @@ const move = (ctx: CommandContext, s: Standing): string => {
     );
   }
   const way: Way = s.ahead === 0 ? "fast-forward" : "merge";
+  const setting = way === "merge" ? strategySetting(s) : null;
+  if (setting !== null) {
+    return left(
+      s,
+      `git config chooses how to merge in ${quoted(setting)}, and where that puts each file can't be checked first`
+    );
+  }
   const target =
     way === "fast-forward" ? { tree: `${TRACKING}${s.base}` } : mergeResult(s);
   if ("why" in target) {
