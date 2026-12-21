@@ -394,3 +394,78 @@ test("a tag or a local branch named origin/main does not stand in for the remote
     assert.equal(head(work), tip, kind);
   }
 });
+
+// An ignored file "local" in the work tree, where origin's next commit adds the folder local/.
+const ignoredAtParent = (work: string, origin: string) => {
+  write(nodePath.join(work, ".git", "info", "exclude"), "local\n");
+  write(nodePath.join(work, "local"), "mine\n");
+  advance(origin, 1, () => "local/up.txt");
+};
+
+// Catches: an in-the-way check that looks only at the exact path origin adds, so git deletes an
+// ignored file at a parent path to make the folder. Found on f438dde by Codex review.
+test("FB4: an ignored file at a parent path of an incoming file stays, for a merge and a fast-forward", () => {
+  for (const isMerge of [true, false]) {
+    const origin = makeOrigin();
+    const work = clone(origin);
+    const label = isMerge ? "feat" : "main";
+    if (isMerge) {
+      git(work, "switch", "-q", "-c", "feat");
+      commitFile(work, "src/b.ts", "b\n");
+    }
+    ignoredAtParent(work, origin);
+    const before = head(work);
+    const { last } = fresh(work);
+    assert.equal(head(work), before, label);
+    assert.equal(isMerging(work), false, label);
+    assert.equal(
+      readFileSync(nodePath.join(work, "local"), "utf-8"),
+      "mine\n",
+      label
+    );
+    assert.equal(
+      last,
+      `Fresh: "${label}", was 1 behind "origin/main": left as it was (untracked files are in the way: "local").`,
+      label
+    );
+  }
+});
+
+// Catches: a parent path refused although HEAD tracks it, where git itself makes the file a folder.
+test("FB1: a tracked file at a parent path that origin turns into a folder is still fast-forwarded", () => {
+  const origin = makeOrigin();
+  const seed = clone(origin);
+  commitFile(seed, "local", "tracked\n");
+  git(seed, "push", "-q", "origin", "main");
+  const work = clone(origin);
+  const other = clone(origin);
+  git(other, "rm", "-q", "local");
+  const tip = commitFile(other, "local/up.txt", "up\n");
+  git(other, "push", "-q", "origin", "main");
+  const { last } = fresh(work);
+  assert.equal(head(work), tip);
+  assert.equal(
+    last,
+    `Fresh: "main", was 1 behind "origin/main": fast-forwarded.`
+  );
+});
+
+// Catches: origin/HEAD read with --short, which gives remotes/origin/trunk when a tag origin/trunk
+// exists, so the command falls back to main. Found on f438dde by Codex review.
+test("a tag named origin/trunk does not hide that origin/HEAD names trunk", () => {
+  const origin = makeOrigin();
+  const seed = clone(origin);
+  git(seed, "push", "-q", "origin", "main:trunk");
+  git(origin, "symbolic-ref", "HEAD", "refs/heads/trunk");
+  const work = clone(origin);
+  git(work, "switch", "-q", "-c", "feat");
+  git(work, "tag", "origin/trunk");
+  const other = clone(origin);
+  const tip = commitFile(other, "t.txt", "t\n");
+  git(other, "push", "-q", "origin", "trunk");
+  const { lines } = fresh(work);
+  assert.equal(head(work), tip);
+  assert.deepEqual(lines, [
+    `Fresh: "feat", was 1 behind "origin/trunk": fast-forwarded.`,
+  ]);
+});

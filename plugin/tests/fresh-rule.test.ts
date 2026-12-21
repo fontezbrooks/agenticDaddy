@@ -127,12 +127,18 @@ test("FB9: silent when the prompt is /ad:index, and the next prompt gets the lin
 });
 
 // Catches: the line used up on a prompt nobody wrote: mail from an agent, a wake-up, a task's report.
-test("FB9: silent when writerOf() is null, and the next prompt a person writes gets the line", () => {
+// An Orca worker's brief is not one of them (next test).
+test("FB9: silent at agent mail and a system turn to a worker, and the next prompt a person writes gets the line", () => {
   const [home, cwd] = [tmp(), repoWithOrigin()];
+  assert.equal(
+    added(send(home, "──── From: WORKER-1 (worker_done) ────\nDone.", { cwd })),
+    null
+  );
   assert.equal(
     added(
       send(home, "You are working inside Orca, a multi-agent IDE. Do X.", {
         cwd,
+        more: { source: "system" },
       })
     ),
     null
@@ -142,6 +148,19 @@ test("FB9: silent when writerOf() is null, and the next prompt a person writes g
     null
   );
   assert.equal(added(send(home, REQUEST, { cwd })), LINE);
+});
+
+// Catches: a worker started without a verb that gets no line, because its brief reads as written
+// by nobody (Fontez on pull request 56, Q1 "a"). Also after Orca's notes, and only once.
+test("FB9: an Orca worker's brief gets the line, once", () => {
+  for (const brief of [
+    "You are working inside Orca, a multi-agent IDE. Do X.",
+    "[Orca: rules for this chat]\nYou are working inside Orca, a multi-agent IDE.\n\n=== TASK ===\nFix it.",
+  ]) {
+    const [home, cwd] = [tmp(), repoWithOrigin()];
+    assert.equal(added(send(home, brief, { cwd })), LINE, brief);
+    assert.equal(added(send(home, REQUEST, { cwd })), null, brief);
+  }
 });
 
 // Catches: an automation that starts feature work with no line.

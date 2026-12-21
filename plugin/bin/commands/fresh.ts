@@ -7,7 +7,8 @@
 // rebase or a forced push: a branch with commits of its own gets a merge commit, so nothing pushed
 // is rewritten.
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
+import type { Stats } from "node:fs";
 import path from "node:path";
 
 import { profile as profileOf } from "../../hooks/lib/flags.ts";
@@ -135,16 +136,16 @@ const isInProgress = (top: string): boolean =>
     .filter(Boolean)
     .some((file) => existsSync(path.resolve(top, file)));
 
-// origin/HEAD names the default branch. Without it: main, and a line that says so.
+// origin/HEAD names the default branch. Without it: main, and a line that says so. Read in full:
+// --short gives remotes/origin/<d> when a tag or branch origin/<d> is there too.
 const defaultBranch = (top: string): { name: string; note?: string } => {
   const remoteHead = git(top, [
     "symbolic-ref",
     "--quiet",
-    "--short",
     "refs/remotes/origin/HEAD",
   ]).out.trim();
-  return remoteHead.startsWith(ORIGIN)
-    ? { name: remoteHead.slice(ORIGIN.length) }
+  return remoteHead.startsWith(TRACKING)
+    ? { name: remoteHead.slice(TRACKING.length) }
     : {
         name: FALLBACK,
         note: `Fresh: origin/HEAD is not set, so the default branch is taken to be ${FALLBACK}.`,
@@ -226,11 +227,45 @@ const heldBack = (
   return left(s, `profile ${p}: it would have ${would}`);
 };
 
-// The paths origin/<default> adds that are already in the work tree, untracked or ignored. git's
-// ort merge writes over an ignored file even with --no-overwrite-ignore (git 2.56), so this looks
-// first, for both ways of moving.
-const inTheWay = (s: Standing): string[] =>
-  namesOf(
+// What is on disk at `file`, not followed if it is a symlink. undefined when nothing is: also when a
+// file stands where a folder of the path should be, which lstat reports as ENOTDIR.
+const onDisk = (top: string, file: string): Stats | undefined => {
+  try {
+    return lstatSync(path.join(top, file), { throwIfNoEntry: false });
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOTDIR") {
+      return undefined;
+    }
+    throw error;
+  }
+};
+
+// Something other than a folder is on disk at `file`, where git would make one.
+const isNotFolder = (top: string, file: string): boolean =>
+  onDisk(top, file)?.isDirectory() === false;
+
+// The folders a path from git sits in: a/b/c.txt gives a and a/b.
+const parentsOf = (file: string): string[] => {
+  const parts = file.split("/").slice(0, -1);
+  return parts.map((_, i) => parts.slice(0, i + 1).join("/"));
+};
+
+// Of `files`, those the index tracks. Literal pathspecs: a name with * or ? is only that name.
+const trackedOf = (top: string, files: readonly string[]): Set<string> =>
+  files.length === 0
+    ? new Set()
+    : new Set(
+        namesOf(
+          git(top, ["--literal-pathspecs", "ls-files", "-z", "--", ...files])
+        )
+      );
+
+// The paths origin/<default> adds that are already in the work tree, untracked or ignored, and the
+// files that stand where it adds a folder. git's ort merge writes over an ignored file even with
+// --no-overwrite-ignore (git 2.56), and deletes an ignored file where it makes a folder, so this
+// looks first, for both ways of moving. A tracked file there is git's to replace: origin deleted it.
+const inTheWay = (s: Standing): string[] => {
+  const added = namesOf(
     git(s.top, [
       "diff",
       "--name-only",
@@ -240,7 +275,16 @@ const inTheWay = (s: Standing): string[] =>
       "HEAD",
       `${TRACKING}${s.base}`,
     ])
-  ).filter((file) => existsSync(path.join(s.top, file)));
+  );
+  const parents = [...new Set(added.flatMap(parentsOf))].filter((file) =>
+    isNotFolder(s.top, file)
+  );
+  const tracked = trackedOf(s.top, parents);
+  return [
+    ...parents.filter((file) => !tracked.has(file)),
+    ...added.filter((file) => onDisk(s.top, file) !== undefined),
+  ];
+};
 
 const isDirty = (top: string): boolean => {
   const status = git(top, ["status", "--porcelain", "--untracked-files=no"]);

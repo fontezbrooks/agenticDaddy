@@ -4,11 +4,12 @@
 // rule only adds the line. It starts no process: it reads the session state and the git config.
 // Silent where the command has nothing to do or runs anyway: outside a repository, with no remote
 // origin, at a verb that runs it when it loads (task, plan, implement) or that only reads (index),
-// at a prompt nobody wrote, and after it spoke once. The three verbs count as the line given.
+// at a prompt nobody wrote (an Orca worker's brief counts as written), and after it spoke once. The
+// three verbs count as the line given.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { typedByPerson, writerOf } from "../lib/prompt.ts";
+import { isWorkerBrief, typedByPerson, writerOf } from "../lib/prompt.ts";
 import { at } from "../lib/read.ts";
 import { commonGitDir, read, update } from "../lib/state.ts";
 import type { RuleRun } from "../lib/types.ts";
@@ -42,7 +43,10 @@ const fresh: RuleRun = (input, { event }) => {
   const session = at(input, "session_id");
   // throws on a bad session id, and the dispatcher prints nothing
   const state = read(session);
-  if (state.isFreshOffered || writerOf(input) === null) {
+  if (
+    state.isFreshOffered ||
+    (writerOf(input) === null && !isWorkerBrief(input))
+  ) {
     return null;
   }
   const command = typedByPerson(at(input, "prompt")).match(SLASH_COMMAND)
