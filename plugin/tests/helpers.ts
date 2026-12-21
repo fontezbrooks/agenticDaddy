@@ -28,6 +28,15 @@ export const PLUGIN = path.join(import.meta.dirname, "..");
 export const DISPATCH = path.join(PLUGIN, "hooks", "dispatch.ts");
 export const SESSION = "test-session-1";
 
+// A value the test made sure is there, read without a cast: a test that finds it missing fails here,
+// with what was expected, where the plain JavaScript failed on the next property read.
+export const must = <T>(value: T | null | undefined, what: string): T => {
+  if (value === null || value === undefined) {
+    throw new Error(`Expected ${what}, found ${String(value)}.`);
+  }
+  return value;
+};
+
 export const tmp = (prefix = "ad-"): string =>
   realpathSync(mkdtempSync(path.join(tmpdir(), prefix)));
 
