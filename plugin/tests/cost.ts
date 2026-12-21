@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // The cost test (hooks spec 7): time each registration of hooks.json the way Claude Code runs it,
-// its command line with sh, and fail when a tool-call event's median reaches the budget. Run it
-// when this Mac is not under load.
+// its command line with sh, and fail when a tool-call event's median is the budget or more above
+// the median of a bare Node start, timed run by run beside it (R8 of the TypeScript port spec).
+// A bare Node start alone took more than the budget on a busy Mac, so the budget counts only what
+// the hook adds to it.
 //   node plugin/tests/cost.ts [--budget <ms>] [--runs <n>]
 // With --compare, the same cases run on a clone of main as well, the two sides run by run, and it
 // fails when a median here is more than 3 ms above main's (TypeScript port spec R8).
@@ -247,16 +249,13 @@ const loadAverage = () =>
     .join(" ");
 
 const bareStart = () => {
-  const times: number[] = [];
-  for (let i = 0; i < runs; i += 1) {
-    const started = performance.now();
-    spawnSync(process.execPath, ["-e", "0"]);
-    times.push(performance.now() - started);
-  }
-  return median(times);
+  const started = performance.now();
+  spawnSync(process.execPath, ["-e", "0"]);
+  return performance.now() - started;
 };
 
-// Case by case; within a case the sides alternate run by run, so both see the same load.
+// Case by case; within a case the sides and a bare Node start alternate run by run, so all see
+// the same load.
 const measure = (sides: readonly Side[]) =>
   CASES.map(([label, registration, input, budgeted]) => {
     const text = JSON.stringify(input);
@@ -266,12 +265,14 @@ const measure = (sides: readonly Side[]) =>
       }
     }
     const times = sides.map((): number[] => []);
+    const bare: number[] = [];
     for (let i = 0; i < runs; i += 1) {
       for (const [n, where] of sides.entries()) {
         must(times[n], where.label).push(once(where, registration, text));
       }
+      bare.push(bareStart());
     }
-    return { label, budgeted, medians: times.map(median) };
+    return { label, budgeted, medians: times.map(median), bare: median(bare) };
   });
 
 const here = side("this", PLUGIN);
@@ -287,13 +288,9 @@ const sides = mainRoot ? [side("main", mainRoot), here] : [here];
 
 let failed = false;
 console.log(
-  `${mainRoot ? `compared with ${mainRoot}, at most ${MARGIN_MS} ms above it` : `budget ${budget} ms per tool call`}, ${runs} runs each, node ${process.version}, load average ${loadAverage()}`
+  `${mainRoot ? `compared with ${mainRoot}, at most ${MARGIN_MS} ms above it` : `budget ${budget} ms per tool call above a bare node start`}, ${runs} runs each, node ${process.version}, load average ${loadAverage()}`
 );
-// A bare Node start, for reading the numbers below: it is the floor on this machine right now.
-console.log(
-  `     ${bareStart().toFixed(1).padStart(6)} ms  bare node start (no budget)`
-);
-for (const { label, budgeted, medians } of measure(sides)) {
+for (const { label, budgeted, medians, bare } of measure(sides)) {
   if (mainRoot) {
     const before = must(medians[0], "the median of main");
     const after = must(medians[1], "the median of this");
@@ -305,10 +302,11 @@ for (const { label, budgeted, medians } of measure(sides)) {
     );
   } else {
     const ms = must(medians[0], "the median");
-    const over = budgeted && ms >= budget;
+    const more = ms - bare;
+    const over = budgeted && more >= budget;
     failed ||= over;
     console.log(
-      `${over ? "FAIL" : "ok  "} ${ms.toFixed(1).padStart(6)} ms  ${label}${budgeted ? "" : "  (not a tool call, no budget)"}`
+      `${over ? "FAIL" : "ok  "} ${ms.toFixed(1).padStart(6)} ms  ${bare.toFixed(1).padStart(6)} ms bare  +${more.toFixed(1)} ms  ${label}${budgeted ? "" : "  (not a tool call, no budget)"}`
     );
   }
 }
