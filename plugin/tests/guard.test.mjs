@@ -230,3 +230,78 @@ test('observe: a secret in the command guard would refuse is masked in the log',
   assert.equal(JSON.parse(text).detail, 'API_TOKEN=[masked] git push --no-verify --token [masked]');
   assert.equal(/correcthorse|batterystaple/.test(text), false);
 });
+
+// --- a program in front that starts the command (timeout, env, nice, nohup, time, exec) ---
+// xargs is not one of them: the words it adds come from standard input, which guard can't read.
+
+// Each wrapped command, beside the bare command whose reason it must give.
+const WRAPPED_DENY = [
+  ['timeout 5', 'timeout 5 git push --force origin main', 'git push --force origin main'],
+  ['timeout -s KILL 5', 'timeout -s KILL 5 git push -f origin main', 'git push -f origin main'],
+  ['env X=1', 'env X=1 git push --force origin main', 'git push --force origin main'],
+  ['env -i', 'env -i git push --force origin main', 'git push --force origin main'],
+  ['timeout with long options and a value in the next word', 'timeout --signal=KILL --kill-after 2 --preserve-status 5 git push --force origin main', 'git push --force origin main'],
+  ['timeout with values attached to short options', 'timeout -k5 -vsTERM 10s git push --force origin main', 'git push --force origin main'],
+  ['timeout with the signal attached to -s', 'timeout -sKILL 5 git push --force origin main', 'git push --force origin main'],
+  ['timeout with an abbreviated long option', 'timeout --sig KILL 5 git push --force origin main', 'git push --force origin main'],
+  ['env with -u, --unset= and two assignments', 'env -u HOME --unset=PATH X=1 Y=2 git push --force origin main', 'git push --force origin main'],
+  ['env with - and --', 'env - -- X=1 git push --force origin main', 'git push --force origin main'],
+  ['env -S with the command in its string', 'env -S "git push --force origin main"', 'git push --force origin main'],
+  ['nice -n 10', 'nice -n 10 git push --force origin main', 'git push --force origin main'],
+  ['nice -5', 'nice -5 git push --force origin main', 'git push --force origin main'],
+  ['nohup', 'nohup git push --force origin main', 'git push --force origin main'],
+  ['time', 'time git push --force origin main', 'git push --force origin main'],
+  ['time -p -o file', 'time -p -o /tmp/ad-time.txt git push -f origin main', 'git push -f origin main'],
+  ['exec', 'exec git push --force origin main', 'git push --force origin main'],
+  ['exec -a name', 'exec -a pusher git push --force origin main', 'git push --force origin main'],
+  ['wrappers inside wrappers, with sudo and an assignment between', 'nohup nice -n 5 timeout 30 sudo env X=1 git push --force origin main', 'git push --force origin main'],
+  ['an assignment before a wrapper', 'GIT_TRACE=1 timeout 5 git push --force origin main', 'git push --force origin main'],
+  ['a wrapped push after another command', 'npm test && timeout 60 git push --force origin main', 'git push --force origin main'],
+  ['a wrapped commit --no-verify', 'env X=1 git commit --no-verify -m "x"', 'git commit --no-verify -m "x"'],
+  ['a wrapped commit with AI attribution', 'timeout 60 git commit -m "x" -m "Generated with Claude Code"', 'git commit -m "x" -m "Generated with Claude Code"'],
+  ['a wrapped rm -rf /', 'timeout 5 rm -rf /', 'rm -rf /'],
+];
+
+// Catches: guard reading the wrapper, or one of its options or values, as the command.
+for (const [name, wrapped, bare] of WRAPPED_DENY) {
+  test(`denies behind a wrapper: ${name}, with the reason of the bare command`, () => {
+    const r = guard(wrapped);
+    assert.equal(r.allowed, false);
+    assert.equal(r.reason, guard(bare).reason);
+  });
+}
+
+const WRAPPED_ALLOW = [
+  ['timeout 5 git status', 'timeout 5 git status'],
+  ['env X=1 git status', 'env X=1 git status'],
+  ['timeout -s KILL 5 git status', 'timeout -s KILL 5 git status'],
+  ['env -i git status', 'env -i git status'],
+  ['nice -n 10 git status', 'nice -n 10 git status'],
+  ['nohup git status', 'nohup git status'],
+  ['time git status', 'time git status'],
+  ['exec git status', 'exec git status'],
+  ['a wrapped forced push to a feature branch', 'timeout 5 git push --force origin feat/x'],
+  ['env alone, which prints the environment', 'env'],
+  ['env -i alone', 'env -i'],
+  ['timeout with no command', 'timeout 5'],
+  ['a wrapper word that is only an argument', 'echo timeout 5 git push --force origin main'],
+];
+
+// Catches: a wrapper skip that eats the command's own words, so normal work behind a wrapper is denied.
+for (const [name, command] of WRAPPED_ALLOW) {
+  test(`allows behind a wrapper: ${name}`, () => assert.equal(guard(command).allowed, true));
+}
+
+// Catches: the dirty-tree check looking at the session folder when env -C names another one.
+test('env -C <dir> is checked against that directory, like git -C', () => {
+  assert.equal(guard(`env -C ${dirty} git reset --hard`, clean).allowed, false);
+  assert.equal(guard(`env --chdir=${dirty} git clean -fd`, clean).allowed, false);
+  assert.equal(guard(`env -C ${clean} git reset --hard`, dirty).allowed, true);
+});
+
+// Catches: a cd behind a wrapper moving the folder the later checks look at. It runs in a child
+// process, so the shell stays where it was.
+test('a cd behind a wrapper does not move the folder the later checks look at', () => {
+  assert.equal(guard(`timeout 5 cd ${clean} && git reset --hard`, dirty).allowed, false);
+  assert.equal(guard(`env cd ${clean} && git reset --hard`, dirty).allowed, false);
+});

@@ -11,7 +11,7 @@ import { isObserve } from "../lib/flags.ts";
 import type { Env } from "../lib/flags.ts";
 import { maskCommand } from "../lib/mask.ts";
 import { at, textAt } from "../lib/read.ts";
-import { parts, words } from "../lib/shell.ts";
+import { commandOf, parts, words } from "../lib/shell.ts";
 import { gitInfo, commonGitDir, observe } from "../lib/state.ts";
 import type { RuleRun } from "../lib/types.ts";
 
@@ -52,7 +52,7 @@ const gitCommand = (tokens: readonly string[], cwd = "."): GitCommand => {
 };
 
 const isGitCommit = (segment: string): boolean => {
-  const tokens = words(segment);
+  const tokens = commandOf(segment).words;
   return tokens[0] === "git" && gitCommand(tokens).sub === "commit";
 };
 
@@ -271,6 +271,19 @@ const afterCd = (tokens: readonly string[], dir: string, env: Env): string => {
     : dir;
 };
 
+// Where a command behind env -C runs: each folder in turn, read the way a cd is.
+const afterChdir = (
+  chdirs: readonly string[],
+  dir: string,
+  env: Env
+): string => {
+  let where = dir;
+  for (const to of chdirs) {
+    where = afterCd(["cd", to], where, env);
+  }
+  return where;
+};
+
 // `isDirty` says whether a folder's work tree holds uncommitted changes.
 export const reasonToDeny = (
   command: string,
@@ -316,8 +329,10 @@ export const reasonToDeny = (
       dirs = [...next];
       continue;
     }
+    // A program in front (timeout 5, env X=1) starts the command; env -C moves where it runs.
+    const run = commandOf(part.text);
     for (const dir of dirs) {
-      reason ??= checkTokens(tokens, dir);
+      reason ??= checkTokens(run.words, afterChdir(run.dirs, dir, env));
     }
   }
   return reason;
