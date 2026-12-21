@@ -420,3 +420,38 @@ test("sudo -D <dir> is checked against that directory, and sudo -C is not a dire
     "runs in outer, which holds the untracked 3/"
   );
 });
+
+// --- rm -rf of a temp folder itself (K2 of the port spec's F17) ---
+
+// Catches: the temp folders counted as places to delete inside, and also as places to delete
+// whole: `rm -rf /tmp` takes every other program's files with it.
+test("rm -rf of a temp folder itself is denied, and of a folder inside it is not", () => {
+  for (const command of [
+    "rm -rf /tmp",
+    "rm -rf /tmp/",
+    "rm -rf /private/tmp",
+    "rm -fr /var/folders",
+  ]) {
+    const r = guard(command);
+    assert.equal(r.allowed, false, command);
+    assert.match(
+      r.reason ?? "",
+      /outside the project .* and the temp folders/u,
+      command
+    );
+  }
+  assert.equal(guard("rm -rf /tmp/ad-scratch-1").allowed, true);
+  assert.equal(guard("rm -rf /private/tmp/ad-scratch-1/build").allowed, true);
+});
+
+// Catches: the same, reached by a cd first: the folder the shell stands in is the temp folder.
+test("a cd into a temp folder, then rm -rf of the temp folder itself, is denied", () => {
+  for (const command of [
+    "cd /tmp && rm -rf .",
+    "cd /private/tmp && rm -rf ./",
+    "cd /tmp; rm -rf /tmp",
+  ]) {
+    assert.equal(guard(command).allowed, false, command);
+  }
+  assert.equal(guard("cd /tmp && rm -rf ad-scratch-1").allowed, true);
+});
