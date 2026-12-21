@@ -17,7 +17,7 @@ export type HookEvent =
 export type HookInput = Readonly<Record<string, unknown>>;
 
 export interface RuleContext {
-  readonly event: string;
+  readonly event: HookEvent;
   readonly env: Env;
 }
 
@@ -38,6 +38,11 @@ export interface BlockOutput {
   reason: string;
 }
 
+/** Shown to the person, not to the model. */
+export interface SystemMessageOutput {
+  systemMessage: string;
+}
+
 /** What a rule returns: nothing, plain text, or one JSON object for Claude Code. */
 export type RuleOutput =
   | null
@@ -45,7 +50,8 @@ export type RuleOutput =
   | string
   | PreToolUseDeny
   | ContextOutput
-  | BlockOutput;
+  | BlockOutput
+  | SystemMessageOutput;
 
 export type RuleRun = (
   input: HookInput,

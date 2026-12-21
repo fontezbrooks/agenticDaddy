@@ -40,10 +40,10 @@ For everything else Claude decides. A prompt that is already clear, an answer, o
 ## What changes
 
 1. `plugin/enhancer/claude.md` and `plugin/enhancer/chatgpt.md`, each complete by itself. A comment at the top holds the credit. The hook leaves it out.
-2. `plugin/hooks/rules/enhance.mjs`, the rule.
+2. `plugin/hooks/rules/enhance.ts`, the rule.
    It also runs when a question is answered (`PostToolUse`, matcher `AskUserQuestion`) and at `Stop`. See Rulings.
 3. `plugin/hooks/lib/prompt.ts`: who wrote a prompt. Taken out of `tell`, which uses it too.
-4. `dispatch.mjs`: on `UserPromptSubmit` the outputs of the rules are joined. `tell` writes `systemMessage` and `enhance` writes `hookSpecificOutput`, so neither replaces the other. On every other event the first output still wins: at a Stop, a notice must wait when `verify` blocks.
+4. `dispatch.ts`: on `UserPromptSubmit` the outputs of the rules are joined. `tell` writes `systemMessage` and `enhance` writes `hookSpecificOutput`, so neither replaces the other. On every other event the first output still wins: at a Stop, a notice must wait when `verify` blocks.
 5. `state.ts`: a flag that says the session has the instructions. `enhance` also runs at `SessionStart`, where it only clears the flag after a compaction.
 6. `brainstorm` does not ask again what the conversation answers, and the enhancer asks nothing when a skill with its own questions takes the request.
 7. README, `NOTICE`, `plugin.json`.

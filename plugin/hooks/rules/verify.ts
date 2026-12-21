@@ -1,0 +1,86 @@
+// verify (Stop): don't finish a turn with unchecked edits (hooks spec 5.4).
+// It blocks once per turn: when stop_hook_active is true the stop goes through and one
+// note is left for the record. It is true as well when the enhancer carried the turn on, and that
+// was no block of this rule: isCarriedOn says so. It runs no checks itself; that is the model's job.
+import { existsSync } from "node:fs";
+import path from "node:path";
+
+import { isObserve } from "../lib/flags.ts";
+import { maskCommand } from "../lib/mask.ts";
+import { at } from "../lib/read.ts";
+import { read, update, observe } from "../lib/state.ts";
+import type { RuleRun } from "../lib/types.ts";
+import { projectChecks } from "./edits.ts";
+
+const MAX_FILES = 20;
+const STOP_NOTE = "verify: the turn stopped with unchecked edits";
+const DEFAULT_HINT = "the project's test, typecheck or lint command";
+
+const verify: RuleRun = (input, { env }) => {
+  const session = at(input, "session_id");
+  const state = read(session);
+  const last = state.lastCheck;
+  const failed = last !== null && last.exit !== 0;
+  if (state.changed.length === 0 || !(state.unverified || failed)) {
+    return null;
+  }
+
+  if (at(input, "stop_hook_active") && !state.isCarriedOn) {
+    // One note, replaced each time: a run of these must not push real notes out of the list.
+    update(session, (s) => ({
+      ...s,
+      notes: [
+        ...s.notes.filter((note) => !note.startsWith(STOP_NOTE)),
+        `${STOP_NOTE} (${s.changed.length} file(s)).`,
+      ],
+    }));
+    return null;
+  }
+
+  const pluginRoot =
+    env.CLAUDE_PLUGIN_ROOT || path.join(import.meta.dirname, "..", "..");
+  // Masked here too: the repo's own checks were never in the state, and an older state was not masked.
+  const known = [
+    ...new Set(
+      [
+        ...projectChecks(at(input, "cwd")),
+        ...state.checks.map((c) => c.command),
+      ].map(maskCommand)
+    ),
+  ];
+  const why = failed
+    ? `The last check failed: \`${maskCommand(last.command)}\` exited ${last.exit}.`
+    : "Files changed and no check has passed since.";
+  const reason = [
+    `agenticDaddy verify: ${why} Run a check, read its output, and fix what fails before finishing.`,
+    "Changed files:",
+    ...state.changed.slice(0, MAX_FILES).map((file) => `- ${file}`),
+    ...(state.changed.length > MAX_FILES
+      ? [`- and ${state.changed.length - MAX_FILES} more`]
+      : []),
+    `Checks: ${known.length ? known.map((c) => `\`${c}\``).join(", ") : DEFAULT_HINT}.`,
+    "Run the check as its own command, not piped and not followed by ; or ||, so its exit code is seen.",
+    "If no check applies to this change, say why in one line and stop again.",
+    // Named only when the plugin ships it, the same way load names only the verbs that exist.
+    ...(existsSync(path.join(pluginRoot, "skills", "verify", "SKILL.md"))
+      ? ["Use /ad:verify."]
+      : []),
+  ].join("\n");
+
+  if (isObserve(env)) {
+    observe({
+      session,
+      rule: "verify",
+      would: "block",
+      reason,
+      detail: `${state.changed.length} changed file(s)`,
+    });
+    return null;
+  }
+  if (state.isCarriedOn) {
+    update(session, (s) => ({ ...s, isCarriedOn: false }));
+  }
+  return { decision: "block", reason };
+};
+
+export default verify;

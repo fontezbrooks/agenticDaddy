@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 
 export const PLUGIN = join(import.meta.dirname, '..');
-export const DISPATCH = join(PLUGIN, 'hooks', 'dispatch.mjs');
+export const DISPATCH = join(PLUGIN, 'hooks', 'dispatch.ts');
 export const SESSION = 'test-session-1';
 
 export function tmp(prefix = 'ad-') {

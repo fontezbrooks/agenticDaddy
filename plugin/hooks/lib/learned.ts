@@ -5,7 +5,7 @@
 // session. Node builds the file from ten checked fields (learned-checks.ts), so a reply can't
 // add a frontmatter key, run a command when the skill loads, or reach a file outside
 // ~/.claude/skills/learned-* and, when a person typed --project, the project's .claude/skills/learned-*.
-// A person is told about each one (rules/tell.mjs) and can switch it off: switchSkill().
+// A person is told about each one (rules/tell.ts) and can switch it off: switchSkill().
 // Every path is built from HOME in the environment, or from the project folder it is given.
 import {
   appendFileSync,

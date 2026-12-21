@@ -26,7 +26,7 @@ Adapted files:
   then claim
 No file is copied for these: plugin/bin/commands/run.mjs runs a task's check and
 writes the record, as skills/executing-plans/scripts/task-done does.
-plugin/hooks/rules/load.mjs names the verbs at a session's start, as
+plugin/hooks/rules/load.ts names the verbs at a session's start, as
 hooks/session-start does. plugin/tests/live/ tests the skills by what an agent does,
 as skills/writing-skills/SKILL.md and tests/explicit-skill-requests/ do.
 
@@ -78,13 +78,13 @@ The size tiers in plugin/skills/plan/SKILL.md and plugin/skills/task/SKILL.md fo
 skills/orch-pipeline/SKILL.md. The recorded failing run (plugin/bin/commands/run.mjs)
 follows skills/tdd-workflow/SKILL.md.
 No file is copied for these, and each follows an idea of the file after it:
-- plugin/hooks/rules/guard.mjs, after scripts/hooks/block-no-verify.js and
+- plugin/hooks/rules/guard.ts, after scripts/hooks/block-no-verify.js and
   scripts/hooks/gateguard-fact-force.js
 - plugin/hooks/lib/flags.ts, after scripts/lib/hook-flags.js
-- plugin/hooks/dispatch.mjs, after scripts/hooks/posttooluse-dispatcher.js
-- plugin/hooks/rules/load.mjs, after scripts/hooks/session-start.js
-No file is copied for these either: plugin/hooks/rules/learn.mjs and
-plugin/hooks/learn-worker.mjs make model calls at a compaction, as
+- plugin/hooks/dispatch.ts, after scripts/hooks/posttooluse-dispatcher.js
+- plugin/hooks/rules/load.ts, after scripts/hooks/session-start.js
+No file is copied for these either: plugin/hooks/rules/learn.ts and
+plugin/hooks/learn-worker.ts make model calls at a compaction, as
 scripts/hooks/pre-compact.js does, and after a turn that held something to
 learn. Theirs waits for it. Ours runs after the hook has returned.
 

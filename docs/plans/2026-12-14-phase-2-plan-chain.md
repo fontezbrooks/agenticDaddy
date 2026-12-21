@@ -14,7 +14,7 @@ Constraints:
 - Fail open, except `guard`. The changes to `load`, `verb` and `verify` keep that rule.
 - The model can't approve its own plan. Only two things approve a plan: `ad.mjs plan new` by rule (small size, or an unattended session), and the `verb` hook when a person types `/ad:implement`. No `ad.mjs` command takes an "approve" argument.
 - `ad.mjs` exits 0 only on success. A refusal exits 1 and says why in one line. A usage error exits 2. A skill must never read a refusal as success.
-- Each `SKILL.md` stays under 8 KB, with the rules that matter at the top. Its `description` is one line of at most 160 characters that starts with "Use when", because `load` prints only that much (`verbs()` in `plugin/hooks/rules/load.mjs`).
+- Each `SKILL.md` stays under 8 KB, with the rules that matter at the top. Its `description` is one line of at most 160 characters that starts with "Use when", because `load` prints only that much (`verbs()` in `plugin/hooks/rules/load.ts`).
 - Nothing is installed at user scope. Live checks use `claude --plugin-dir ./plugin` in a scratch repo. `~/.claude/settings.json` is not changed.
 - Tests never touch the real `~/.claude/agenticdaddy`, `~/.serena` or `~/.claude/skills`. Every test sets `HOME` to a temporary folder (`plugin/tests/helpers.mjs`).
 - The plugin never writes a file into a repo. Plans stay in `~/.claude/agenticdaddy/plans/<project>/`.
@@ -44,12 +44,12 @@ Read from the code on `main` at 2e98917, not from the spec.
 | `plugin/hooks/lib/plans.ts` | `readPlan` (status, worktree, done and total counts), `plansFor`, `activePlan`, `planLine` | Adds `parsePlan` and `validatePlan`. `readPlan` keeps its shape, because `load`, `save` and `verb` call it |
 | `readPlan` counts every `- [ ]` and `- [x]` line in the body | A checklist line inside a task's `Change:` text would be counted as a task | Counts only task lines, `- [ ] T<n>` |
 | `readPlan` reads `worktree:` up to the first space | A worktree path with a space in it is cut short | `plan new` writes one field per line. `readPlan` reads the whole line, and still reads the old one-line form |
-| `plugin/hooks/rules/verb.mjs`, `stamp()` | On any typed `/ad:implement`, stamps the newest draft for this worktree, whatever words follow the command and however old the draft is. It rewrites the `approved:` line only if that line exists | Stamps only for the bare command, and only a draft that is at most 7 days old (questions 1 and 2, answered). Also adds the `approved:` line when it is missing |
-| `plugin/hooks/rules/load.mjs` | Prints the plan line only after compaction | Prints it at session start too, when a plan is open (plugin spec 11, first row) |
-| `plugin/hooks/rules/verify.mjs` | Blocks once with the changed files and the known checks | Same, and names `/ad:verify` |
-| `plugin/hooks/rules/edits.mjs`, `recordBash()` | Records a check and clears `unverified` when a Bash command looks like a check and exits 0 | The recording part moves to a shared function, so `ad.mjs done` records its check the same way. `edits` ignores `ad.mjs` commands (see T3) |
+| `plugin/hooks/rules/verb.ts`, `stamp()` | On any typed `/ad:implement`, stamps the newest draft for this worktree, whatever words follow the command and however old the draft is. It rewrites the `approved:` line only if that line exists | Stamps only for the bare command, and only a draft that is at most 7 days old (questions 1 and 2, answered). Also adds the `approved:` line when it is missing |
+| `plugin/hooks/rules/load.ts` | Prints the plan line only after compaction | Prints it at session start too, when a plan is open (plugin spec 11, first row) |
+| `plugin/hooks/rules/verify.ts` | Blocks once with the changed files and the known checks | Same, and names `/ad:verify` |
+| `plugin/hooks/rules/edits.ts`, `recordBash()` | Records a check and clears `unverified` when a Bash command looks like a check and exits 0 | The recording part moves to a shared function, so `ad.mjs done` records its check the same way. `edits` ignores `ad.mjs` commands (see T3) |
 | `plugin/hooks/lib/state.ts` | `rulings`, `notes` and `activePlan` exist and are empty until something fills them | `note` fills `rulings` and `notes`. `plan new`, `red` and `done` set `activePlan` |
-| `plugin/hooks/lib/record.ts` and `rules/save.mjs` | The record already has the plan path, its progress and a Rulings section | No change. They fill in by themselves once the state is filled |
+| `plugin/hooks/lib/record.ts` and `rules/save.ts` | The record already has the plan path, its progress and a Rulings section | No change. They fill in by themselves once the state is filled |
 | `plugin/hooks/lib/mask.ts` | Masks tokens | `red`, `done` and `note` pass every line they write through it |
 | `plugin/.claude-plugin/plugin.json` | Version 0.1.0, "Phase 1 ships the hooks" | Version 0.2.0, description updated |
 
@@ -166,12 +166,12 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
 - [x] T3 `ad.mjs red` and `ad.mjs done`
   Goal: the two hard checks. A box is ticked only by a script that ran the check, and a new test is ticked only after a recorded failing run (plugin spec 6.5, 6.7).
   Size: small
-  Files: `plugin/bin/ad.mjs`, `plugin/bin/commands/run.mjs` (new), `plugin/hooks/lib/checks.ts` (new), `plugin/hooks/rules/edits.mjs`, `plugin/tests/ad-run.test.mjs` (new), `plugin/tests/edits-verify.test.mjs`
+  Files: `plugin/bin/ad.mjs`, `plugin/bin/commands/run.mjs` (new), `plugin/hooks/lib/checks.ts` (new), `plugin/hooks/rules/edits.ts`, `plugin/tests/ad-run.test.mjs` (new), `plugin/tests/edits-verify.test.mjs`
   Change:
   - Both commands find the plan and the task, refuse an unknown task, and refuse when the plan's status is not `approved`. Both run the task's `Check` with `sh -c` in the plan's worktree, print all of its output, and keep the last line that is not empty (masked, cut at 200 characters).
   - `red T1`: the check must exit non-zero. Then it writes `  Red: <time> exit <n> <last line>` under the task, replacing an older `Red:` line, and exits 0. If the check exits 0 it writes nothing, says "the check passes before the change, so this test catches nothing yet", and exits 1.
   - `done T1`: refuses a task that is already ticked. Refuses a `Test: new` task with no `Red:` line. Runs the check. On exit 0 it ticks the box, writes `  Done: <time> exit 0 <last line>` under the task, and sets `status: done` when every task is ticked. On any other exit it changes nothing in the plan and exits with the check's exit code.
-  - `done` records its check in the session state (`checks`, `lastCheck`, and `unverified` cleared on exit 0) through one function in `lib/checks.ts`. `edits.mjs` is changed to call that same function, so there is one place that records a check.
+  - `done` records its check in the session state (`checks`, `lastCheck`, and `unverified` cleared on exit 0) through one function in `lib/checks.ts`. `edits.ts` is changed to call that same function, so there is one place that records a check.
   - `edits` treats a command that runs `ad.mjs` as not a check. Why: `ad.mjs red` exits 0 when the check failed, and if the path to the plugin holds the word `test`, `edits` would read that as a passed check and clear the flag.
   - Every plan write goes through `writeAtomic` and changes only the lines named above.
   Test: new Catches: a box ticked when the check failed. A box ticked on a plan nobody approved. A `Test: new` task ticked with no failing run on record. `red` accepting a test that already passes.
@@ -192,7 +192,7 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
 - [x] T5 The plan line, and `load` at session start
   Goal: finish what phase 1 left for phase 2 (phase 1 plan, T15 and question 10): one plan line, made in one function, that tells a session after compaction where it is.
   Size: small
-  Files: `plugin/hooks/lib/plans.ts`, `plugin/hooks/rules/load.mjs`, `plugin/tests/load.test.mjs`
+  Files: `plugin/hooks/lib/plans.ts`, `plugin/hooks/rules/load.ts`, `plugin/tests/load.test.mjs`
   Change: `planLine()` becomes `Plan: <path> (status: <status>, <done>/<total> tasks done, next: T3 <title>)`. The `next` part is left out when every task is ticked. `ad.mjs plan status` prints its first line with this same function. After compaction, `load` adds one line under the plan line when a plan is open: "Run `ad.mjs plan status` before going on with the plan." At `startup`, `resume` and `clear`, `load` now prints the plan line too, after the handoff, but only when a draft or approved plan exists for this worktree. It stays inside the 6,000-character cap, and the last record is still what gets trimmed first.
   Test: changed Catches: a session after compaction that knows a plan exists and not which task is next, so it starts again at T1. A done or abandoned plan printed as if it were open. Why changed and not new: the phase 1 tests for the compact output assert the exact text, and that text changes here by decision.
   Red first: "compact prints the plan line with the next task" (update the three phase 1 compact tests to the new text, worked out by hand), "compact with an open plan adds the plan status line, and with no plan does not", "startup with an approved plan for this worktree prints the plan line", "startup with only a done plan prints no plan line", "startup with a draft for another worktree prints no plan line", "the plan line of a plan with every task ticked has no next part".
@@ -202,7 +202,7 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
 - [x] T6 The `verb` rule's approval, tightened
   Goal: a typed `/ad:implement` approves the plan the person means, and nothing else (questions 1 and 2, answered).
   Size: small
-  Files: `plugin/hooks/rules/verb.mjs`, `plugin/tests/verb-save.test.mjs`
+  Files: `plugin/hooks/rules/verb.ts`, `plugin/tests/verb-save.test.mjs`
   Change: as Fontez answered questions 1 and 2 (A and B). The stamp happens only when `/ad:implement` is typed with nothing after it. With words after it the command is a new job: the waiting plan is left alone, and the `implement` skill writes a new plan for the words. The stamp is skipped for a draft written more than 7 days ago: `plan status` shows that draft, says it is stale, and names `/ad:plan` for a fresh one. `stamp()` adds the `approved:` line when the front matter has none. The verb is logged in every case. The test plans are now made by running `ad.mjs plan new`, so the hook is tested against the files the CLI really writes.
   Test: changed Catches: `/ad:implement fix the login bug` approving an unrelated plan that was waiting. A bare `/ad:implement` approving a plan from three weeks ago. Why changed: the phase 1 test "/ad:implement stamps the newest draft" passes arguments today and must now pass none.
   Red first: "a bare /ad:implement stamps a draft that plan new wrote, by: typed", "/ad:implement with words after it stamps nothing and logs the verb", "a draft older than 7 days is not stamped", "a draft with no approved line gets one", plus the phase 1 cases, unchanged: an older draft stays draft, another worktree's draft is untouched, an approved plan is untouched.
@@ -240,7 +240,7 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
 - [x] T9 Skill `verify`, `reviewer.md`, and the hook's message
   Goal: `/ad:verify` produces fresh evidence before any claim (plugin spec 6.6, 6.7).
   Size: small
-  Files: `plugin/skills/verify/SKILL.md` (new), `plugin/skills/verify/reviewer.md` (new), `plugin/hooks/rules/verify.mjs`, `plugin/tests/edits-verify.test.mjs`
+  Files: `plugin/skills/verify/SKILL.md` (new), `plugin/skills/verify/reviewer.md` (new), `plugin/hooks/rules/verify.ts`, `plugin/tests/edits-verify.test.mjs`
   Change: the skill text, rules first:
   - Find the check: the plan (`ad.mjs plan status`), then `.agenticdaddy.json` `checks`, then the project's scripts. Run it now, as its own command. Read the output. Only then claim.
   - End with an evidence block: the command, its exit code, the lines that matter. For UI and QA work, the screenshot or report path. For sheets, tickets and docs, the link or the count.

@@ -54,13 +54,13 @@ Read from the code on `main` at 67226e8, not from the spec. That is `main` with 
 | `plugin/memory/backends/serena.ts` | `project` scope is `<repo>/.serena/memories/` when the worktree or the main checkout has a `.serena` folder, else `~/.serena/memories/global/ad/projects/<project>/`. Writes only under `ad/`. Reads and lists everything. The global scope hides `ad/projects/` | No change. Its files in a repo show in `git status` (question 1, answer A). The adapter says where each scope keeps its `ad/` keys, so `ad.mjs changed` can leave them out (T3) |
 | `plugin/memory/backends/files.ts` | The same Markdown under `~/.claude/agenticdaddy/memory/` | No change. It is the other end of every `migrate` test |
 | `plugin/tests/memory-contract.test.mjs` | One contract, run on both backends | Gets the `migrate` case that phase 1 left for phase 4 (T10) |
-| `plugin/hooks/rules/load.mjs`, `fromMemory()` | At `startup`, `resume` and `clear`: prints the handoff (`ad/handoff`, up to 1,200 characters) and the names of this project's memories | Prints the summary once, not twice. Its parts are exported for `ad.mjs load` (T5, T6) |
-| `plugin/hooks/rules/load.mjs`, `rules()` | Seven working rules, and since PR 7 the two stack rules and a line about bun. None says what to do when the person says "remember this" | One more line names `ad.mjs remember` (T5) |
-| `plugin/hooks/rules/load.mjs`, `verbs()` | One `/ad:` line per skill folder | No change. `/ad:load` and `/ad:save` appear by themselves |
+| `plugin/hooks/rules/load.ts`, `fromMemory()` | At `startup`, `resume` and `clear`: prints the handoff (`ad/handoff`, up to 1,200 characters) and the names of this project's memories | Prints the summary once, not twice. Its parts are exported for `ad.mjs load` (T5, T6) |
+| `plugin/hooks/rules/load.ts`, `rules()` | Seven working rules, and since PR 7 the two stack rules and a line about bun. None says what to do when the person says "remember this" | One more line names `ad.mjs remember` (T5) |
+| `plugin/hooks/rules/load.ts`, `verbs()` | One `/ad:` line per skill folder | No change. `/ad:load` and `/ad:save` appear by themselves |
 | `plugin/hooks/lib/state.ts` | The state has a `summary` field. Nothing writes it | `note --save` writes it (T4) |
 | `plugin/hooks/lib/record.ts`, `buildRecord()` | Prints `## Summary` first, from the state's `summary`, then notes, rulings and the last message | No change to the format. `parseRecord()` is added beside `parseHeader()`, for search (T7) |
-| `plugin/hooks/rules/save.mjs` | Writes the record at every Stop and at SessionEnd. Removes headless records older than 30 days. Never writes memory | No change. A test now holds "never writes memory" (T4) |
-| `plugin/hooks/rules/verb.mjs` | Logs every typed `/ad:` verb with its words | No change. `note --save` reads that log (T4) |
+| `plugin/hooks/rules/save.ts` | Writes the record at every Stop and at SessionEnd. Removes headless records older than 30 days. Never writes memory | No change. A test now holds "never writes memory" (T4) |
+| `plugin/hooks/rules/verb.ts` | Logs every typed `/ad:` verb with its words | No change. `note --save` reads that log (T4) |
 | `plugin/bin/commands/note.mjs` | A note is one line of at most 300 characters from the command line | `--save` reads a longer text from standard input (T4) |
 | `plugin/bin/ad.mjs` | Routes `help`, `plan`, `red`, `done`, `note`, `changed`, and since PR 7 `bun` | Adds `remember`, `memory`, `load`, `search`, each in its own file under `commands/` |
 | `plugin/bin/commands/changed.mjs` | Lists what this session changed, from the state and from git | Leaves the plugin's memory files out of every group and never stages one (T3). The `save` skill opens with it (T11) |
@@ -96,7 +96,7 @@ One thing the design says and this plan does not build: plugin spec 5 lists the 
 
 [PR 7](https://github.com/fontezbrooks/agenticDaddy/pull/7) (React or Next.js and bun as defaults) was open when this plan was started and was merged before it was finished. The plan is written against `main` with PR 7 in it. PR 7 changes nothing in what phase 4 builds or in what order. Three things in it matter to the build:
 
-- **The same files.** PR 7 added one row to the command table in `plugin/bin/ad.mjs` (`bun`), gave `rules()` in `plugin/hooks/rules/load.mjs` a second argument and three more lines, and changed the test in `plugin/tests/ad-cli.test.mjs` that lists the commands `help` prints. Phase 4 adds four rows to that table (T1, T2, T6, T7), one line to that function (T5), and four names to that test. Since PR 7 is merged, there is nothing to resolve: the build branch starts from it.
+- **The same files.** PR 7 added one row to the command table in `plugin/bin/ad.mjs` (`bun`), gave `rules()` in `plugin/hooks/rules/load.ts` a second argument and three more lines, and changed the test in `plugin/tests/ad-cli.test.mjs` that lists the commands `help` prints. Phase 4 adds four rows to that table (T1, T2, T6, T7), one line to that function (T5), and four names to that test. Since PR 7 is merged, there is nothing to resolve: the build branch starts from it.
 - **Room in the session-start text.** Measured on `main` after PR 7, in a repo with no record and bun on the path: the rules and the eight verb lines are 1,988 characters. It was 1,700 before PR 7. In a session where bun is missing and a person is asked, the bun line adds about 350 more. Phase 4 adds about 450 (two verb lines and the remember line). So the head is about 2,450 to 2,800 of the 6,000 characters. With a full handoff (1,200), the memory names (up to 600) and a plan line, the last record is left with about 1,200 to 1,600. That is why T5 stops printing the summary twice, and T5's test is written against this head.
 - **A word.** What PR 7 calls "remember" is not memory. `ad.mjs bun no` writes an empty marker file, `~/.claude/agenticdaddy/no-bun`. It is a setting. `remember`, `search` and `memory migrate` do not read it, copy it or remove it.
 
@@ -314,7 +314,7 @@ Fontez answered the two questions on 2026-12-14, after the plan was merged. Ques
 - [x] T5 `load` names `ad.mjs remember`, and prints the summary once
   Goal: the session-start text carries the remember rule, and stays useful when it is full (plugin spec 8.3, 8.4).
   Size: small
-  Files: `plugin/hooks/rules/load.mjs`, `plugin/tests/load.test.mjs`
+  Files: `plugin/hooks/rules/load.ts`, `plugin/tests/load.test.mjs`
   Change:
   - `rules()` gets one line, in attended and unattended sessions alike: when the person says to remember something, run `ad.mjs remember "<it>"`, with `--global` when it is not about this project. If S3 found that the short name is not on the path outside a skill, the line holds the full path.
   - When a handoff is printed and the record that is printed holds the same text under `## Summary`, the record is printed with one line in that place: "the handoff below". The handoff is always printed whole.

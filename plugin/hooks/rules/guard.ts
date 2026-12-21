@@ -1,0 +1,374 @@
+// guard (PreToolUse Bash): deny the commands in hooks spec 5.2, and nothing else.
+// It denies, never asks: a headless session has nobody to ask. A denied command that is
+// retried unchanged is denied again. The threat is a careless model, not an attacker,
+// so this matches tokens and does not try to catch deliberate evasion.
+import { spawnSync } from "node:child_process";
+import { readFileSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { isObserve } from "../lib/flags.ts";
+import type { Env } from "../lib/flags.ts";
+import { maskCommand } from "../lib/mask.ts";
+import { at, textAt } from "../lib/read.ts";
+import { parts, words } from "../lib/shell.ts";
+import { gitInfo, commonGitDir, observe } from "../lib/state.ts";
+import type { RuleRun } from "../lib/types.ts";
+
+type IsDirty = (dir: string) => boolean;
+
+const ATTRIBUTION = [
+  /co-authored-by:\s*claude/iu,
+  /generated with \[?claude code/iu,
+  /🤖/u,
+];
+const PROTECTED = ["main", "master"];
+
+const hasShortFlag = (args: readonly string[], letter: string): boolean =>
+  args.some((a) => new RegExp(`^-[A-Za-z]*${letter}[A-Za-z]*$`, "u").test(a));
+
+interface GitCommand {
+  config: string[];
+  dir: string;
+  sub: string | undefined;
+  args: string[];
+}
+
+// git [-c k=v] [-C path] <sub> ...   `dir` is where git will run: cwd, moved by each -C.
+const gitCommand = (tokens: readonly string[], cwd = "."): GitCommand => {
+  const config: string[] = [];
+  let dir = cwd;
+  let i = 1;
+  while (i < tokens.length && (tokens[i] ?? "").startsWith("-")) {
+    if (tokens[i] === "-c") {
+      config.push(tokens[i + 1] ?? "");
+    }
+    if (tokens[i] === "-C") {
+      dir = path.resolve(dir, tokens[i + 1] ?? ".");
+    }
+    i += tokens[i] === "-c" || tokens[i] === "-C" ? 2 : 1;
+  }
+  return { config, dir, sub: tokens[i], args: tokens.slice(i + 1) };
+};
+
+const isGitCommit = (segment: string): boolean => {
+  const tokens = words(segment);
+  return tokens[0] === "git" && gitCommand(tokens).sub === "commit";
+};
+
+// The one child process guard ever starts, and only for reset --hard, clean -f and checkout -- .
+const hasChanges = (cwd: string): boolean => {
+  const r = spawnSync("git", ["status", "--porcelain"], {
+    cwd,
+    encoding: "utf-8",
+  });
+  return r.status === 0 && r.stdout.trim() !== "";
+};
+
+const defaultBranch = (cwd: string, remote: string): string | null => {
+  const gitDir = commonGitDir(cwd);
+  if (!gitDir) {
+    return null;
+  }
+  try {
+    // ponytail: reads the loose ref only. If origin/HEAD is packed, main and master still protect.
+    const head = readFileSync(
+      path.join(gitDir, "refs", "remotes", remote, "HEAD"),
+      "utf-8"
+    ).trim();
+    const prefix = `ref: refs/remotes/${remote}/`;
+    return head.startsWith(prefix) ? head.slice(prefix.length) : null;
+  } catch {
+    return null;
+  }
+};
+
+// The remote branch `git push` with no refspec would update ("origin/main" -> "main"), or null.
+const pushTarget = (cwd: string, remote: string): string | null => {
+  const r = spawnSync(
+    "git",
+    ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{push}"],
+    { cwd, encoding: "utf-8" }
+  );
+  const name = r.status === 0 ? r.stdout.trim() : "";
+  return name.startsWith(`${remote}/`) ? name.slice(remote.length + 1) : null;
+};
+
+const refTarget = (refspec: string, current: string): string => {
+  const target = (refspec.replace(/^\+/u, "").split(":").pop() ?? "").replace(
+    /^refs\/heads\//u,
+    ""
+  );
+  return target === "HEAD" || target === "@" ? current : target;
+};
+
+const checkPush = (args: readonly string[], cwd: string): string | null => {
+  if (args.includes("--no-verify")) {
+    return "git push --no-verify skips the pre-push hook. Push without it and fix what the hook reports.";
+  }
+  const [remote = "origin", ...refspecs] = args.filter(
+    (a) => !a.startsWith("-")
+  );
+  // --mirror forces by itself.
+  const forced =
+    args.some(
+      (a) =>
+        a === "--force" ||
+        a === "--mirror" ||
+        a.startsWith("--force-with-lease")
+    ) ||
+    hasShortFlag(args, "f") ||
+    refspecs.some((r) => r.startsWith("+"));
+  if (!forced) {
+    return null;
+  }
+  if (
+    args.includes("--all") ||
+    args.includes("--branches") ||
+    args.includes("--mirror")
+  ) {
+    return "A forced push of every branch rewrites main. Push one feature branch by name instead.";
+  }
+  const protectedNames = new Set(
+    [...PROTECTED, defaultBranch(cwd, remote)].filter((name): name is string =>
+      Boolean(name)
+    )
+  );
+  // what a bare push, HEAD or @ pushes
+  const current = gitInfo(cwd)?.branch ?? "";
+  // Where a push with no refspec lands depends on git config (push.default, the tracked
+  // branch), so ask git. One process, and only for a forced push with no refspec.
+  const bareTarget = (): string => pushTarget(cwd, remote) ?? current;
+  const targets = refspecs.length
+    ? refspecs.map((r) => refTarget(r, current))
+    : [bareTarget()];
+  // A wildcard, or the matching refspec ":" (an empty destination), pushes many branches at once.
+  if (refspecs.length && targets.some((t) => t.includes("*") || t === "")) {
+    return "A forced push of many branches at once can rewrite main. Push to a feature branch by name instead.";
+  }
+  const hit = targets.find((t) => protectedNames.has(t));
+  return hit
+    ? `A forced push to ${hit} rewrites shared history. Push to a feature branch and open a PR, or push to ${hit} without force.`
+    : null;
+};
+
+const checkCommit = (args: readonly string[]): string | null => {
+  const takesValue = new Set([
+    "-m",
+    "-F",
+    "-C",
+    "-c",
+    "--message",
+    "--file",
+    "--author",
+    "--date",
+  ]);
+  const flags = args.filter((_, i) => !takesValue.has(args[i - 1] ?? ""));
+  if (flags.includes("--no-verify") || hasShortFlag(flags, "n")) {
+    return "git commit --no-verify skips the commit hooks. Commit without it and fix what the hook reports.";
+  }
+  return null;
+};
+
+const checkGit = (
+  tokens: readonly string[],
+  cwd: string,
+  isDirty: IsDirty
+): string | null => {
+  const { config, dir, sub, args } = gitCommand(tokens, cwd);
+  // oxlint-disable-next-line require-unicode-regexp -- i flag: with u, ſ (U+017F) and K (U+212A) would match s and k
+  if (config.some((c) => /^core\.hookspath=/i.test(c))) {
+    return "Setting core.hooksPath turns the git hooks off. Run the command without it and fix what the hook reports.";
+  }
+  // oxlint-disable-next-line require-unicode-regexp -- i flag: with u, ſ (U+017F) and K (U+212A) would match s and k
+  if (sub === "config" && args.some((a) => /^core\.hookspath$/i.test(a))) {
+    return "Changing core.hooksPath turns the git hooks off. Leave it alone and fix what the hook reports.";
+  }
+  if (sub === "commit") {
+    return checkCommit(args);
+  }
+  if (sub === "push") {
+    return checkPush(args, dir);
+  }
+  const destructive =
+    (sub === "reset" && args.includes("--hard")) ||
+    (sub === "clean" &&
+      (hasShortFlag(args, "f") || args.includes("--force"))) ||
+    (sub === "checkout" &&
+      args.includes("--") &&
+      args[args.indexOf("--") + 1] === ".");
+  if (destructive && isDirty(dir)) {
+    return `git ${sub} would delete uncommitted changes in this work tree. Commit or stash them first (git stash -u), then run it again.`;
+  }
+  return null;
+};
+
+const isInside = (target: string, folder: string): boolean =>
+  target === folder ||
+  target.startsWith(folder.endsWith(path.sep) ? folder : folder + path.sep);
+
+// `cwd` is where the delete runs. `project` is the session's project, which a cd does not change.
+const checkRm = (
+  tokens: readonly string[],
+  cwd: string,
+  env: Env,
+  project: string
+): string | null => {
+  const args = tokens.slice(1);
+  const flags = args.filter((a) => a.startsWith("-"));
+  const recursive =
+    hasShortFlag(flags, "r") ||
+    hasShortFlag(flags, "R") ||
+    flags.includes("--recursive");
+  const force = hasShortFlag(flags, "f") || flags.includes("--force");
+  if (!recursive || !force) {
+    return null;
+  }
+  const home = env.HOME ?? "";
+  const temp = [
+    tmpdir(),
+    env.TMPDIR,
+    "/tmp",
+    "/private/tmp",
+    "/var/folders",
+    "/private/var/folders",
+  ]
+    .filter((t): t is string => Boolean(t))
+    .map((t) => path.resolve(t));
+  for (const raw of args.filter((a) => !a.startsWith("-"))) {
+    const expanded = raw
+      .replace(/^~(?=$|\/)/u, home)
+      .replaceAll(/\$\{?HOME\}?/gu, home);
+    // ponytail: a path built from another variable or a glob can't be resolved here, so it passes.
+    if (/[$*?`]/u.test(expanded)) {
+      continue;
+    }
+    const target = path.resolve(cwd, expanded);
+    if (target === "/" || target === path.resolve(home)) {
+      return `rm -rf on ${raw} would delete far more than this project. Name the exact folder inside the project instead.`;
+    }
+    const allowed =
+      isInside(target, project) ||
+      temp.some((t) => isInside(target, t) && target !== t);
+    if (/(?:^|\/)\.\.\/?$/u.test(raw) || !allowed) {
+      return `rm -rf on ${raw} is outside the project (${project}) and the temp folders. Delete only paths inside the project, or leave it for the person to remove.`;
+    }
+  }
+  return null;
+};
+
+// Where a `cd` segment leaves the shell, or the same folder when the target can't be known.
+const afterCd = (tokens: readonly string[], dir: string, env: Env): string => {
+  const home = env.HOME ?? "";
+  const target = (tokens[1] ?? "~")
+    .replace(/^~(?=$|\/)/u, home)
+    .replaceAll(/\$\{?HOME\}?/gu, home);
+  const isKnown = !/[$*?`]/u.test(target) && target !== "-" && target !== "";
+  const next = path.resolve(dir, target);
+  // A cd that fails in the real shell leaves it where it was.
+  return isKnown && statSync(next, { throwIfNoEntry: false })?.isDirectory()
+    ? next
+    : dir;
+};
+
+// `isDirty` says whether a folder's work tree holds uncommitted changes.
+export const reasonToDeny = (
+  command: string,
+  cwd: string,
+  env: Env,
+  isDirty: IsDirty = hasChanges
+): string | null => {
+  const all = parts(command);
+  let reason: string | null = null;
+  if (
+    ATTRIBUTION.some((p) => p.test(command)) &&
+    all.some((part) => isGitCommit(part.text))
+  ) {
+    return 'The commit message carries AI attribution (Co-Authored-By: Claude, "Generated with Claude Code" or a robot trailer). Remove those lines and commit again.';
+  }
+  const project = gitInfo(cwd)?.root ?? cwd;
+  // Every folder the shell could be in at this point. A cd replaces them only when it is
+  // certain to have run before what follows: joined to it by && and not skippable after ||.
+  // Otherwise the old folders stay in play and each command is checked in all of them.
+  let dirs = [cwd];
+  // The reason a command denies, in a folder the shell could be in.
+  const checkTokens = (
+    tokens: readonly string[],
+    dir: string
+  ): string | null => {
+    if (tokens[0] === "git") {
+      return checkGit(tokens, dir, isDirty);
+    }
+    return tokens[0] === "rm" ? checkRm(tokens, dir, env, project) : null;
+  };
+  for (const [i, part] of all.entries()) {
+    if (reason) {
+      break;
+    }
+    const tokens = words(part.text);
+    if (tokens[0] === "cd") {
+      const moved = dirs.map((dir) => afterCd(tokens, dir, env));
+      const certain = part.separator === "&&" && all[i - 1]?.separator !== "||";
+      const next = new Set(certain ? [] : dirs);
+      for (const dir of moved) {
+        next.add(dir);
+      }
+      dirs = [...next];
+      continue;
+    }
+    for (const dir of dirs) {
+      reason ??= checkTokens(tokens, dir);
+    }
+  }
+  return reason;
+};
+
+// The same rules for a command a plan makes ad.mjs run. The guard hook sees only "ad.mjs done T1",
+// so without this a plan's check gets past it. A check runs after its task's change and before
+// any commit, so the work tree counts as changed whatever it is right now. The switches for the
+// hook don't count here: they would come from the environment of a command the model writes.
+// Like guard, it reads the command line and not a script that line starts.
+export const reasonToRefuseCheck = (
+  command: string,
+  cwd: string,
+  env: Env
+): string | null => {
+  const reason = reasonToDeny(command, cwd, env, () => true);
+  return (
+    reason &&
+    `agenticDaddy guard: ${reason} A check only looks at the work. Write one that changes nothing it did not make.`
+  );
+};
+
+const guard: RuleRun = (input, { env }) => {
+  const command = textAt(input, "tool_input", "command");
+  // the dispatcher denies
+  if (command === undefined) {
+    throw new Error("no command");
+  }
+  const cwd = textAt(input, "cwd") || process.cwd();
+  const reason = reasonToDeny(command, cwd, env);
+  if (!reason) {
+    return null;
+  }
+  const text = `agenticDaddy guard: ${reason} (A real exception: the person sets AGENTICDADDY_DISABLED=guard for that run.)`;
+  if (isObserve(env)) {
+    observe({
+      session: at(input, "session_id") ?? null,
+      rule: "guard",
+      would: "deny",
+      reason: text,
+      detail: maskCommand(command).slice(0, 200),
+    });
+    return null;
+  }
+  return {
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      permissionDecision: "deny",
+      permissionDecisionReason: text,
+    },
+  };
+};
+
+export default guard;

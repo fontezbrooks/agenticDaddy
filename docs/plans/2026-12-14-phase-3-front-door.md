@@ -50,14 +50,14 @@ Read from the code on `main` at ced9238, not from the spec. Claude Code on this 
 |---|---|---|
 | `plugin/bin/ad.mjs` | Routes `help`, `plan`, `red`, `done`, `note` | Adds `changed`, in its own file under `commands/` |
 | `plugin/hooks/lib/record.ts`, `buildRecord()` | Keeps the first 1,000 characters of the last assistant message | Keeps the "Landed" block whole when the message has one (T1) |
-| `plugin/hooks/rules/edits.mjs`, `recordEdit()` | Adds a path to `changed` and sets `unverified`, but only for a file in a git repo that is not `.md` or `.txt` | Also adds every edited path in a git repo to a new list, `edited`. `changed` and `unverified` keep their meaning, because the `verify` rule reads them (T2) |
-| `plugin/hooks/rules/edits.mjs`, `projectChecks()` | Reads `checks` from `.agenticdaddy.json` | A second reader beside it reads `designDir` from the same file (T3) |
+| `plugin/hooks/rules/edits.ts`, `recordEdit()` | Adds a path to `changed` and sets `unverified`, but only for a file in a git repo that is not `.md` or `.txt` | Also adds every edited path in a git repo to a new list, `edited`. `changed` and `unverified` keep their meaning, because the `verify` rule reads them (T2) |
+| `plugin/hooks/rules/edits.ts`, `projectChecks()` | Reads `checks` from `.agenticdaddy.json` | A second reader beside it reads `designDir` from the same file (T3) |
 | `plugin/bin/commands/note.mjs` | Writes notes, `tried:` notes and rulings. Nothing prints them | `note --list [--tried]` prints them (T4) |
-| `plugin/hooks/rules/verb.mjs` | Logs each typed `/ad:` verb. Stamps approval for a bare `/ad:implement` | Also sets a grant when the verb is `task`, and removes it when any other verb is typed (T5) |
+| `plugin/hooks/rules/verb.ts` | Logs each typed `/ad:` verb. Stamps approval for a bare `/ad:implement` | Also sets a grant when the verb is `task`, and removes it when any other verb is typed (T5) |
 | `plugin/bin/commands/plan.mjs`, `create()` | Approves a plan `by: size` (small) or `by: unattended` (bot or headless session). Anything else is a draft | Also approves one standard plan `by: task` when the grant is set, and uses the grant up (T5) |
-| `plugin/hooks/rules/save.mjs` | Writes the record at every Stop. It never writes the state | Removes the grant at Stop, after the record is written (T5) |
-| `plugin/hooks/rules/load.mjs`, `verbs()` | Prints one `/ad:` line per skill folder | No change. The five new skills appear by themselves |
-| `plugin/hooks/rules/load.mjs` | Prints the last record for this worktree at `startup`, `resume` and `clear`, wrapped as history | No change. This is the "load" of the loop |
+| `plugin/hooks/rules/save.ts` | Writes the record at every Stop. It never writes the state | Removes the grant at Stop, after the record is written (T5) |
+| `plugin/hooks/rules/load.ts`, `verbs()` | Prints one `/ad:` line per skill folder | No change. The five new skills appear by themselves |
+| `plugin/hooks/rules/load.ts` | Prints the last record for this worktree at `startup`, `resume` and `clear`, wrapped as history | No change. This is the "load" of the loop |
 | `plugin/skills/implement/SKILL.md`, rule 5 | With no plan, writes one "from this conversation or from the Landed block in the last session record" | No change to the rule. T1 makes the block reach the record |
 | `plugin/skills/implement/SKILL.md` and `verify/SKILL.md`, stop lines | Say `/ad:git` "arrives in a later version" | Name `/ad:git` plainly. `/ad:save` keeps the "later version" wording until phase 4 (T10) |
 | `plugin/skills/plan/SKILL.md`, rule 9 | Says `/ad:design` "arrives in a later version" | Names `/ad:design` plainly (T7) |
@@ -177,7 +177,7 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
 - [x] T2 `edits` records every file the edit tools wrote
   Goal: a list `/ad:git` can stage from, docs included, with no change to when `verify` blocks (plugin spec 6.10, hooks spec 5.3).
   Size: small
-  Files: `plugin/hooks/lib/state.ts`, `plugin/hooks/rules/edits.mjs`, `plugin/tests/edits-verify.test.mjs`, `plugin/tests/state.test.mjs`
+  Files: `plugin/hooks/lib/state.ts`, `plugin/hooks/rules/edits.ts`, `plugin/tests/edits-verify.test.mjs`, `plugin/tests/state.test.mjs`
   Change: the state gets one more field, `edited`: every path an edit tool wrote this session, inside a git repo, whatever its extension, each path once. `recordEdit` adds the path to `edited` first. The rest is as today: only a path that is not `.md` or `.txt` goes into `changed` and sets `unverified`. One state write per edit, not two. A path outside any git repo goes into neither list.
   Test: new Catches: a Markdown file the session wrote missing from the list `/ad:git` stages. A Markdown edit setting `unverified`, which would make the Stop hook block a docs-only session.
   Red first: "an edit to README.md is in edited, is not in changed, and leaves unverified false", "an edit to src/a.ts is in edited and in changed, and sets unverified", "a file outside any git repo is in neither list", "the same path edited twice is listed once in edited", "a Stop after a Markdown-only session is not blocked" (run the dispatcher with `Stop verify`), "a state file written before this change reads with edited as an empty list".
@@ -187,13 +187,13 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
 - [x] T3 `ad.mjs changed`
   Goal: one command that says what this session changed, and stages exactly that (plugin spec 6.10).
   Size: small
-  Files: `plugin/bin/ad.mjs`, `plugin/bin/commands/changed.mjs` (new), `plugin/hooks/rules/edits.mjs`, `plugin/tests/ad-changed.test.mjs` (new), `plugin/tests/ad-cli.test.mjs`
+  Files: `plugin/bin/ad.mjs`, `plugin/bin/commands/changed.mjs` (new), `plugin/hooks/rules/edits.ts`, `plugin/tests/ad-changed.test.mjs` (new), `plugin/tests/ad-cli.test.mjs`
   Change:
   - `changed` reads `edited` from the session state and keeps the paths under this worktree. It runs one `git status --porcelain -z --untracked-files=all` in the worktree and keeps only the paths git reports. So a file that was edited and then committed, or edited back, is not listed.
   - It prints up to five groups, each left out when empty: "Changed this session" (path and what git says: modified, new, deleted, renamed). "Design docs written this session, not staged unless named" (a session path under the design folder that git reports as untracked. See answer 3). "Also changed in this worktree, not by this session's edit tools". "Already staged before this command". "Checks this session", with each command and its exit code, and one line "Unverified: files changed and no check has passed since." when the state says so.
   - With nothing in any group it prints `Changed: none`. With no session id, or outside a git repo, it prints what it can and exits 0, because `/ad:git` opens with it.
   - `changed --stage [<path>...]` stages the first group, plus each path given. It passes them to `git --literal-pathspecs add --` as separate arguments. Literal, because git reads each argument as a pattern: without it a file named `file*.txt` would also stage `file-other.txt`. A path given by name may be in any group, the design group included. It refuses, exits 1 and stages nothing when a named path is outside the worktree or is not a path git reports as changed, or when there is nothing to stage. It prints what it staged and what it left out.
-  - The design folder is `designDir` from `.agenticdaddy.json`, else `docs/design`. The reader sits beside `projectChecks` in `edits.mjs`.
+  - The design folder is `designDir` from `.agenticdaddy.json`, else `docs/design`. The reader sits beside `projectChecks` in `edits.ts`.
   - Output is capped at 4,000 characters, with a count of what was cut.
   Test: new Catches: `/ad:git` committing a file this session never touched. A path with a space staged as two paths. A session file with `*` or `?` in its name staging other files that match it. A file from another worktree's session listed here. `/ad:git` opening with an error text in a session that has no state.
   Red first, each in a real git repo made by `gitRepo()`, with the state written by running the dispatcher with edit events: "a file the session edited and git reports as modified is listed", "a session file that was committed since is not listed", "a new untracked session file is listed as new", "a dirty file the session did not edit is in the also-changed group and not in the first", "a session path in another worktree is not listed", "an untracked session file under docs/design is in the design group", "designDir in .agenticdaddy.json moves the design group", "--stage stages exactly the first group" (compare `git diff --cached --name-only` with a list written by hand), "--stage with a path that has a space stages that one file", "--stage of a deleted session file named file*.txt does not stage a modified file-other.txt the session never edited", "--stage with a named design doc stages it", "--stage with a path outside the worktree exits 1 and the index is unchanged", "--stage with nothing to stage exits 1", "a file staged before the command is named in the already-staged group", "the session's checks are printed with their exit codes, and the unverified line appears only when the state says so", "with no session id it prints Changed: none and exits 0", "outside a git repo it exits 0", "help lists changed".
@@ -213,7 +213,7 @@ Both use one throwaway plugin in a scratch folder, manifest name `ad`, loaded wi
 - [x] T5 A typed `/ad:task` approves one standard plan
   Goal: plugin spec 6.9, "the task itself is the approval", as a fact a hook wrote.
   Size: small
-  Files: `plugin/hooks/lib/state.ts`, `plugin/hooks/rules/verb.mjs`, `plugin/bin/commands/plan.mjs`, `plugin/hooks/rules/save.mjs`, `plugin/tests/ad-plan.test.mjs`, `plugin/tests/verb-save.test.mjs`
+  Files: `plugin/hooks/lib/state.ts`, `plugin/hooks/rules/verb.ts`, `plugin/bin/commands/plan.mjs`, `plugin/hooks/rules/save.ts`, `plugin/tests/ad-plan.test.mjs`, `plugin/tests/verb-save.test.mjs`
   Change:
   - The state gets one more field, `taskGrant`, empty by default.
   - `verb`: a typed `/ad:task` sets `taskGrant` to the time. Any other typed `/ad:` verb sets it back to empty.

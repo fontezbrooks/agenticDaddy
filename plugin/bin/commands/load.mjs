@@ -3,7 +3,7 @@
 // project's memories, the learned skills and the plan line. Not the rules and the verbs: those are in the session.
 // It exits 0 whenever it can print.
 import { join } from 'node:path';
-import { lastRecord, fromMemory, memoryText, withoutRepeat, wrap, learnedText } from '../../hooks/rules/load.mjs';
+import { lastRecord, fromMemory, memoryText, withoutRepeat, wrap, learnedText } from '../../hooks/rules/load.ts';
 import { activePlan, planLine } from '../../hooks/lib/plans.ts';
 import { context, UsageError, EXIT } from './context.mjs';
 

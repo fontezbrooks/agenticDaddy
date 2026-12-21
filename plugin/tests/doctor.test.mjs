@@ -75,7 +75,7 @@ test('in a session, loaded means that its start hook ran, and the profile it ran
 test('the hooks line runs the registered command, and fails when guard does not answer', () => {
   assert.match(line(doctor(tmp()), 'Hooks'), /^ok .*9 events.*guard denied a forced push/);
   // Without guard the dispatcher denies every command. Catches: that fallback taken for a guard that works.
-  for (const [file, text] of [['hooks/dispatch.mjs', 'this is no module'], ['hooks/rules/guard.mjs', "export const reasonToRefuseCheck = () => null;\nexport default () => { throw new Error('broken'); };\n"]]) {
+  for (const [file, text] of [['hooks/dispatch.ts', 'this is no module'], ['hooks/rules/guard.ts', "export const reasonToRefuseCheck = () => null;\nexport default () => { throw new Error('broken'); };\n"]]) {
     const copy = join(tmp(), 'plugin');
     cpSync(PLUGIN, copy, { recursive: true, filter: (path) => !path.includes('tests') });
     writeFileSync(join(copy, file), text);

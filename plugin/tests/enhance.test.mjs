@@ -292,7 +292,7 @@ test('when anything goes wrong the prompt goes through untouched', () => {
   const copy = join(tmp(), 'plugin');
   cpSync(PLUGIN, copy, { recursive: true, filter: (from) => !from.includes(join(PLUGIN, 'tests')) });
   rmSync(join(copy, 'enhancer'), { recursive: true });
-  const r = spawnSync(process.execPath, [join(copy, 'hooks', 'dispatch.mjs'), 'UserPromptSubmit'], { input: JSON.stringify(input(REQUEST)), env: env(tmp()), encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [join(copy, 'hooks', 'dispatch.ts'), 'UserPromptSubmit'], { input: JSON.stringify(input(REQUEST)), env: env(tmp()), encoding: 'utf8' });
   assert.deepEqual([r.status, r.stdout, r.stderr], [0, '', '']);
   for (const more of [{ session_id: '../x' }, { session_id: undefined }, { prompt: undefined }, { prompt: 7 }, { prompt: ['x'] }]) assert.equal(output(send(tmp(), REQUEST, { more })), null, JSON.stringify(more));
 });
@@ -322,7 +322,7 @@ test('nothing in the plugin names the ChatGPT file, and no hook prints its text'
   for (const path of shipped) assert.equal(/chatgpt/i.test(readFileSync(path, 'utf8')), false, path);
   // The one place that reads the folder names the Claude file, and never lists what is in it.
   const readers = shipped.filter((path) => /['"`]enhancer\b/.test(readFileSync(path, 'utf8')));
-  assert.deepEqual(readers, [join(PLUGIN, 'hooks', 'rules', 'enhance.mjs')]);
+  assert.deepEqual(readers, [join(PLUGIN, 'hooks', 'rules', 'enhance.ts')]);
   assert.equal(/readdir/.test(readFileSync(readers[0], 'utf8')), false);
   assert.ok(existsSync(CHATGPT));
   const title = readFileSync(CHATGPT, 'utf8').match(/^# .+$/m)[0];
