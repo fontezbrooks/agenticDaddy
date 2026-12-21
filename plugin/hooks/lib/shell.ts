@@ -324,21 +324,30 @@ const unwrap = (tokens: readonly string[], wrapper: Wrapper): Command => {
   };
 };
 
+// The program a word names: /usr/bin/git and ./git name git. A word that ends in a slash names a
+// folder, and no program.
+export const programName = (word: string): string =>
+  word.slice(word.lastIndexOf("/") + 1);
+
+const wrapperOf = (tokens: readonly string[]): Wrapper | undefined =>
+  WRAPPERS.get(programName(tokens[0] ?? ""));
+
 // The command a segment runs, for guard: "timeout 5 sudo -u root git push" runs git push. A cd
-// behind a wrapper runs in a child process; guard reads a cd with words(), not with this.
+// behind a wrapper runs in a child process; guard reads a cd with words(), not with this. A
+// wrapper named by its path counts; the words come back as written.
 export const commandOf = (segment: string): Command => {
   let command: Command = {
     dirs: [],
     words: withoutLeading(rawWords(segment), isAssignment),
   };
-  let wrapper = WRAPPERS.get(command.words[0] ?? "");
+  let wrapper = wrapperOf(command.words);
   while (wrapper) {
     const inner = unwrap(command.words, wrapper);
     command = {
       dirs: [...command.dirs, ...inner.dirs],
       words: withoutLeading(inner.words, isAssignment),
     };
-    wrapper = WRAPPERS.get(command.words[0] ?? "");
+    wrapper = wrapperOf(command.words);
   }
   return command;
 };

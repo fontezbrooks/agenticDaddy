@@ -11,7 +11,7 @@ import { isObserve } from "../lib/flags.ts";
 import type { Env } from "../lib/flags.ts";
 import { maskCommand } from "../lib/mask.ts";
 import { at, textAt } from "../lib/read.ts";
-import { commandOf, parts, words } from "../lib/shell.ts";
+import { commandOf, parts, programName, words } from "../lib/shell.ts";
 import { gitInfo, commonGitDir, observe } from "../lib/state.ts";
 import type { RuleRun } from "../lib/types.ts";
 
@@ -53,7 +53,10 @@ const gitCommand = (tokens: readonly string[], cwd = "."): GitCommand => {
 
 const isGitCommit = (segment: string): boolean => {
   const tokens = commandOf(segment).words;
-  return tokens[0] === "git" && gitCommand(tokens).sub === "commit";
+  return (
+    programName(tokens[0] ?? "") === "git" &&
+    gitCommand(tokens).sub === "commit"
+  );
 };
 
 // The one child process guard ever starts, and only for reset --hard, clean -f and checkout -- .
@@ -390,10 +393,12 @@ export const reasonToDeny = (
     tokens: readonly string[],
     dir: string
   ): string | null => {
-    if (tokens[0] === "git") {
+    // a program named by its path counts: /usr/bin/git is git
+    const program = programName(tokens[0] ?? "");
+    if (program === "git") {
       return checkGit(tokens, dir, isDirty);
     }
-    return tokens[0] === "rm" ? checkRm(tokens, dir, env, project) : null;
+    return program === "rm" ? checkRm(tokens, dir, env, project) : null;
   };
   for (const [i, part] of all.entries()) {
     if (reason) {
