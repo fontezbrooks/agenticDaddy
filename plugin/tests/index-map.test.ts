@@ -114,3 +114,16 @@ test("F5: a repository reached through a symbolic link has the look's path", () 
   const seen = must(look(link, home).path, "the look's path");
   assert.equal(hookPath(link, home), seen);
 });
+
+// Catches: a SHA-1 hash where git hashes with SHA-256, so the hook and the look name two files.
+// Found on 388c8ba by Codex.
+test("F5: in a SHA-256 repository the hook's path is the look's path", () => {
+  const home = tmp();
+  const repo = tmp("ad-sha256-");
+  git(repo, "init", "-q", "--object-format=sha256", "-b", "main", ".");
+  write(nodePath.join(repo, "a.txt"), "a\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-qm", "init");
+  const seen = must(look(repo, home).path, "the look's path");
+  assert.equal(hookPath(repo, home), seen);
+});

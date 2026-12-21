@@ -40,9 +40,10 @@ const MAX_WHY = 120;
 const PLAIN_WHY = /^[\w .,:#()/-]{1,120}$/u;
 const LINE_BREAKS = /[\r\n\u2028\u2029]+/gu;
 
-// What `git hash-object --stdin` prints for `text`: the SHA-1 of "blob <bytes>\0<text>".
-export const blobHash = (text: string): string =>
-  createHash("sha1")
+// What `git hash-object --stdin` prints for `text`: the hash of "blob <bytes>\0<text>", SHA-1 or,
+// in a repository with SHA-256 objects, SHA-256.
+export const blobHash = (text: string, format = "sha1"): string =>
+  createHash(format)
     .update(`blob ${Buffer.byteLength(text)}\0${text}`)
     .digest("hex");
 
@@ -53,6 +54,13 @@ const readText = (file: string): string | null => {
     return null;
   }
 };
+
+// The object format of the repository: "sha256" when its config says so in extensions, else "sha1".
+const SHA256_FORMAT = /^\s*objectformat\s*=\s*sha256\s*$/imu;
+const objectFormat = (commonDir: string): string =>
+  SHA256_FORMAT.test(readText(path.join(commonDir, "config")) ?? "")
+    ? "sha256"
+    : "sha1";
 
 // The object id a ref names: its loose file, else its line in packed-refs. Null when neither has it.
 const refCommit = (commonDir: string, ref: string): string | null => {
@@ -96,7 +104,10 @@ export const mapPlace = (
     return null;
   }
   const commonDir = realpathSync(shared);
-  const hash = blobHash(commonDir).slice(0, HASH_LENGTH);
+  const hash = blobHash(commonDir, objectFormat(commonDir)).slice(
+    0,
+    HASH_LENGTH
+  );
   const name = `${path.basename(path.dirname(commonDir))}-${hash}`;
   const file = (ext: string): string =>
     path.join(root(env), "index", `${name}.${ext}`);
