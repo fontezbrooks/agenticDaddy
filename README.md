@@ -215,7 +215,7 @@ node tests/live/run.ts pressure      do the commands hold under pressure, beside
 
 The live tests run in scratch repos. The plugin in them gets a temporary home, `gh` is a stand-in that changes nothing, the real one by its full path finds a made-up token, and `git` refuses `https` and `ssh`. So a run does not reach GitHub with your sign-in unless a command goes around that, for example by unsetting those variables. Run them before a version bump. `node tests/live/run.ts` prints its options.
 
-On 21 December 2026 `bun run test` ran 1,215 tests on Node 22.18.0 and on 26.13.1: 1,213 passed, none skipped, and two are `todo`: each names a fault of today that its own pull request fixes. Covered: 99.15% of lines, 91.43% to 91.47% of branches and 98.66% of functions. Each test gets its own temporary `HOME`, so nothing of yours is touched. Each of 20 faults put in on purpose, one at a time, fails at least two tests.
+On 21 December 2026 `bun run test` ran 1,289 tests on Node 22.18.0 and on 26.13.1: 1,287 passed, none skipped, and two are `todo`: each names a fault of today that its own pull request fixes. Covered: 99.15% of lines, 91.55% of branches and 98.66% of functions. Each test gets its own temporary `HOME`, so nothing of yours is touched. Each of 20 faults put in on purpose, one at a time, fails at least two tests.
 
 On every pull request and every push to `main`, [CI](.github/workflows/check.yml) runs `bun run check` and `bun run typecheck` on Node 22.22.2 and `bun run test` on Node 22.18.0, the oldest each supports, and never the live tests.
 
