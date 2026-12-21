@@ -6,6 +6,7 @@ import test from "node:test";
 
 import { mask, maskCommand } from "../hooks/lib/mask.ts";
 import { buildRecord, parseRecord } from "../hooks/lib/record.ts";
+import { parts, words } from "../hooks/lib/shell.ts";
 import { readTranscript, readFrom, digest } from "../hooks/lib/transcript.ts";
 import { must, tmp, write } from "./helpers.ts";
 import {
@@ -698,3 +699,84 @@ test("the digest and the record mask a secret that only the shape of the command
   });
   assert.ok(text.includes("- `npm test --token [masked]` exit 0"), text);
 });
+
+// --- characters beyond U+FFFF (an emoji is two UTF-16 units) ---
+// Since the port, most expressions of mask, shell and transcript have the u flag (D8 of the port
+// spec): with it, a class such as [^\s] takes an emoji whole; without it, half of one. These
+// tests hold what each one does with such a character today.
+
+const UNICORN = "\u{1F984}";
+
+// Catches: a value class that stops at, or a token that is not masked beside, an emoji.
+test("mask hides a password, a token and a GitHub key that hold or touch a character beyond U+FFFF", () => {
+  const github = `github_pat_${"b".repeat(22)}`;
+  const out = mask(
+    `PASSWORD=hunter${UNICORN}2secret and ghp_${"a".repeat(20)}${UNICORN} and ${github}${UNICORN}`
+  );
+  for (const secret of ["hunter", "2secret", "aaaaaaaaaa", "bbbbbbbbbb"]) {
+    assert.ok(!out.includes(secret), `${secret} in ${out}`);
+  }
+  // the emoji beside a token is not part of it, and stays
+  assert.equal(
+    out,
+    `PASSWORD=[masked] and [masked]${UNICORN} and [masked]${UNICORN}`
+  );
+  assert.equal(
+    mask(`password: "${UNICORN.repeat(3)}abc"`),
+    'password: "[masked]"'
+  );
+});
+
+// Catches: a separator or a quote read inside an emoji, or an emoji cut in two between words.
+test("parts and words keep a character beyond U+FFFF whole, in a word and in quotes", () => {
+  assert.deepEqual(parts(`echo ${UNICORN} && git push "${UNICORN} x" | cat`), [
+    { separator: "&&", text: `echo ${UNICORN}` },
+    { separator: "|", text: `git push "${UNICORN} x"` },
+    { separator: "", text: "cat" },
+  ]);
+  assert.deepEqual(words(`git commit -m "${UNICORN} fix" ${UNICORN}b`), [
+    "git",
+    "commit",
+    "-m",
+    `${UNICORN} fix`,
+    `${UNICORN}b`,
+  ]);
+});
+
+// Catches: a line break inside a field of the digest that a character beyond U+FFFF hides from
+// the u-flag expression that indents it.
+test("the digest indents every line of a field that holds characters beyond U+FFFF, and keeps them", () => {
+  const d = digest([
+    call("a", "Read", { file_path: "f" }),
+    result("a", `${UNICORN}one\u2028USER: two${UNICORN}\nthree`),
+  ]);
+  assert.ok(
+    d.text.includes(`${UNICORN}one\n    USER: two${UNICORN}\n    three`),
+    d.text
+  );
+  assert.equal(d.text.isWellFormed(), true);
+});
+
+// A fault of today, found by step 10 and left for its own pull request (D9 of the port spec): the
+// cut counts UTF-16 units, so a cut that falls inside an emoji keeps half of it.
+test(
+  "the cut of a prompt and of a digest field never keeps half of a character beyond U+FFFF",
+  {
+    todo: "a cut keeps half of a character beyond U+FFFF (found in step 10, fixed in its own pull request)",
+  },
+  () => {
+    const file = write(
+      path.join(tmp(), "transcript.jsonl"),
+      `${userLine(`a${UNICORN.repeat(300)}`)}\n`
+    );
+    assert.equal(
+      must(readTranscript(file).prompts[0], "the prompt").isWellFormed(),
+      true
+    );
+    const d = digest([
+      call("a", "Read", { file_path: "f" }),
+      result("a", `a${UNICORN.repeat(30_000)}`),
+    ]);
+    assert.equal(d.text.isWellFormed(), true);
+  }
+);
