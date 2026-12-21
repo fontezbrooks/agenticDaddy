@@ -12,7 +12,7 @@ import nodePath from "node:path";
 // front matter (R1), what each hook registration prints in each profile (R3), the files the
 // plugin writes and what it reads back from them (R6), the command line's help and usage lines
 // (R7) and the plugin options (R9). The port changes no behaviour, so these stay as they are.
-//   GOLDEN=record node --test tests/golden.test.mjs   writes fixtures/golden/ again. Only for a
+//   GOLDEN=record node --test tests/golden.test.ts   writes fixtures/golden/ again. Only for a
 //   change of behaviour that the TypeScript port spec names (D9), and the diff says what changed.
 import test from "node:test";
 
