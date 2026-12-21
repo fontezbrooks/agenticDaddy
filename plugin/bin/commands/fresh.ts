@@ -332,6 +332,14 @@ const inTheWay = (s: Standing, target: string): string[] => {
   ];
 };
 
+// The index's lock file when it is there, as git names it, else null. A merge that meets it can leave
+// MERGE_HEAD behind (git 2.43), and merge --abort then fails on the same lock. git's own path: a
+// linked worktree has its own. Never removed here: another git may be at work.
+const indexLock = (top: string): string | null => {
+  const file = git(top, ["rev-parse", "--git-path", "index.lock"]).out.trim();
+  return file !== "" && existsSync(path.resolve(top, file)) ? file : null;
+};
+
 const isDirty = (top: string): boolean => {
   const status = git(top, ["status", "--porcelain", "--untracked-files=no"]);
   return !status.isOk || status.out.trim() !== "";
@@ -370,6 +378,13 @@ const move = (ctx: CommandContext, s: Standing): string => {
   const blocking = inTheWay(s, target.tree);
   if (blocking.length > 0) {
     return left(s, `untracked files are in the way: ${named(blocking)}`);
+  }
+  const lock = indexLock(s.top);
+  if (lock !== null) {
+    return left(
+      s,
+      `another git may be at work here: ${quoted(lock)} is there; remove it only when no git is running`
+    );
   }
   const p = profileNow(ctx);
   if (p !== "standard") {

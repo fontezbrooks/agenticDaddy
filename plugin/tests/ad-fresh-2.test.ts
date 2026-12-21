@@ -1,7 +1,7 @@
 // Tests for `ad.ts fresh`, part 2 of ad-fresh.test.ts: the edge cases and failures of the spec "Fresh
 // branch at start", and what review found. Split from it by moving whole tests.
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, readFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import nodePath from "node:path";
 import test from "node:test";
 
@@ -350,24 +350,43 @@ test("FB4: of many untracked files in the way, five are named and the rest count
   );
 });
 
-// Catches: a move that git refuses for another reason (another git at work holds the index) called done.
-test("FB5: while another git holds the index, neither a fast-forward nor a merge is made, and git's reason is given", () => {
-  for (const isOwn of [false, true]) {
+// Catches: a move started while index.lock is there. On git 2.43 a merge that meets it leaves
+// MERGE_HEAD behind, and merge --abort fails on the same lock (found on 3bbfb0f by Codex review).
+// Also in a linked worktree, whose lock is in its own git folder.
+test("FB5: while index.lock is there, neither a fast-forward nor a merge is made, and the lock is named and kept", () => {
+  for (const [isOwn, isLinked] of [
+    [false, false],
+    [true, false],
+    [true, true],
+  ]) {
     const origin = makeOrigin();
-    const work = clone(origin);
-    git(work, "switch", "-q", "-c", "feat");
+    const main = clone(origin);
+    const work = isLinked ? nodePath.join(tmp("ad-linked-"), "wt") : main;
+    if (isLinked) {
+      git(main, "worktree", "add", "-q", "-b", "feat", work);
+    } else {
+      git(work, "switch", "-q", "-c", "feat");
+    }
     if (isOwn) {
       commitFile(work, "src/b.ts", "b\n");
     }
     advance(origin, 1);
-    write(nodePath.join(work, ".git", "index.lock"), "");
-    const before = head(work);
+    const lock = isLinked
+      ? nodePath.join(main, ".git", "worktrees", "wt", "index.lock")
+      : ".git/index.lock";
+    write(nodePath.resolve(work, lock), "");
+    const before = { head: head(work), tree: tree(work) };
     const { last } = fresh(work);
-    assert.equal(head(work), before);
-    assert.equal(isMerging(work), false);
-    assert.match(
+    assert.deepEqual({ head: head(work), tree: tree(work) }, before);
+    assert.equal(
+      gitStatus(work, "rev-parse", "-q", "--verify", "MERGE_HEAD"),
+      1
+    );
+    assert.equal(git(work, "status", "--porcelain"), "");
+    assert.equal(existsSync(nodePath.resolve(work, lock)), true);
+    assert.equal(
       last,
-      /^Fresh: "feat", was 1 behind "origin\/main": left as it was \(.*index\.lock.*\)\.$/u
+      `Fresh: "feat", was 1 behind "origin/main": left as it was (another git may be at work here: ${JSON.stringify(lock)} is there; remove it only when no git is running).`
     );
   }
 });
