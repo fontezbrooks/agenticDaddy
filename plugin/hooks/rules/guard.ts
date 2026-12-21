@@ -274,7 +274,9 @@ const CONFIG_SUBCOMMANDS = new Set([
   "set",
   "unset",
 ]);
-const SHORT_GROUP = /^-[A-Za-z]+$/u;
+// A group of short options: one dash and a letter. What follows a letter that takes a value is
+// that value, whatever it holds ("-ef.git/config").
+const SHORT_GROUP = /^-[A-Za-z]/u;
 
 // Where the first short option that takes a value stands in a group ("-zf" -> 1), or -1.
 const valueLetterAt = (word: string): number =>
@@ -291,7 +293,8 @@ const takesNextWord = (word: string): boolean => {
   return valueAt !== -1 && valueAt === word.length - 2;
 };
 
-// -e alone or in a group of short options ("-ze"), before a letter that takes the rest ("-fe").
+// -e alone or in a group of short options ("-ze"), before a letter that takes the rest ("-fe" is
+// the file e, "-ef.git/config" edits .git/config).
 const hasEditLetter = (word: string): boolean => {
   if (!SHORT_GROUP.test(word)) {
     return false;

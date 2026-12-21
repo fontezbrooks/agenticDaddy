@@ -234,6 +234,10 @@ const CHANGES_CORE: readonly (readonly [string, string])[] = [
   ["--file <f> --edit", "git config --file .git/config --edit"],
   ["--ed, --edit cut short", "git config --ed"],
   ["-ze, -e in a group", "git config -ze"],
+  [
+    "-ef<file>, -e before -f with its file attached",
+    "git config -ef.git/config",
+  ],
   ["--rem core, --remove-section cut short", "git config --rem core"],
   ["--ren core <x>, --rename-section cut short", "git config --ren core other"],
   [
