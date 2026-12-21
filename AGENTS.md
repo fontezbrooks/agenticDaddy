@@ -43,7 +43,6 @@ Also follow `SECURITY.md` when the repository has one. Always check for:
 Do not report these without proof from this repository:
 
 - Formatting, naming, length, complexity, import order, and anything else the linter or formatter decides.
-- Old JavaScript (`.mjs`) that does not follow the Ultracite text below. `ultracite.ignores.mts` leaves it out on purpose.
 - "Add error handling" or "validate input" when a caller or the framework already does it.
 - A possible null value that a type or an earlier check rules out.
 - A missing `await` on a call that is detached on purpose.

@@ -10,7 +10,7 @@ Goal: build the plan chain from plugin spec section 14, phase 2. That is the pla
 
 Constraints:
 - Node 24, standard library only, ES modules (`.mjs`). No npm packages. No `package.json`.
-- No new hook registration. `hooks.json` does not change, so the per-call budget from phase 1 holds: at most one process on any tool call, zero on reads, median under 60 ms. `node plugin/tests/cost.mjs` must still pass.
+- No new hook registration. `hooks.json` does not change, so the per-call budget from phase 1 holds: at most one process on any tool call, zero on reads, median under 60 ms. `node plugin/tests/cost.ts` must still pass.
 - Fail open, except `guard`. The changes to `load`, `verb` and `verify` keep that rule.
 - The model can't approve its own plan. Only two things approve a plan: `ad.ts plan new` by rule (small size, or an unattended session), and the `verb` hook when a person types `/ad:implement`. No `ad.ts` command takes an "approve" argument.
 - `ad.ts` exits 0 only on success. A refusal exits 1 and says why in one line. A usage error exits 2. A skill must never read a refusal as success.
@@ -149,7 +149,7 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
 - [x] T2 `ad.ts plan new`, `plan status`, `plan abandon`
   Goal: the only way a plan file is written, and the text `implement` opens with.
   Size: small
-  Files: `plugin/bin/ad.ts`, `plugin/bin/commands/plan.ts` (new), `plugin/tests/ad-plan.test.mjs` (new), `plugin/tests/ad-cli.test.mjs`
+  Files: `plugin/bin/ad.ts`, `plugin/bin/commands/plan.ts` (new), `plugin/tests/ad-plan.test.ts` (new), `plugin/tests/ad-cli.test.ts`
   Change:
   - `plan new --size small|standard|large [--design <path>]` reads the body (title, goal, constraints, tasks) from standard input. It runs `validatePlan`. With any problem it prints each one, writes nothing and exits 1. Otherwise it writes the front matter itself: `status`, `approved`, `size`, `worktree`, `branch` (from `gitInfo` of the working folder) and `design`, one field per line. The file is `~/.claude/agenticdaddy/plans/<project>/<date>-<slug>.md`, with the slug made from the title and a number added if the name is taken. It always writes the `approved:` line, empty for a draft, and a `Rulings:` heading at the end.
   - Status on creation: `approved, by: size` for a small plan. `approved, by: unattended` when the session kind is `bot` or `headless` (plugin spec 11). Otherwise `draft`.
@@ -160,13 +160,13 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
   - `plan status` has one more step when that finds nothing: the newest `done` plan for this worktree whose last `Done:` line is less than 24 hours old. It prints that plan with its `done` status and sets `activePlan` in the state. Why: `/ad:verify` often runs in a fresh session right after the last task was ticked, and it needs the finished plan's checks, and the session record needs the plan's path. Only `plan status` does this. `red`, `done`, `note --ruling` and the `load` plan line never pick a finished plan.
   Test: new Catches: a plan the format check rejected being written anyway. A standard plan created as approved in an attended session, which would let the model run its own plan. Two plans with the same title overwriting each other.
   Red first: "a valid small plan is written as approved, by: size", "a valid standard plan in an attended session is written as draft with an empty approved line", "a standard plan in a bot session is approved, by: unattended", "an invalid plan writes no file and exits 1 with the problem on standard error", "--size small with 4 tasks exits 1", "the file lands in plans/<project>/ and nothing appears in the repo", "a second plan with the same title gets a different file name", "an older draft for this worktree becomes abandoned, and a draft for another worktree does not", "plan new sets activePlan in the state", "plan status on a plan with T1 ticked names T2 as next", "plan status with no plan prints Plan: none and exits 0", "plan status on a draft, attended, ends with the waiting line", "plan status in a fresh session finds a plan finished an hour ago, prints it as done and sets activePlan", "plan status does not pick a plan finished two days ago", "after that plan status, a Stop event writes a record whose header names the plan and its N/N progress" (run the dispatcher), "plan abandon on a done plan exits 1", "help lists plan, red, done and note".
-  Check: `node --test 'plugin/tests/ad-plan.test.mjs' 'plugin/tests/ad-cli.test.mjs'` Expected: exit 0, all pass.
+  Check: `node --test 'plugin/tests/ad-plan.test.ts' 'plugin/tests/ad-cli.test.ts'` Expected: exit 0, all pass.
   Review focus: there must be no flag, environment variable or input that makes `plan new` write `approved` for a standard plan in an attended session. Check the session kind comes from the state `load` wrote, then from `kind()`, and that `AGENTICDADDY_KIND` is the only override.
 
 - [x] T3 `ad.ts red` and `ad.ts done`
   Goal: the two hard checks. A box is ticked only by a script that ran the check, and a new test is ticked only after a recorded failing run (plugin spec 6.5, 6.7).
   Size: small
-  Files: `plugin/bin/ad.ts`, `plugin/bin/commands/run.ts` (new), `plugin/hooks/lib/checks.ts` (new), `plugin/hooks/rules/edits.ts`, `plugin/tests/ad-run.test.mjs` (new), `plugin/tests/edits-verify.test.ts`
+  Files: `plugin/bin/ad.ts`, `plugin/bin/commands/run.ts` (new), `plugin/hooks/lib/checks.ts` (new), `plugin/hooks/rules/edits.ts`, `plugin/tests/ad-run.test.ts` (new), `plugin/tests/edits-verify.test.ts`
   Change:
   - Both commands find the plan and the task, refuse an unknown task, and refuse when the plan's status is not `approved`. Both run the task's `Check` with `sh -c` in the plan's worktree, print all of its output, and keep the last line that is not empty (masked, cut at 200 characters).
   - `red T1`: the check must exit non-zero. Then it writes `  Red: <time> exit <n> <last line>` under the task, replacing an older `Red:` line, and exits 0. If the check exits 0 it writes nothing, says "the check passes before the change, so this test catches nothing yet", and exits 1.
@@ -176,17 +176,17 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
   - Every plan write goes through `writeAtomic` and changes only the lines named above.
   Test: new Catches: a box ticked when the check failed. A box ticked on a plan nobody approved. A `Test: new` task ticked with no failing run on record. `red` accepting a test that already passes.
   Red first, each with a real check command (`node -e "process.exit(1)"` or a one-line test file in a temporary repo): "done ticks the box when the check exits 0", "done leaves the plan byte-for-byte unchanged when the check exits 1, and exits 1", "done on a draft plan exits 1 and does not run the check" (the check writes a marker file; the marker must not exist), "done on a Test: new task with no Red line exits 1 and does not run the check", "red records a Red line when the check exits 1", "red exits 1 and records nothing when the check exits 0", "red then done on a Test: new task ticks it", "a second red replaces the first Red line", "done on an already ticked task exits 1", "done on the last task sets status: done", "done with exit 0 clears unverified in the state and stores the check", "done with exit 1 stores the failed check, so the verify hook knows", "the check runs in the plan's worktree, not in the folder ad.ts was called from", "a token in the check's last line is masked in the plan". In `edits-verify.test.ts`: "a Bash command that runs ad.ts red from a path that holds the word test does not clear unverified".
-  Check: `node --test 'plugin/tests/ad-run.test.mjs' 'plugin/tests/edits-verify.test.ts'` Expected: exit 0, all pass.
+  Check: `node --test 'plugin/tests/ad-run.test.ts' 'plugin/tests/edits-verify.test.ts'` Expected: exit 0, all pass.
   Review focus: `done` has no timer of its own. The Bash tool's timeout ends a hung check. Confirm a check killed that way leaves the plan unchanged. `done` and the `edits` hook can both write the state within the same second, and the state has no lock (phase 1 ruling). The worst case is one lost entry in `checks`.
 
 - [x] T4 `ad.ts note`
   Goal: rulings and notes that survive compaction and reach the record (plugin spec 6.5, 6.8).
   Size: small
-  Files: `plugin/bin/ad.ts`, `plugin/bin/commands/note.ts` (new), `plugin/tests/ad-note.test.mjs` (new)
+  Files: `plugin/bin/ad.ts`, `plugin/bin/commands/note.ts` (new), `plugin/tests/ad-note.test.ts` (new)
   Change: `note "<text>"` appends to `notes` in the session state. `note --tried "<text>"` does the same with the prefix `tried: `. `note --ruling "<text>"` appends to `rulings` in the state, and to the `Rulings:` section of the active plan as `- <time> <text>`. The `implement` skill gives the text its shape: what, why, cost if wrong. Text is masked, made one line and cut at 300 characters. The state keeps the newest 30 notes and 50 rulings, because `load` reprints every note after compaction. Empty text exits 2. With no session id, a ruling still goes into the plan, and a plain note exits 1 and says there is no session.
   Test: new Catches: a ruling that reaches the state and not the plan, so it is gone in the next session. Notes growing without limit, which would make every compaction reprint all of them.
   Red first: "a ruling appears in the state and under Rulings: in the plan", "a ruling with no plan goes to the state only and exits 0", "a note appears in the output of load after compaction" (run the dispatcher with a `compact` event), "tried: is added by --tried", "the 31st note drops the oldest", "a token in a note is masked", "a note with a newline is stored as one line", "note with no text exits 2".
-  Check: `node --test 'plugin/tests/ad-note.test.mjs'` Expected: exit 0, all pass.
+  Check: `node --test 'plugin/tests/ad-note.test.ts'` Expected: exit 0, all pass.
   Review focus: the `verify` hook also appends to `notes` (its stop note). The limit must not let a run of those push out a real note. Check after writing.
 
 - [x] T5 The plan line, and `load` at session start
@@ -196,7 +196,7 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
   Change: `planLine()` becomes `Plan: <path> (status: <status>, <done>/<total> tasks done, next: T3 <title>)`. The `next` part is left out when every task is ticked. `ad.ts plan status` prints its first line with this same function. After compaction, `load` adds one line under the plan line when a plan is open: "Run `ad.ts plan status` before going on with the plan." At `startup`, `resume` and `clear`, `load` now prints the plan line too, after the handoff, but only when a draft or approved plan exists for this worktree. It stays inside the 6,000-character cap, and the last record is still what gets trimmed first.
   Test: changed Catches: a session after compaction that knows a plan exists and not which task is next, so it starts again at T1. A done or abandoned plan printed as if it were open. Why changed and not new: the phase 1 tests for the compact output assert the exact text, and that text changes here by decision.
   Red first: "compact prints the plan line with the next task" (update the three phase 1 compact tests to the new text, worked out by hand), "compact with an open plan adds the plan status line, and with no plan does not", "startup with an approved plan for this worktree prints the plan line", "startup with only a done plan prints no plan line", "startup with a draft for another worktree prints no plan line", "the plan line of a plan with every task ticked has no next part".
-  Check: `node --test 'plugin/tests/load.test.ts' && node plugin/tests/cost.mjs` Expected: exit 0 for both.
+  Check: `node --test 'plugin/tests/load.test.ts' && node plugin/tests/cost.ts` Expected: exit 0 for both.
   Review focus: `load` now reads the plans folder at every session start. That is one folder listing and one file read. It must start no process.
 
 - [x] T6 The `verb` rule's approval, tightened
@@ -221,7 +221,7 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
 - [x] T8 Skill `plan`, and the static skill test
   Goal: `/ad:plan` turns a decision into a plan file and stops (plugin spec 6.4).
   Size: small
-  Files: `plugin/skills/plan/SKILL.md` (new), `plugin/tests/skills.test.mjs` (new), `plugin/.claude-plugin/plugin.json`
+  Files: `plugin/skills/plan/SKILL.md` (new), `plugin/tests/skills.test.ts` (new), `plugin/.claude-plugin/plugin.json`
   Change: frontmatter: a one-line "Use when" description, the `disallowed-tools` line S1 confirmed, the `allowed-tools` line S2 confirmed. The text, rules first:
   - Read the code before planning. Size the work with the table in plugin spec 6.2. Trivial work gets no plan: say so and name `/ad:implement`.
   - Write the body in the 6.4 format and pipe it to `ad.ts plan new --size <size>`. If it prints problems, fix the body and run it again. Never write the plan file any other way.
@@ -233,8 +233,8 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
   - Stop point: print the path, the size and the status. For a draft: "Next: type /ad:implement to approve and run it." For an approved small plan: "Next: /ad:implement."
   The static test loops over every folder in `plugin/skills/`: `SKILL.md` is under 8 KB, the frontmatter parses, and the description is one line of at most 160 characters that starts with "Use when". Bump the manifest to 0.2.0 and update its description.
   Test: new Catches: a skill whose description spans two lines, which `load` would print as an empty verb line. A `SKILL.md` that grows past the size where compaction cuts its rules off.
-  Red first: `skills.test.mjs` with "every SKILL.md is under 8 KB", "every description is one line of at most 160 characters starting with Use when", "load at startup prints one /ad: line per skill folder, each with its whole description" (run the dispatcher; no skill exists yet, so this fails until the skill does).
-  Check: `node --test 'plugin/tests/skills.test.mjs' 'plugin/tests/load.test.ts' 'plugin/tests/hooks-config.test.ts'` Expected: exit 0, all pass.
+  Red first: `skills.test.ts` with "every SKILL.md is under 8 KB", "every description is one line of at most 160 characters starting with Use when", "load at startup prints one /ad: line per skill folder, each with its whole description" (run the dispatcher; no skill exists yet, so this fails until the skill does).
+  Check: `node --test 'plugin/tests/skills.test.ts' 'plugin/tests/load.test.ts' 'plugin/tests/hooks-config.test.ts'` Expected: exit 0, all pass.
   Review focus: the description must say when to use the skill and never how it works (plugin spec 5). The skill's behaviour is proven in T11, not here.
 
 - [x] T9 Skill `verify`, `reviewer.md`, and the hook's message
@@ -253,7 +253,7 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
   The `verify` hook's block reason gets one more line: "Use /ad:verify." Only when the skill folder exists, the same way `load` names only the verbs that exist.
   Test: changed Catches: the Stop hook naming a command that isn't there, or not naming the one that is. Why changed: the phase 1 test asserts the block reason's content.
   Red first: in `edits-verify.test.ts`: "the block reason names /ad:verify when the skill exists", "the block reason does not name it when the plugin has no verify skill" (run the dispatcher with `CLAUDE_PLUGIN_ROOT` set to a folder with no skills). The static test from T8 covers the new `SKILL.md`.
-  Check: `node --test 'plugin/tests/edits-verify.test.ts' 'plugin/tests/skills.test.mjs' && node plugin/tests/cost.mjs` Expected: exit 0 for both.
+  Check: `node --test 'plugin/tests/edits-verify.test.ts' 'plugin/tests/skills.test.ts' && node plugin/tests/cost.ts` Expected: exit 0 for both.
   Review focus: the reviewer is read-only by instruction only. Nothing takes its edit tools away. Phase 7's pressure scenario tests that. Say so in the PR.
 
 - [x] T10 Skill `implement`
@@ -271,7 +271,7 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
   - Never commit.
   - Stop point: run `/ad:verify`, then list the rulings. "Next: /ad:git."
   Test: none Catches: n/a. The static test from T8 covers the file. Its behaviour is the done-when run, T11.
-  Check: `node --test 'plugin/tests/skills.test.mjs' 'plugin/tests/load.test.ts'` Expected: exit 0, all pass.
+  Check: `node --test 'plugin/tests/skills.test.ts' 'plugin/tests/load.test.ts'` Expected: exit 0, all pass.
   Review focus: the "plan on disk is not what was just discussed" rule is the only guard against a bare `/ad:implement` running a waiting plan the person had forgotten (see question 2). It is the model's judgment, not a fact. Name it in the PR as untested until phase 7.
 
 - [x] T11 Done-when check
@@ -287,7 +287,7 @@ All four use one throwaway plugin in a scratch folder, manifest name `ad`, loade
   6. The session record for the last run names the plan and `N/N` progress. The plan is already `done` by then, so this proves the finished-plan step of `plan status` (T2) in a live session.
   Afterwards remove the state, records and plans the run wrote under `~/.claude/agenticdaddy/`.
   Test: none Catches: n/a
-  Check: `node --test 'plugin/tests/*.test.mjs' && node plugin/tests/cost.mjs` Expected: exit 0 for both. The six points above hold, each shown with the line from the plan file or the reply.
+  Check: `node --test 'plugin/tests/*.test.ts' && node plugin/tests/cost.ts` Expected: exit 0 for both. The six points above hold, each shown with the line from the plan file or the reply.
   Review focus: steps 1, 3 and 5 are separate sessions, so the plan is found by worktree, not by session state. That is the path a real `/clear` takes. Nothing installed at user scope. `~/.claude/settings.json` unchanged. Step 2 is one run, not a pressure scenario; phase 7 runs it five times against a control.
 
 Rulings:
@@ -331,8 +331,8 @@ From plugin spec 14, phase 2: "A scratch feature goes plan, typed approval, fail
 
 As commands:
 
-1. `node --test 'plugin/tests/*.test.mjs'` exits 0. This covers the plan format check, `plan new`, `red`, `done`, `note`, the changed `load`, `verb` and `verify` rules, and the static skill test.
-2. `node plugin/tests/cost.mjs` exits 0, with no new hook registration.
+1. `node --test 'plugin/tests/*.test.ts'` exits 0. This covers the plan format check, `plan new`, `red`, `done`, `note`, the changed `load`, `verb` and `verify` rules, and the static skill test.
+2. `node plugin/tests/cost.ts` exits 0, with no new hook registration.
 3. The six points of T11 hold in a scratch repo, in live `claude --plugin-dir` sessions.
 
 ## OPEN QUESTIONS, ANSWERED

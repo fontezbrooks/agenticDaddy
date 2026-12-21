@@ -10,7 +10,7 @@ Goal: Fontez asked for what ECC's rules do: "a bunch of rules for coding agents 
 
 Constraints:
 - Node 24, standard library only. No packages.
-- No new hook, and nothing added to the session-start text except the verb line a new skill gets. `node plugin/tests/cost.mjs` must still pass.
+- No new hook, and nothing added to the session-start text except the verb line a new skill gets. `node plugin/tests/cost.ts` must still pass.
 - Tests and trial runs use a temporary HOME. Nothing is installed on this Mac, and `~/.claude/rules/ecc/` is not touched.
 - `ad.ts` exits 0 only on success, 1 for a refusal, 2 for a wrong call.
 - Conventional commits, one pull request to `main`, never merged by the agent. No AI attribution.
@@ -71,22 +71,22 @@ Constraints:
 ## TASKS
 
 - [x] T1 The installer: `ad.ts rules install | list | uninstall`
-  Files: `plugin/bin/commands/rulepacks.ts`, `plugin/bin/commands/rules.ts`, `plugin/bin/ad.ts`, `plugin/tests/ad-rules.test.mjs`, `plugin/tests/ad-cli.test.mjs`
+  Files: `plugin/bin/commands/rulepacks.ts`, `plugin/bin/commands/rules.ts`, `plugin/bin/ad.ts`, `plugin/tests/ad-rules.test.ts`, `plugin/tests/ad-cli.test.ts`
   Test: 24 tests, 23 written first and seen failing with "unknown command: rules".   Catches: an overwritten edit, a deleted file of the person's own, a write through a link, a dry run that writes, a path in a pack name. The last one (the note for a framework pack) was written after its code and checked by breaking the code: it failed.
-  Check: `node --test plugin/tests/ad-rules.test.mjs plugin/tests/ad-cli.test.mjs`   Expected: exit 0
+  Check: `node --test plugin/tests/ad-rules.test.ts plugin/tests/ad-cli.test.ts`   Expected: exit 0
 
 - [x] T2 The ten packs
-  Files: `plugin/rules/*/pack.json`, `plugin/rules/*/*.md`, `plugin/tests/rule-packs.test.mjs`, `NOTICE`
+  Files: `plugin/rules/*/pack.json`, `plugin/rules/*/*.md`, `plugin/tests/rule-packs.test.ts`, `NOTICE`
   Test: 7 tests, seen failing before the packs existed.   Catches: a language file with no `paths:`, `common` growing past 1,250 tokens, a file over 4 KB, a dead link, a name of an ECC agent or skill, a shipped pack that does not install.
-  Check: `node --test plugin/tests/rule-packs.test.mjs`   Expected: exit 0
+  Check: `node --test plugin/tests/rule-packs.test.ts`   Expected: exit 0
   Version-specific rules were checked against current docs on 2026-12-14: Next.js 16 (`proxy`, async request APIs), React 19 (`ref` as a prop, `useActionState`), Expo (New Architecture, SDK 54 and 55), React Native Testing Library 14 (async `render`).
 
 - [x] T3 The verb and the docs
   Files: `plugin/skills/rules/SKILL.md`, `plugin/rules/README.md`, this plan
-  Check: `node --test plugin/tests/skills.test.mjs`   Expected: exit 0
+  Check: `node --test plugin/tests/skills.test.ts`   Expected: exit 0
 
 - [x] T4 Whole suite, cost test, and two real checks
-  Check: `node --test 'plugin/tests/*.test.mjs'` and `node plugin/tests/cost.mjs`   Expected: both exit 0
+  Check: `node --test 'plugin/tests/*.test.ts'` and `node plugin/tests/cost.ts`   Expected: both exit 0
   Real check 1, a temporary HOME: install, list, reinstall, an edited file kept, uninstall leaving the folder as it was.
   Real check 2, Claude Code: a project-scope install in a scratch repo, with an `InstructionsLoaded` hook that logs each rule file as it loads. The TypeScript rule loads when a `.ts` file is read, and not in a session that reads only a `.txt` file.
 
@@ -96,7 +96,7 @@ The pull request is open against `main` with no conflicts, both commands above e
 
 ## RESULTS, 2026-12-14
 
-- `node --test 'plugin/tests/*.test.mjs'`: 414 pass, 0 fail. `node plugin/tests/cost.mjs`: exit 0, tool-call medians 35.6 to 36.6 ms against a 60 ms budget.
+- `node --test 'plugin/tests/*.test.ts'`: 414 pass, 0 fail. `node plugin/tests/cost.ts`: exit 0, tool-call medians 35.6 to 36.6 ms against a 60 ms budget.
 - Real check 1, in a temporary HOME that held made-up `rules/ecc/` files and a rule file of the person's own: a dry run wrote nothing; install added 7 files; installing again changed nothing on disk; after one file was edited, installing again kept it and named it; `uninstall --all` removed 6 files, kept the edited one and exited 1; `uninstall --all --force` removed it. The home folder then compared equal, file by file, to how it started. A pack name of `../../etc` exited 2, and a link at `rules/agenticdaddy` was refused with nothing written behind it.
 - The first run of that check found two faults, fixed in commit 21b748d with tests first: the reinstall said "Everything is current" above a kept file, and uninstall forgot a file it kept, so that `--force` could no longer remove it.
 - Real check 2, Claude Code 2.1.346, `claude -p` in a scratch repo with `typescript` installed with `--project` and an `InstructionsLoaded` hook writing each load to a file:
