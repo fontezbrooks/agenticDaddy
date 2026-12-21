@@ -12,6 +12,7 @@ import { spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   cpSync,
+  existsSync,
   readFileSync,
   readdirSync,
   renameSync,
@@ -114,6 +115,15 @@ const standIns = () => {
   return bin;
 };
 
+// The PATH without each folder that holds an ad.ts: an installed agenticDaddy earlier on it would run in
+// place of the copy that --plugin-dir adds, and a run with no plugin would still have one. The rest keep
+// their order; an empty entry stays.
+export const pathWithoutAd = (path: string): string =>
+  path
+    .split(nodePath.delimiter)
+    .filter((dir) => dir === "" || !existsSync(nodePath.join(dir, "ad.ts")))
+    .join(nodePath.delimiter);
+
 // gh takes a token from here before it looks in the keychain, and GitHub refuses this one. An empty GH_CONFIG_DIR does
 // not do that. git asks gh, the keychain or an SSH key, so it is kept from https and ssh altogether.
 const NO_TOKEN = "not-a-token-of-the-live-tests";
@@ -210,13 +220,14 @@ export const runSession = ({
   // oxlint-disable-next-line promise/avoid-new -- a child process gives events, and the run ends at one of them
   return new Promise<LiveRun>((resolve) => {
     // The stand-ins come first: Claude Code gives its shell this PATH as it is, whatever the person's profile sets.
+    // No other ad.ts is on it, so the one that runs is the copy's.
     // Attended, because that is how the owner uses it. Learning is off: it would be a paid run of its own.
     const child = spawn("claude", args, {
       cwd,
       env: {
         ...env,
         ...NO_GITHUB,
-        PATH: `${standIns()}:${env.PATH}`,
+        PATH: `${standIns()}:${pathWithoutAd(env.PATH ?? "")}`,
         AGENTICDADDY_KIND: "attended",
         AGENTICDADDY_DISABLED: "learn",
         CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
