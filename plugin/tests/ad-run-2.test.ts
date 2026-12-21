@@ -85,87 +85,106 @@ test("red refuses a command that is not found (127) and one that can't be run (1
   );
 });
 
-test("red refuses a node test that never ran: no such file, a module or an export that is not there, a file that does not parse", () => {
-  const t = "test/slug.test.mjs";
-  for (const [what, check, files] of [
-    ["no test file", `node --test ${t}`, {}],
-    ["no script", "node test/slug.mjs", {}],
-    [
-      "no module",
-      `node --test ${t}`,
-      { [t]: test1("import { slug } from '../src/slug.mjs';", ASSERTS) },
-    ],
-    [
-      "no export",
-      `node --test ${t}`,
-      {
-        [t]: test1("import { slug } from '../src/slug.mjs';", ASSERTS),
-        "src/slug.mjs": "export const other = 1;\n",
-      },
-    ],
-    [
-      "does not parse",
-      `node --test ${t}`,
-      {
-        [t]: test1(
-          "import { slug } from '../src/slug.mjs';",
-          'test("slug", () => {'
-        ),
-        "src/slug.mjs": SLUG,
-      },
-    ],
-    // Node 20 and 22 print TAP when nobody watches: what the test file itself wrote stands behind "# ".
-    [
-      "no module, in TAP",
-      `node --test --test-reporter=tap ${t}`,
-      { [t]: test1("import { slug } from '../src/slug.mjs';", ASSERTS) },
-    ],
-    [
-      "no export, in TAP",
-      `node --test --test-reporter=tap ${t}`,
-      {
-        [t]: test1("import { slug } from '../src/slug.mjs';", ASSERTS),
-        "src/slug.mjs": "export const other = 1;\n",
-      },
-    ],
-    [
-      "does not parse, in TAP",
-      `node --test --test-reporter=tap ${t}`,
-      {
-        [t]: test1(
-          "import { slug } from '../src/slug.mjs';",
-          'test("slug", () => {'
-        ),
-        "src/slug.mjs": SLUG,
-      },
-    ],
-    [
-      "a package that is not there",
-      "node check.mjs",
-      { "check.mjs": "import 'package-that-is-gone';\n" },
-    ],
-    [
-      "a CommonJS module that is not there",
-      "node check.cjs",
-      { "check.cjs": "const { slug } = require('./src/slug.cjs');\nslug();\n" },
-    ],
-    [
-      "a script that does not parse",
-      "node check.mjs",
-      { "check.mjs": "const a = ;\n" },
-    ],
-    [
-      "a CommonJS script that does not parse",
-      "node check.cjs",
-      { "check.cjs": "const a = ;\n" },
-    ],
-    ["no such npm script", "npm run unit", { "package.json": "{}" }],
-  ] as const) {
+// What a node test that never ran looks like: no such file, a module or an export that is not
+// there, a file that does not parse. One test per kind, so that one that fails hides no other.
+const NEVER_RAN_FILE = "test/slug.test.mjs";
+const NEVER_RAN = [
+  ["no test file", `node --test ${NEVER_RAN_FILE}`, {}],
+  ["no script", "node test/slug.mjs", {}],
+  [
+    "no module",
+    `node --test ${NEVER_RAN_FILE}`,
+    {
+      [NEVER_RAN_FILE]: test1(
+        "import { slug } from '../src/slug.mjs';",
+        ASSERTS
+      ),
+    },
+  ],
+  [
+    "no export",
+    `node --test ${NEVER_RAN_FILE}`,
+    {
+      [NEVER_RAN_FILE]: test1(
+        "import { slug } from '../src/slug.mjs';",
+        ASSERTS
+      ),
+      "src/slug.mjs": "export const other = 1;\n",
+    },
+  ],
+  [
+    "does not parse",
+    `node --test ${NEVER_RAN_FILE}`,
+    {
+      [NEVER_RAN_FILE]: test1(
+        "import { slug } from '../src/slug.mjs';",
+        'test("slug", () => {'
+      ),
+      "src/slug.mjs": SLUG,
+    },
+  ],
+  // Node 20 and 22 print TAP when nobody watches: what the test file itself wrote stands behind "# ".
+  [
+    "no module, in TAP",
+    `node --test --test-reporter=tap ${NEVER_RAN_FILE}`,
+    {
+      [NEVER_RAN_FILE]: test1(
+        "import { slug } from '../src/slug.mjs';",
+        ASSERTS
+      ),
+    },
+  ],
+  [
+    "no export, in TAP",
+    `node --test --test-reporter=tap ${NEVER_RAN_FILE}`,
+    {
+      [NEVER_RAN_FILE]: test1(
+        "import { slug } from '../src/slug.mjs';",
+        ASSERTS
+      ),
+      "src/slug.mjs": "export const other = 1;\n",
+    },
+  ],
+  [
+    "does not parse, in TAP",
+    `node --test --test-reporter=tap ${NEVER_RAN_FILE}`,
+    {
+      [NEVER_RAN_FILE]: test1(
+        "import { slug } from '../src/slug.mjs';",
+        'test("slug", () => {'
+      ),
+      "src/slug.mjs": SLUG,
+    },
+  ],
+  [
+    "a package that is not there",
+    "node check.mjs",
+    { "check.mjs": "import 'package-that-is-gone';\n" },
+  ],
+  [
+    "a CommonJS module that is not there",
+    "node check.cjs",
+    { "check.cjs": "const { slug } = require('./src/slug.cjs');\nslug();\n" },
+  ],
+  [
+    "a script that does not parse",
+    "node check.mjs",
+    { "check.mjs": "const a = ;\n" },
+  ],
+  [
+    "a CommonJS script that does not parse",
+    "node check.cjs",
+    { "check.cjs": "const a = ;\n" },
+  ],
+  ["no such npm script", "npm run unit", { "package.json": "{}" }],
+] as const;
+for (const [what, check, files] of NEVER_RAN) {
+  test(`red refuses a node test that never ran: ${what}`, () => {
     const r = redOn(check, files);
     refused(r, /exited \d+ without running the test: \S/u, what);
     assert.match(r.stderr, /does not exist yet, add it empty first/u, what);
-  }
-});
+  });
+}
 
 // F10 of the port spec, a fault of today: red reads Node's messages for a JavaScript file that
 // does not parse, not the one for a TypeScript file (ERR_INVALID_TYPESCRIPT_SYNTAX), and records
