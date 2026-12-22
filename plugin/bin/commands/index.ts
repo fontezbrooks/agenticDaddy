@@ -17,6 +17,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 
 import { dueLine, oneLineWhy, readDue } from "../../hooks/lib/index-map.ts";
+import type { DueMark } from "../../hooks/lib/index-map.ts";
 import { mask } from "../../hooks/lib/mask.ts";
 import { writeAtomic } from "../../hooks/lib/state.ts";
 import { context, refuse, stdin, UsageError, EXIT } from "./context.ts";
@@ -26,6 +27,8 @@ const USAGE =
 const MARKS = new Set(["no", "ask"]);
 const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 const NOT_ON_BRANCH = "due, not on this branch";
+const PENDING = "pending:";
+const ORIGIN = "refs/remotes/origin/";
 const LIMIT = 6144;
 const MOST_MOVED = 30;
 const NO_REPO = "this is no git repository, or it has no commit yet";
@@ -223,10 +226,45 @@ const holds = (top: string, mark: string, commit: string): boolean =>
   ((commit === "HEAD" || OBJECT_ID.test(commit)) &&
     git(top, ["merge-base", "--is-ancestor", mark, commit]) !== null);
 
+// The commit of origin's default branch as this clone saw it, or null with no origin.
+const originTip = (top: string): string | null => {
+  const tip =
+    git(top, ["rev-parse", "-q", "--verify", `${ORIGIN}HEAD^{commit}`]) ??
+    git(top, ["rev-parse", "-q", "--verify", `${ORIGIN}main^{commit}`]);
+  return tip === null ? null : trimmed(tip);
+};
+
+const isPending = (mark: DueMark): boolean => mark.commit.startsWith(PENDING);
+
+// The mark, with a pending one settled. A merge in a session marks origin's commit before the merge,
+// as pending: no look or save removes it, as the merged code may not be here yet. Once a fetch moved
+// origin past that commit, the mark names the new tip, and the usual rules apply.
+const settledMark = (place: Place, due: string): DueMark | null => {
+  const mark = readDue(due);
+  if (mark === null || !isPending(mark)) {
+    return mark;
+  }
+  const before = mark.commit.slice(PENDING.length);
+  const tip = originTip(place.top);
+  if (
+    tip === null ||
+    tip === before ||
+    !OBJECT_ID.test(before) ||
+    !holds(place.top, before, tip)
+  ) {
+    return mark;
+  }
+  writeAtomic(due, dueLine(mark.why, tip));
+  return { ...mark, commit: tip };
+};
+
 // The state, with the due mark read: kept, removed, or the state of a branch that lacks it.
 const stateWithMark = (place: Place): string[] => {
   const due = beside(place, "due");
-  const mark = readDue(due);
+  const mark = settledMark(place, due);
+  if (mark !== null && isPending(mark)) {
+    return stateOf(place);
+  }
   const isHeld = mark === null || holds(place.top, mark.commit, "HEAD");
   if (
     !(isHeld || statSync(place.file, { throwIfNoEntry: false }) === undefined)
@@ -288,9 +326,10 @@ const save = (place: Place | null): number => {
   }
   writeAtomic(place.file, map);
   const due = beside(place, "due");
-  const mark = readDue(due);
+  const mark = settledMark(place, due);
   if (
     mark &&
+    !isPending(mark) &&
     holds(place.top, mark.commit, valuesAfter(map.split("\n"), COMMIT))
   ) {
     rmSync(due, { force: true });
@@ -324,22 +363,7 @@ const answer = (place: Place | null, verb: string): number => {
 
 // The commit of origin's default branch as this clone saw it, else of HEAD.
 const baseOf = (top: string): string =>
-  trimmed(
-    git(top, [
-      "rev-parse",
-      "-q",
-      "--verify",
-      "refs/remotes/origin/HEAD^{commit}",
-    ]) ??
-      git(top, [
-        "rev-parse",
-        "-q",
-        "--verify",
-        "refs/remotes/origin/main^{commit}",
-      ]) ??
-      git(top, ["rev-parse", "HEAD"]) ??
-      ""
-  );
+  originTip(top) ?? trimmed(git(top, ["rev-parse", "HEAD"]) ?? "");
 
 // ad.ts index due "<why>": the next first prompt in this repository asks for the map again.
 const markDue = (place: Place | null, why: string): number => {

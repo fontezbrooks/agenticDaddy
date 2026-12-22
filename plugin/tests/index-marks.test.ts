@@ -50,12 +50,12 @@ const ran = (
 };
 
 // Catches: a merge in a session that leaves no mark, or one that names another commit or reason.
-test("F9: gh pr merge 41 --squash that exits 0 writes the mark: today, HEAD's commit, pull request 41 merged", () => {
+test("F9: gh pr merge 41 --squash that exits 0 writes the mark: today, pending on origin's commit before the merge, pull request 41 merged", () => {
   const cwd = gitRepo();
   const head = git(cwd, "rev-parse", "HEAD").trim();
   assert.equal(
     ran("gh pr merge 41 --squash", { cwd }),
-    `${TODAY} ${head} pull request 41 merged\n`
+    `${TODAY} pending:${head} pull request 41 merged\n`
   );
 });
 

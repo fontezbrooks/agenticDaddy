@@ -241,7 +241,9 @@ const markMerge = (input: HookInput, env: Env): void => {
   const why = mergedPullRequest(withoutHeredocs(typed));
   const place = why === null ? null : mapPlace(at(input, "cwd"), env);
   if (why !== null && place !== null) {
-    writeAtomic(place.due, dueLine(why, baseCommit(place) ?? ""));
+    // gh fetches nothing: origin's branch is the one before the merge. The mark stays pending
+    // until a fetch moves origin past it (bin/commands/index.ts).
+    writeAtomic(place.due, dueLine(why, `pending:${baseCommit(place) ?? ""}`));
   }
 };
 

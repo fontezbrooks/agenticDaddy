@@ -180,3 +180,68 @@ test("F9: a save whose Commit line is no object id keeps the mark", () => {
   assert.ok(existsSync(placeOf(cwd, home).due));
   assert.equal(existsSync(nodePath.join(cwd, "x")), false);
 });
+
+// A Bash call `gh pr merge 41` that exited 0, through the dispatcher: the edits rule writes the mark.
+const mergedInSession = (cwd: string, home: string): void => {
+  const r = dispatch(
+    "PostToolUse",
+    {
+      session_id: SESSION,
+      cwd,
+      hook_event_name: "PostToolUse",
+      tool_name: "Bash",
+      tool_input: { command: "gh pr merge 41 --squash" },
+      tool_response: { stdout: "", stderr: "", interrupted: false },
+    },
+    home
+  );
+  assert.deepEqual([r.status, r.stdout, r.stderr], [0, "", ""]);
+};
+
+// origin's default branch, as a fetch after the merge leaves it.
+const fetched = (cwd: string, commit: string): void => {
+  git(cwd, "update-ref", "refs/remotes/origin/main", commit);
+  git(
+    cwd,
+    "symbolic-ref",
+    "refs/remotes/origin/HEAD",
+    "refs/remotes/origin/main"
+  );
+};
+
+// Catches: a mark from a merge in a session removed by a look before the merged code was fetched.
+// Found on c551feb by Codex.
+test("F9: a merge in a session keeps its mark until origin has moved past it, then the usual rules apply", () => {
+  const [cwd, home] = [repoWithManifest(), tmp()];
+  fetched(cwd, head(cwd));
+  ad(["index", "save"], { cwd, home, input: mapOf(cwd) });
+  mergedInSession(cwd, home);
+  const { due } = placeOf(cwd, home);
+  assert.equal(look(cwd, home).state, "fresh");
+  assert.ok(existsSync(due), "the look before a fetch keeps the mark");
+  ad(["index", "save"], { cwd, home, input: mapOf(cwd) });
+  assert.ok(existsSync(due), "a save before a fetch keeps the mark");
+  write(nodePath.join(cwd, "package.json"), '{"name":"merged"}\n');
+  commitAll(cwd);
+  fetched(cwd, head(cwd));
+  assert.match(must(look(cwd, home).state, "a state"), /^stale\b/u);
+  assert.equal(
+    readFileSync(due, "utf-8"),
+    `${TODAY} ${head(cwd)} pull request 41 merged\n`
+  );
+  ad(["index", "save"], { cwd, home, input: mapOf(cwd) });
+  assert.equal(existsSync(due), false);
+});
+
+// Catches: a mark from a merge that touched no source of the map, kept for ever once fetched.
+test("F9: once fetched, a merge in a session that left the map fresh loses its mark at the look", () => {
+  const [cwd, home] = [repoWithManifest(), tmp()];
+  fetched(cwd, head(cwd));
+  ad(["index", "save"], { cwd, home, input: mapOf(cwd) });
+  mergedInSession(cwd, home);
+  write(nodePath.join(cwd, "docs.md"), "docs\n");
+  commitAll(cwd);
+  fetched(cwd, head(cwd));
+  assert.equal(look(cwd, home).state, "fresh");
+  assert.equal(existsSync(placeOf(cwd, home).due), false);
+});
