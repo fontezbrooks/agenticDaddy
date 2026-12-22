@@ -325,3 +325,107 @@ test("an empty or odd command line counts no merge and never throws", () => {
     assert.equal(mergesIn(command), 0, JSON.stringify(command));
   }
 });
+
+// Found on 7c5e49c by Codex: a redirection in front of gh stood as the program, so the merge was
+// not read. The shell takes a redirection out wherever it stands, with its target.
+test("a merge behind a redirection counts, wherever the redirection stands", () => {
+  for (const command of [
+    "2>/dev/null gh pr merge 70 --squash",
+    ">log gh pr merge 70",
+    "> log gh pr merge 70",
+    ">>log gh pr merge 70",
+    "&>/dev/null gh pr merge 70",
+    "&>> log gh pr merge 70",
+    "<f gh pr merge 70",
+    "< f gh pr merge 70",
+    "2>&1 gh pr merge 70",
+    "2> '/tmp/a b' gh pr merge 70",
+    "{fd}>log gh pr merge 70",
+    "<<<70 gh pr merge 70",
+    "timeout 60 >log gh pr merge 70",
+    "env >log GH_TOKEN=x gh pr merge 70",
+    "gh >/dev/null pr merge 70",
+    "gh>/dev/null pr merge 70",
+    "gh pr merge 70 --squash>log",
+    "gh pr merge 70&>/dev/null",
+    "gh pr merge 70 2>/dev/null",
+    "if true; then 2>/dev/null gh pr merge 70; fi",
+    "x=$(2>/dev/null gh pr merge 70)",
+  ]) {
+    assert.equal(mergesIn(command), 1, command);
+  }
+});
+
+test("a quoted < or > is no redirection, and a redirection alone merges nothing", () => {
+  for (const command of [
+    "gh pr merge 70 --body '> note' --squash",
+    'gh pr merge 70 --subject ">" --squash',
+    "gh pr merge 70 -b \\> --squash",
+  ]) {
+    assert.equal(mergesIn(command), 1, command);
+  }
+  for (const command of [
+    ">log",
+    "2>/dev/null",
+    "2>/dev/null gh pr view 70",
+    "'>log' gh pr merge 70",
+    ">gh pr merge 70",
+  ]) {
+    assert.equal(mergesIn(command), 0, command);
+  }
+});
+
+// Found on 7c5e49c by Codex: GraphQL lets one request call a mutation many times, each under an
+// alias. Each call merges a pull request.
+test("gh api graphql counts each mutation field that merges", () => {
+  const two =
+    'gh api graphql -f query=\'mutation { a: mergePullRequest(input: {pullRequestId: "X"}) { clientMutationId } b: mergePullRequest(input: {pullRequestId: "Y"}) { clientMutationId } }\'';
+  assert.deepEqual(readMerges(two), { count: 2, isRepeated: false });
+  assert.equal(
+    mergesIn(
+      'gh api graphql -f query=\'mutation { mergePullRequest(input: {pullRequestId: "X"}) { clientMutationId } enqueuePullRequest(input: {pullRequestId: "Y"}) { clientMutationId } enablePullRequestAutoMerge(input: {pullRequestId: "Z"}) { clientMutationId } }\''
+    ),
+    3
+  );
+});
+
+test("an operation named like a mutation that merges is no second merge", () => {
+  for (const command of [
+    "gh api graphql -f query='mutation mergePullRequest { mergePullRequest(input: {pullRequestId: \"X\"}) { clientMutationId } }'",
+    "gh api graphql -f query='mutation MergeIt($id: ID!) { mergePullRequest(input: {pullRequestId: $id}) { clientMutationId } }' -f id=X",
+  ]) {
+    assert.equal(mergesIn(command), 1, command);
+  }
+});
+
+// Found on 7c5e49c in round 4: a function's name stood as the program, so the merge in its body
+// was not read. A function can be called more than once, so a line that defines one repeats.
+test("a merge in a shell function's body counts and repeats", () => {
+  for (const command of [
+    "f(){ gh pr merge 70; }; f",
+    "f() { gh pr merge 70; }; f; f",
+    "f () { gh pr merge 70 --squash; }",
+    "function f { gh pr merge 70; }; f",
+    "function f() { gh pr merge 70; }",
+    "f() ( gh pr merge 70 ); f",
+    "f() {\n  gh pr merge 70\n}\nf",
+    "f() { 2>/dev/null gh pr merge 70; }; f",
+  ]) {
+    assert.deepEqual(
+      readMerges(command),
+      { count: 1, isRepeated: true },
+      JSON.stringify(command)
+    );
+  }
+});
+
+test("a function with no merge repeats nothing, and a merge beside it still counts", () => {
+  assert.deepEqual(readMerges("f() { echo hi; }; f; f"), {
+    count: 0,
+    isRepeated: false,
+  });
+  assert.deepEqual(readMerges("(gh pr merge 70)"), {
+    count: 1,
+    isRepeated: false,
+  });
+});

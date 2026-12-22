@@ -496,3 +496,68 @@ test("a plan's check that merges is refused whatever the switches say", () => {
     null
   );
 });
+
+// Found on 7c5e49c by Codex: a redirection in front of gh hid the merge from guard and the check.
+const REDIRECTED: readonly string[] = [
+  "2>/dev/null gh pr merge 70 --squash",
+  ">log gh pr merge 70",
+  "&>/dev/null gh pr merge 70",
+  "<f gh pr merge 70",
+];
+
+test("with denying on, a merge behind a redirection is denied with no grant, and refused in a plan's check", () => {
+  for (const command of REDIRECTED) {
+    const { allowed, reason } = guard(tmp(), command, DENY);
+    assert.equal(allowed, false, command);
+    assert.match(reason, /switch is off/u, command);
+    assert.match(
+      String(reasonToRefuseCheck(command, repo, { HOME: tmp() })),
+      /merges a pull request/u,
+      command
+    );
+  }
+});
+
+test("with denying on, one merge behind a redirection passes on the grant and uses it", () => {
+  for (const command of REDIRECTED) {
+    const home = granted();
+    assert.equal(guard(home, command, DENY).allowed, true, command);
+    assert.equal(readState(home).mergeGrant, null, command);
+  }
+});
+
+// Found on 7c5e49c by Codex: two aliased mergePullRequest fields in one request merge twice.
+const field = (alias: string, id: string): string =>
+  `${alias}: mergePullRequest(input: {pullRequestId: "${id}"}) { clientMutationId }`;
+
+test("with denying on, a GraphQL request with two merges is denied on one grant, and the grant stays", () => {
+  const home = granted();
+  const command = `gh api graphql -f query='mutation { ${field("a", "X")} ${field("b", "Y")} }'`;
+  const { allowed, reason } = guard(home, command, DENY);
+  assert.equal(allowed, false);
+  assert.match(reason, /holds more than one/u);
+  assert.notEqual(readState(home).mergeGrant, null);
+});
+
+test("with denying on, a GraphQL request with one merge passes on one grant", () => {
+  const home = granted();
+  const command = `gh api graphql -f query='mutation { ${field("a", "X")} }'`;
+  assert.equal(guard(home, command, DENY).allowed, true);
+  assert.equal(readState(home).mergeGrant, null);
+});
+
+// Found on 7c5e49c in round 4: a merge in a function's body was not read, and the function can be
+// called more than once.
+test("with denying on, a merge in a function's body is denied with no grant, and on a grant", () => {
+  const command = "f(){ gh pr merge 70; }; f";
+  assert.match(guard(tmp(), command, DENY).reason, /switch is off/u);
+  const home = granted();
+  const { allowed, reason } = guard(home, command, DENY);
+  assert.equal(allowed, false);
+  assert.match(reason, /function/u);
+  assert.notEqual(readState(home).mergeGrant, null);
+  assert.match(
+    String(reasonToRefuseCheck(command, repo, { HOME: tmp() })),
+    /merges a pull request/u
+  );
+});

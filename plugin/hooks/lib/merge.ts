@@ -2,9 +2,13 @@
 // guard reads git and rm: every part after && ; || | & and a newline, past the programs in front that
 // start the command (timeout, env, nohup, time, nice, exec, sudo, command, NAME=value), and a program
 // named by its path, also inside if, then, a loop, a subshell, a group, after ! and in $( ) or
-// backticks, and past a program that repeats its command (xargs, parallel, find -exec, watch, zsh
-// repeat). Nothing here starts a process. Not read: a gh alias, bash -c, eval, a shell function, a
-// GraphQL query read from a file. The threat is a careless model, not one that hides what it does.
+// backticks, in a shell function's body, past a redirection wherever it stands, and past a program
+// that repeats its command (xargs, parallel, find -exec, watch, zsh repeat). Each GraphQL call that
+// merges counts. Nothing here starts a process. Not read, as README's "What the merge rule can't
+// read" lists: bash -c, sh -c, eval, ssh; a script, Makefile or package.json script; a gh alias or
+// \gh; a variable as the command; a GraphQL query read from a file, standard input or a variable; a
+// process substitution <( ), or after >|; an MCP tool, another API client, the website. The threat
+// is a careless model, not one that hides what it does.
 import { commandOf, parts, programName } from "./shell.ts";
 
 // gh pr merge: the options that take the next word. -R names the repository, also before `merge`.
@@ -58,9 +62,10 @@ const BODY: ReadonlySet<string> = new Set([
 // GitHub REST: PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge, and merge-async.
 const REST_MERGE =
   /^(?:https?:\/\/[^/]+(?:\/api\/v3)?)?\/?repos\/[^/]+\/[^/]+\/pulls\/[^/]+\/merge(?:-async)?\/?(?:\?.*)?$/u;
-// GitHub GraphQL: the mutations that merge a pull request, now or later.
+// GitHub GraphQL: the mutations that merge a pull request, now or later. One request can call them
+// many times, each under an alias, so each call counts. An operation of the same name is no call.
 const GRAPHQL_MERGE =
-  /\b(?:mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest)\b/u;
+  /(?<!\b(?:mutation|query|subscription)\s+)\b(?:mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest)\b/gu;
 const GRAPHQL = /(?:^|\/)graphql$/u;
 
 interface Words {
@@ -158,25 +163,35 @@ const methodOf = (all: readonly string[]): string => {
   return (named ?? (hasBody ? "POST" : "GET")).toUpperCase();
 };
 
-const isApiMerge = (args: readonly string[]): boolean => {
+// How many merges gh api sends: one for the REST path, one for each GraphQL call that merges.
+const apiMerges = (args: readonly string[]): number => {
   const [sub, ...rest] = args;
   if (sub !== "api") {
-    return false;
+    return 0;
   }
   const [endpoint = ""] = split(rest, API_VALUES).operands;
   if (GRAPHQL.test(endpoint)) {
-    return rest.some((word) => GRAPHQL_MERGE.test(word));
+    return rest.reduce(
+      (sum, word) => sum + [...word.matchAll(GRAPHQL_MERGE)].length,
+      0
+    );
   }
-  return REST_MERGE.test(endpoint) && methodOf(rest) !== "GET";
+  return REST_MERGE.test(endpoint) && methodOf(rest) !== "GET" ? 1 : 0;
 };
 
 // The shell's own words in front of a command: if, then, a loop's do, a subshell's (, a group's {, !.
-const SHELL_PREFIX = /^(?:[({]\s*|(?:if|then|else|elif|do|while|until|!)\s+)/u;
+// A { that names a file descriptor ({fd}>log) starts a redirection, not a group.
+const SHELL_PREFIX =
+  /^(?:\(\s*|\{(?![A-Za-z_]\w*\}[<>])\s*|(?:if|then|else|elif|do|while|until|!)\s+)/u;
 // A loop's first word at the start of a part, and the done that closes it. A while or until
 // condition runs each round too, so the loop counts from its first word. zsh's foreach and the short
 // for with no do close with end or not at all: a loop that never closes runs to the end of the line.
 const LOOP_OPEN = /^(?:for|select|while|until|foreach)(?=[\s(]|$)\s*/u;
 const LOOP_CLOSE = /^done(?=$|[\s);}<>|&])\s*/u;
+// A function's head: name(), name (), function name, function name() and zsh's () with no name. Its
+// body is read as a command, and it runs each time the function is called.
+const FUNCTION_HEAD =
+  /^(?:function\s+[^\s(){}<>;|&'"`$]+(?:\s*\(\s*\))?|[^\s(){}<>;|&'"`$=]*\s*\(\s*\))\s*/u;
 // The programs that start the command after them more than once: for each line or file, or again
 // and again. Their merge is read past them, to the first gh whose words merge.
 const REPEATERS: ReadonlySet<string> = new Set([
@@ -190,94 +205,179 @@ const REPEATERS: ReadonlySet<string> = new Set([
 // command is read on its own. One in single quotes counts too: a merge written down there is rare.
 const SUBSTITUTION = /\$\((?<inner>[^()]*)\)|`(?<tick>[^`]*)`/gu;
 const CLOSING = /\)+$/u;
+// A redirection at the start of a word outside quotes: a file descriptor (2, {fd}) or none, then the
+// operator. Its target is the rest of the word, or else the next word.
+const REDIRECT =
+  /^(?:\d+|\{[A-Za-z_]\w*\})?(?:&>>?|[<>]&|>>|>\||<<<|<<-?|<>|[<>])/u;
+const BLANK = /\s/u;
 
 interface Lead {
   readonly pattern: RegExp;
   // what the word does to the number of open loops
   readonly loops: number;
+  readonly isFunction: boolean;
 }
 const LEADS: readonly Lead[] = [
-  { loops: 1, pattern: LOOP_OPEN },
-  { loops: -1, pattern: LOOP_CLOSE },
-  { loops: 0, pattern: SHELL_PREFIX },
+  { isFunction: false, loops: 1, pattern: LOOP_OPEN },
+  { isFunction: false, loops: -1, pattern: LOOP_CLOSE },
+  { isFunction: true, loops: 0, pattern: FUNCTION_HEAD },
+  { isFunction: false, loops: 0, pattern: SHELL_PREFIX },
 ];
 
 interface Step {
   // the loops open around the command of this part
   readonly depth: number;
   readonly opensLoop: boolean;
+  readonly definesFunction: boolean;
   // the command, without the shell's words in front
   readonly rest: string;
 }
 
 // Read past the shell's words in front of a part, counting the loops they open and close.
-const stepPast = (text: string, depth: number, opensLoop = false): Step => {
-  for (const { loops, pattern } of LEADS) {
-    const found = text.match(pattern);
+const stepPast = (step: Step): Step => {
+  for (const { isFunction, loops, pattern } of LEADS) {
+    const found = step.rest.match(pattern);
     if (found) {
-      return stepPast(
-        text.slice(found[0].length),
-        Math.max(0, depth + loops),
-        opensLoop || loops > 0
-      );
+      return stepPast({
+        definesFunction: step.definesFunction || isFunction,
+        depth: Math.max(0, step.depth + loops),
+        opensLoop: step.opensLoop || loops > 0,
+        rest: step.rest.slice(found[0].length),
+      });
     }
   }
-  return { depth, opensLoop, rest: text };
+  return step;
 };
 
-const isGhMerge = (args: readonly string[]): boolean =>
-  isPrMerge(args) || isApiMerge(args);
+// A word so far that a redirection right after it reads as its file descriptor (2>, {fd}>), or as
+// part of its operator (>>, >&).
+const FD_OR_OPERATOR = /^(?:\d+|\{[A-Za-z_]\w*\})$|[<>&]$/u;
 
-type Kind = "none" | "once" | "repeats";
+// Whether a redirection starts at i, outside quotes, and ends the word before it: gh>log is gh, then
+// >log.
+const isRedirectStart = (text: string, i: number, current: string): boolean => {
+  const ch = text.charAt(i);
+  const isOperator =
+    ch === "<" || ch === ">" || (ch === "&" && text[i + 1] === ">");
+  return isOperator && current !== "" && !FD_OR_OPERATOR.test(current);
+};
 
-// What one command does: no merge, one merge, or a merge a repeating program starts.
-const kindOf = (text: string): Kind => {
-  const words = commandOf(text).words.map((word) => word.replace(CLOSING, ""));
+// The words of a command as written, quotes and backslashes kept: split on blanks outside quotes,
+// and before a redirection that follows a word with no blank.
+const rawTokens = (text: string): string[] => {
+  const out: string[] = [];
+  let current = "";
+  let quote: string | null = null;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text.charAt(i);
+    if (ch === "\\" && quote !== "'") {
+      current += text.slice(i, i + 2);
+      i += 1;
+    } else if (quote) {
+      quote = ch === quote ? null : quote;
+      current += ch;
+    } else if (BLANK.test(ch)) {
+      out.push(current);
+      current = "";
+    } else if (isRedirectStart(text, i, current)) {
+      out.push(current);
+      current = ch;
+    } else {
+      quote = ch === '"' || ch === "'" ? ch : null;
+      current += ch;
+    }
+  }
+  return [...out, current].filter((token) => token !== "");
+};
+
+// The command with its redirections taken out, as the shell does before it starts the program:
+// 2>/dev/null gh pr merge runs gh. A quoted or escaped < or > stays a word.
+const withoutRedirects = (text: string): string => {
+  const kept: string[] = [];
+  let isTarget = false;
+  for (const token of rawTokens(text)) {
+    const found: RegExpMatchArray | null = isTarget
+      ? null
+      : token.match(REDIRECT);
+    if (!(isTarget || found)) {
+      kept.push(token);
+    }
+    isTarget = found?.[0].length === token.length;
+  }
+  return kept.join(" ");
+};
+
+// How many merges the words after gh send.
+const ghMerges = (args: readonly string[]): number =>
+  isPrMerge(args) ? 1 : apiMerges(args);
+
+interface Found {
+  readonly count: number;
+  // whether a repeating program starts them
+  readonly repeats: boolean;
+}
+const NONE: Found = { count: 0, repeats: false };
+
+// What one command does: how many merges it sends, and whether a repeating program starts them.
+const kindOf = (text: string): Found => {
+  const words = commandOf(withoutRedirects(text)).words.map((word) =>
+    word.replace(CLOSING, "")
+  );
   const name = programName(words[0] ?? "");
   if (name === "gh") {
-    return isGhMerge(words.slice(1)) ? "once" : "none";
+    return { count: ghMerges(words.slice(1)), repeats: false };
   }
   if (!REPEATERS.has(name)) {
-    return "none";
+    return NONE;
   }
-  const repeats = words.some(
+  const gh = words.findIndex(
     (word, i) =>
-      i > 0 && programName(word) === "gh" && isGhMerge(words.slice(i + 1))
+      i > 0 && programName(word) === "gh" && ghMerges(words.slice(i + 1)) > 0
   );
-  return repeats ? "repeats" : "none";
+  return gh === -1
+    ? NONE
+    : { count: ghMerges(words.slice(gh + 1)), repeats: true };
 };
 
 export interface MergeRead {
-  // how many parts of the command line merge a pull request, those in a command substitution too
+  // how many merges the command line sends, those in a command substitution too
   readonly count: number;
-  // whether one of them can run more than once: in a loop, or started by a repeating program
+  // whether one of them can run more than once: in a loop or a function, or by a repeating program
   readonly isRepeated: boolean;
 }
 
 // The merges of a command line. A substitution with a merge counts as repeated when the line holds a
-// loop anywhere: where it stands is not kept, and a loop around it runs it each round.
+// loop anywhere: where it stands is not kept, and a loop around it runs it each round. A line that
+// defines a function and merges counts as repeated: the function can be called more than once.
 export const readMerges = (command: string): MergeRead => {
   const inner = [...command.matchAll(SUBSTITUTION)].map((found) =>
     readMerges(found.groups?.inner ?? found.groups?.tick ?? "")
   );
   let depth = 0;
   let hasLoop = false;
+  let hasFunction = false;
   let count = 0;
   let isRepeated = false;
   for (const part of parts(command.replaceAll(SUBSTITUTION, " "))) {
-    const step = stepPast(part.text, depth);
-    const kind = kindOf(step.rest);
+    const step = stepPast({
+      definesFunction: false,
+      depth,
+      opensLoop: false,
+      rest: part.text,
+    });
+    const found = kindOf(step.rest);
     ({ depth } = step);
     hasLoop ||= step.opensLoop;
-    count += kind === "none" ? 0 : 1;
-    isRepeated ||= kind === "repeats" || (kind === "once" && depth > 0);
+    hasFunction ||= step.definesFunction;
+    count += found.count;
+    isRepeated ||= found.repeats || (found.count > 0 && depth > 0);
   }
   for (const read of inner) {
     count += read.count;
     isRepeated ||= read.isRepeated || (read.count > 0 && hasLoop);
   }
-  return { count, isRepeated };
+  return { count, isRepeated: isRepeated || (count > 0 && hasFunction) };
 };
 
-// How many parts of the command line merge a pull request, those in a command substitution too.
+// How many merges the command line sends, those in a command substitution too.
 export const mergesIn = (command: string): number => readMerges(command).count;

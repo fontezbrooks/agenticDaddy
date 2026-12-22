@@ -540,7 +540,7 @@ const MERGE_DENIED =
 const MERGE_ONCE =
   "agenticDaddy guard: the merge switch lets one merge through, and this command line holds more than one. Merge the one pull request of this job alone. Do not try another way to merge.";
 const MERGE_REPEATED =
-  "agenticDaddy guard: the merge switch lets one merge through, and this command line merges inside a loop or a program that repeats its command (for, while, until, select, xargs, parallel, find -exec, watch), which can merge more than once. Merge the one pull request of this job alone, with no loop around it. Do not try another way to merge.";
+  "agenticDaddy guard: the merge switch lets one merge through, and this command line merges inside a loop or a program that repeats its command (for, while, until, select, xargs, parallel, find -exec, watch), or in a shell function, which can merge more than once. Merge the one pull request of this job alone, with no loop or function around it. Do not try another way to merge.";
 const MERGE_IN_CHECK =
   "A check that merges a pull request changes more than the work.";
 
