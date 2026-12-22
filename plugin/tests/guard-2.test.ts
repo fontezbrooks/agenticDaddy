@@ -521,3 +521,84 @@ test("JSON that is not an object, given to guard, is denied, and given to anothe
     assert.deepEqual([other.status, other.stdout], [0, ""], input);
   }
 });
+
+// --- a program named by its path ---
+// /usr/bin/git and ./git run git: guard reads the part of the first word after its last slash.
+
+// Each command, beside the bare command whose reason it must give.
+/** Name, the command with a path, the bare command. */
+const PATH_DENY: readonly (readonly [string, string, string])[] = [
+  [
+    "/usr/bin/git",
+    "/usr/bin/git push --force origin main",
+    "git push --force origin main",
+  ],
+  ["./git", "./git push --force origin main", "git push --force origin main"],
+  [
+    "/usr/bin/timeout",
+    "/usr/bin/timeout 5 git push --force origin main",
+    "git push --force origin main",
+  ],
+  [
+    "/usr/bin/sudo",
+    "/usr/bin/sudo git push -f origin main",
+    "git push -f origin main",
+  ],
+  [
+    "/usr/bin/env with an assignment, before /usr/local/bin/git",
+    "/usr/bin/env X=1 /usr/local/bin/git push --force origin main",
+    "git push --force origin main",
+  ],
+  ["/bin/rm", "/bin/rm -rf /", "rm -rf /"],
+  [
+    "a commit that skips its hooks",
+    '/usr/bin/git commit --no-verify -m "x"',
+    'git commit --no-verify -m "x"',
+  ],
+  [
+    "a commit with AI attribution",
+    '/usr/bin/git commit -m "x" -m "Generated with Claude Code"',
+    'git commit -m "x" -m "Generated with Claude Code"',
+  ],
+];
+
+// Catches: guard comparing the whole first word with git, rm or a wrapper, so a path gets past it.
+for (const [name, withPath, bare] of PATH_DENY) {
+  test(`denies a program named by its path: ${name}, with the reason of the bare command`, () => {
+    const r = guard(withPath);
+    assert.equal(r.allowed, false, withPath);
+    assert.equal(r.reason, guard(bare).reason);
+  });
+}
+
+// Catches: env -C of a path-named env not read as a folder to check.
+test("/usr/bin/env -C <dir> /usr/bin/git reset --hard is checked in that directory", () => {
+  assert.equal(
+    guard(`/usr/bin/env -C ${dirty} /usr/bin/git reset --hard`, clean).allowed,
+    false
+  );
+  assert.equal(
+    guard(`/usr/bin/env -C ${clean} /usr/bin/git reset --hard`, dirty).allowed,
+    true
+  );
+});
+
+/** Name, command. */
+const PATH_ALLOW: readonly (readonly [string, string])[] = [
+  ["/usr/bin/git status", "/usr/bin/git status"],
+  [
+    "/usr/bin/timeout 5 git push to a feature branch",
+    "/usr/bin/timeout 5 git push --force origin feat/x",
+  ],
+  [
+    "/usr/bin/sudo -l, which runs nothing",
+    "/usr/bin/sudo -l git push --force origin main",
+  ],
+  ["git/, a folder and no program", "git/ push --force origin main"],
+];
+
+// Catches: a path read so that the rules of a wrapper or of git no longer hold for it.
+for (const [name, command] of PATH_ALLOW) {
+  test(`allows a program named by its path: ${name}`, () =>
+    assert.equal(guard(command).allowed, true, command));
+}
