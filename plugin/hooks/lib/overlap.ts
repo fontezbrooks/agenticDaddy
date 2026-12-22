@@ -57,7 +57,7 @@ const COMMON = new Set([
 const NOT_A_WORD = /[^a-z0-9]+/u;
 
 // A skill found on disk, before it is ranked and labelled.
-interface Candidate {
+export interface Candidate {
   readonly kind: SkillKind;
   readonly name: string;
   readonly path: string;
@@ -316,6 +316,34 @@ export interface OverlapOptions {
   readonly pluginRoot?: string;
 }
 
+// Every skill the session can see, of each kind, unranked: a check that must not miss one
+// reads this, and not the closest few that overlap() shows.
+export const skillCandidates = ({
+  env = process.env,
+  cwd,
+  projectDir,
+  toProject = false,
+  pluginRoot = path.join(import.meta.dirname, "..", ".."),
+}: OverlapOptions = {}): Candidate[] => {
+  const project = projectOf(cwd ?? ".");
+  const own = new Set(
+    changeable({ env, projectDir, toProject, project }).map(
+      (skill) => skill.path
+    )
+  );
+  const reading = { project, own };
+  return [
+    ...[projectDir, skillsDir(env)]
+      .filter((dir): dir is string => Boolean(dir))
+      .flatMap(folders)
+      .flatMap((folder) => readSkill(folder, false, reading)),
+    ...pluginDirs(env, pluginRoot)
+      .flatMap(folders)
+      .flatMap((folder) => readSkill(folder, true, reading)),
+    ...switchedOff({ env, projectDir, project }),
+  ];
+};
+
 // { skills, memories }: the closest first, each with a label (S1, M1) a reply can name.
 // `fields` are a pattern's fields, `cwd` the session's folder, `projectDir` the project's
 // skills folder when there is one, and `toProject` says the save is for that folder.
@@ -332,23 +360,7 @@ export const overlap = async (
   const wanted = new Set(
     tokens(`${String(fields.title)} ${String(fields.description)}`)
   );
-  const project = projectOf(cwd ?? ".");
-  const own = new Set(
-    changeable({ env, projectDir, toProject, project }).map(
-      (skill) => skill.path
-    )
-  );
-  const reading = { project, own };
-  const all = [
-    ...[projectDir, skillsDir(env)]
-      .filter((dir): dir is string => Boolean(dir))
-      .flatMap(folders)
-      .flatMap((folder) => readSkill(folder, false, reading)),
-    ...pluginDirs(env, pluginRoot)
-      .flatMap(folders)
-      .flatMap((folder) => readSkill(folder, true, reading)),
-    ...switchedOff({ env, projectDir, project }),
-  ];
+  const all = skillCandidates({ env, cwd, projectDir, toProject, pluginRoot });
   const skills: FoundSkill[] = closest(
     wanted,
     all.map((skill) => ({

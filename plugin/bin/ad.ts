@@ -86,6 +86,11 @@ const COMMANDS: Readonly<Record<string, Command>> = {
       "Check that the plugin is installed and works here. It changes nothing.",
     file: "doctor.ts",
   },
+  proposal: {
+    summary:
+      "new [--retry <id>] | gate <id> | list | show <id> | keep <id> | reject <id> | revert <id>. Write a proposed change to a learned skill, a check fact or a lens, run the gate on it, or keep, reject or revert it after the person typed /ad:proposal.",
+    file: "proposal.ts",
+  },
   index: {
     summary:
       '[save | no | ask | due "<why>"]. Print where the map of this repository is and its state, save the map on standard input and look again, stop or bring back the first-run text here, or mark the map due to be made again.',

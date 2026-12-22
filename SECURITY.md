@@ -14,7 +14,8 @@ These must stay true after every change. People and automatic reviews check agai
 
 - Everything from outside is untrusted: the transcript of a session with what its tools returned, web pages, the files of the repository a session works in, and the replies of a learning run.
 - Commands get their arguments as a list, not as one line for a shell. In the plugin's scripts two lines go to `sh`: the `Check` of an approved plan, after the rules of `guard`, and the plugin's own hook command in `ad.ts doctor`.
-- A session id, a memory key, and the name of a learned skill or a rule pack are checked before they become part of a path.
+- A session id, a memory key, a proposal id and target, and the name of a learned skill or a rule pack are checked before they become part of a path.
+- The text of a proposal is data. Only a command the person typed, `/ad:proposal keep <id>`, writes it to its target.
 
 ### Data
 

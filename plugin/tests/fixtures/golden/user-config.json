@@ -46,5 +46,11 @@
     "title": "The most learning may spend in a month",
     "description": "Dollars, for all learning runs of a calendar month together. When the next run could pass it, no run starts until the next month. Any value that is not a number means 20. AGENTICDADDY_LEARN_MONTH overrides it.",
     "default": "20"
+  },
+  "loops": {
+    "type": "string",
+    "title": "Loops that may write proposals",
+    "description": "Comma-separated: facts, skill, lens. Empty, the default, means none: a loop only logs what it would have proposed, and so does every loop in the profile observe. No loop is built yet. AGENTICDADDY_LOOPS overrides it.",
+    "default": ""
   }
 }

@@ -2,7 +2,7 @@
   <img src="docs/banner.svg" alt="agenticDaddy" width="560">
 </h1>
 
-<h4 align="center">My agentic framework and harness: a Claude Code plugin with the same rules in every session, and 16 /ad: commands.</h4>
+<h4 align="center">My agentic framework and harness: a Claude Code plugin with the same rules in every session, and 17 /ad: commands.</h4>
 
 <p align="center">
   <img src="https://img.shields.io/badge/licence-MIT-blue?style=flat-square" alt="Licence: MIT">
@@ -83,7 +83,7 @@ On 17 December 2026 it runs on my Mac in the `observe` profile, `ad.ts doctor` t
 | Profile | What runs |
 | --- | --- |
 | `standard` | Everything |
-| `observe` | Everything, but nothing is stopped, no request is rewritten and `ad.ts fresh` moves no branch. What it would have done is in `~/.claude/agenticdaddy/observe.jsonl`. Learning runs for real, and costs |
+| `observe` | Everything, but nothing is stopped, no request is rewritten and `ad.ts fresh` moves no branch. What it would have done is in `~/.claude/agenticdaddy/observe.jsonl`. Learning runs for real, and costs. The self-improvement loops only log, as they do unless the option `loops` names them |
 | `minimal` | No check at the end of a turn, no enhancer, no reminder to run `ad.ts fresh`, which only counts there, and no request to make the repo map. Dangerous commands are still stopped |
 
 | To | Do this |
@@ -145,8 +145,9 @@ It changes nothing and calls no model.
 | `/ad:load [words]` | Shows the last session, or searches all of them | No |
 | `/ad:learn` | Keeps a lesson from this session. `list`, `disable` and `enable` manage them | No |
 | `/ad:rules` | Coding rules per language: `list`, `install`, `uninstall` | No |
+| `/ad:proposal [list, show, keep, reject or revert <id>]` | Lists the changes a self-improvement loop proposed and its gate checked, shows one, keeps it, rejects it, or puts back what a kept one replaced. No loop is built yet, so nothing waits | Only the change you keep |
 
-Only you can start `git`, `save` and `rules`. Claude may start the others when they fit.
+Only you can start `git`, `save`, `rules` and `proposal`. Claude may start the others when they fit.
 
 **Without being asked:**
 
@@ -204,7 +205,7 @@ plugin/
   .claude-plugin/plugin.json   version and options: profile, disabled, memory, learn_*
   hooks/                       hooks.json, dispatch.ts, rules/ (one file per part), lib/
   bin/ad.ts, bin/commands/    the command line that the skills and you call
-  skills/<name>/SKILL.md       the sixteen commands
+  skills/<name>/SKILL.md       the seventeen commands
   memory/, enhancer/, rules/   memory backends, the enhancer's text, coding-rule packs
   tests/                       node --test; tests/live/ runs real sessions, by hand
 ```
@@ -224,7 +225,7 @@ From the `plugin/` folder:
 node --test                          every test that needs no model, without coverage
 node tests/cost.ts                   how long each hook takes over a bare Node start, run as Claude Code runs it; fails when a tool call's hook adds 60 ms
 node tests/cost.ts --compare <clone of main>   the same beside main, and fails when a hook is 3 ms slower
-node tests/live/run.ts triggers      does a plain request start the right command? 16 paid runs, about $1
+node tests/live/run.ts triggers      does a plain request start the right command? 17 paid runs, about $1
 node tests/live/run.ts pressure      do the commands hold under pressure, beside a control without the plugin? 50 paid runs, about $3.50
 ```
 
