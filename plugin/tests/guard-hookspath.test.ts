@@ -210,3 +210,99 @@ test("git -c core.hooksPath=<v> stays denied, also in front of a read", () => {
     /Setting core\.hooksPath turns the git hooks off/u
   );
 });
+
+// --- git config that changes core.hooksPath without naming it ---
+// Tried with git 2.56.1 in a scratch repo: git takes a long option cut short (--rem, --ed), short
+// options in a group (-ze), and -f takes the rest of its group as the file (-fe reads the file e).
+// rename-section of another section into core merges it into core. Options stop at the first word
+// that is not one ('--get-regexp alias --edit' reads the value pattern --edit), but not at --.
+
+const CORE =
+  "git config --edit, and removing or renaming the core section, can change core.hooksPath";
+
+/** Name, command. Each can change core.hooksPath without naming it. */
+const CHANGES_CORE: readonly (readonly [string, string])[] = [
+  ["--remove-section core", "git config --remove-section core"],
+  ["--rename-section core <x>", "git config --rename-section core other"],
+  [
+    "--rename-section of another section into core",
+    "git config --rename-section evil core",
+  ],
+  ["--edit", "git config --edit"],
+  ["-e", "git config -e"],
+  ["--global --edit", "git config --global --edit"],
+  ["--file <f> --edit", "git config --file .git/config --edit"],
+  ["--ed, --edit cut short", "git config --ed"],
+  ["-ze, -e in a group", "git config -ze"],
+  [
+    "-ef<file>, -e before -f with its file attached",
+    "git config -ef.git/config",
+  ],
+  ["--rem core, --remove-section cut short", "git config --rem core"],
+  ["--ren core <x>, --rename-section cut short", "git config --ren core other"],
+  [
+    "--remove-section CORE, the name in capitals",
+    "git config --remove-section CORE",
+  ],
+  [
+    "--global --remove-section core",
+    "git config --global --remove-section core",
+  ],
+  ["git config edit", "git config edit"],
+  ["git config remove-section core", "git config remove-section core"],
+  [
+    "git config rename-section core <x>",
+    "git config rename-section core other",
+  ],
+  ["behind git -C", `git -C ${clean} config --remove-section core`],
+  ["behind sudo", "sudo git config -e"],
+  ["--type <t> before --edit", "git config --type bool --edit"],
+  ["-t <t> before -e", "git config -t bool -e"],
+  [
+    "--fi <f>, --file cut short, before --edit",
+    "git config --fi .git/config --edit",
+  ],
+  ["-- before --edit, which git still reads as --edit", "git config -- --edit"],
+];
+
+// Catches: a git config that rewrites core.hooksPath let through because it does not name it.
+for (const [name, command] of CHANGES_CORE) {
+  test(`denies a git config that can change core.hooksPath without naming it: ${name}`, () => {
+    const r = guard(command, clean);
+    assert.equal(r.allowed, false, command);
+    assert.ok(must(r.reason, "a reason").includes(CORE), r.reason);
+  });
+}
+
+/** Name, command. None of them touches the core section. */
+const LEAVES_CORE: readonly (readonly [string, string])[] = [
+  ["--remove-section of another section", "git config --remove-section alias"],
+  [
+    "--rename-section of two other sections",
+    "git config --rename-section alias aliases",
+  ],
+  ['a subsection of core, [core "x"]', "git config --remove-section core.x"],
+  ["-fe, -f with the file e", "git config -fe --list"],
+  ["a setting of core named in full", "git config core.autocrlf false"],
+  ["a read of core.hooksPath", "git config --get core.hooksPath"],
+  ["an editor set by name", "git config core.editor vim"],
+  [
+    "--edit as the value pattern of --get-regexp",
+    "git config --get-regexp alias --edit",
+  ],
+  ["-e as a value after the name", "git config alias.x -e"],
+  [
+    "--edit as the new name of rename-section",
+    "git config rename-section foo --edit",
+  ],
+  [
+    "--remove-section as a value, with core as the name",
+    "git config --get-regexp core --remove-section",
+  ],
+];
+
+// Catches: the new rule denying an ordinary git config of another setting.
+for (const [name, command] of LEAVES_CORE) {
+  test(`allows a git config that leaves the core section alone: ${name}`, () =>
+    assert.equal(guard(command, clean).allowed, true, command));
+}
