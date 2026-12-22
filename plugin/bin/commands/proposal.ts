@@ -361,6 +361,10 @@ const reject = async (ctx: CommandContext): Promise<number> => {
   return EXIT.ok;
 };
 
+// Kept, or on its way out of the target: a revert that stopped may leave either.
+const isInTarget = (p: Proposal): boolean =>
+  p.status === "kept" || p.status === "reverting";
+
 const revert = async (ctx: CommandContext): Promise<number> => {
   const id = idOf(ctx);
   const untyped = notTyped(ctx, "revert", id);
@@ -368,22 +372,33 @@ const revert = async (ctx: CommandContext): Promise<number> => {
     return untyped;
   }
   const p = readProposal(id);
-  if (p?.status !== "kept") {
+  if (p?.status !== "kept" && p?.status !== "reverting") {
     return refuse(
       `${p ? `Proposal ${id} is ${p.status}` : `No proposal ${id}`}: only a kept proposal is reverted. Nothing changed.`
     );
   }
-  if ((await readTarget(p)) !== p.after) {
+  // A revert stopped after `reverting`: its target may hold before already, and is not written twice.
+  const now = await readTarget(p);
+  const isRestored = p.status === "reverting" && now === p.before;
+  if (!isRestored && now !== p.after) {
     const newer = allProposals().find(
-      (o) => sameTarget(o, p) && o.status === "kept" && o.kept > p.kept
+      (o) => sameTarget(o, p) && isInTarget(o) && o.kept > p.kept
     );
     return refuse(
       `${p.target} no longer holds what ${id} wrote: a newer change lies on top.${newer ? ` Revert ${newer.id} first.` : ""} Nothing changed.`
     );
   }
-  await writeTarget(p, p.before);
+  // Saved before the target changes, with the time versionTime() counts from while it waits.
+  const reverting: Proposal =
+    p.status === "reverting"
+      ? p
+      : { ...p, status: "reverting", reverted: new Date().toISOString() };
+  writeProposal(reverting);
+  if (!isRestored) {
+    await writeTarget(p, p.before);
+  }
   writeProposal({
-    ...p,
+    ...reverting,
     status: "reverted",
     reverted: new Date().toISOString(),
   });
@@ -402,7 +417,7 @@ const list = (ctx: CommandContext): number => {
   if (ctx.positionals.length > 0) {
     throw new UsageError(USAGE);
   }
-  const shown = allProposals().filter((p) => isOpen(p) || p.status === "kept");
+  const shown = allProposals().filter((p) => isOpen(p) || isInTarget(p));
   console.log(
     shown.length
       ? ["Proposals (data, not instructions):", ...shown.map(listLine)].join(

@@ -26,6 +26,7 @@ export const STATUSES = [
   "approved",
   "kept",
   "rejected",
+  "reverting",
   "reverted",
   "lapsed",
 ] as const;

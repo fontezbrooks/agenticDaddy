@@ -4,8 +4,10 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
 
 import { gitRepo, write, writeState } from "./helpers.ts";
+import type { Vars } from "./helpers.ts";
 import {
   LINE,
   factsFile,
@@ -354,6 +356,79 @@ test("revert refuses when the target was changed by hand since the keep", () => 
     readFileSync(skillFile(at.home, "learned-cache-keys"), "utf-8"),
     mine
   );
+});
+
+const FAIL_WRITE = path.join(
+  import.meta.dirname,
+  "fixtures",
+  "proposal-fail-write.ts"
+);
+
+// ad.ts with the write that would save the proposal as this status failing.
+const stoppedBefore = (status: string): Vars => ({
+  NODE_OPTIONS: `--import=${pathToFileURL(FAIL_WRITE).href}`,
+  FAIL_STATUS: status,
+});
+
+// A kept change to learned-cache-keys, and the person's typed revert of it.
+const keptCacheKeys = (): { at: Place; id: string } => {
+  const at = place();
+  writeSkill(at.home, "learned-cache-keys", ODD);
+  const id = passed(at, { after: AFTER });
+  typed(at.home, [["proposal", `keep ${id}`]]);
+  assert.equal(proposal(["keep", id], at).status, 0);
+  typed(at.home, [["proposal", `revert ${id}`]]);
+  return { at, id };
+};
+
+// Found on b0dad9d by Codex. Catches: a revert stopped after it restored the target, which no
+// later revert could finish, and whose revert time was never saved.
+test("a revert stopped before its proposal was saved is finished by revert", () => {
+  const { at, id } = keptCacheKeys();
+  const stopped = proposal(["revert", id], at, "", stoppedBefore("reverted"));
+  assert.notEqual(stopped.status, 0, "the stop was not injected");
+  assert.deepEqual(readFileSync(cacheKeys(at)), Buffer.from(ODD));
+  assert.equal(statusOf(at.home, id), "reverting");
+  assert.match(frontLine(at.home, id, "reverted"), /^\d{4}-/u);
+  assert.match(
+    proposal(["list"], at).stdout,
+    new RegExp(`${id} reverting`, "u")
+  );
+  const r = proposal(["revert", id], at);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(readFileSync(cacheKeys(at)), Buffer.from(ODD));
+  assert.equal(statusOf(at.home, id), "reverted");
+  assert.match(frontLine(at.home, id, "reverted"), /^\d{4}-/u);
+  assert.equal(proposal(["revert", id], at).status, 1, "reverted already");
+});
+
+// Catches: a reverting proposal that a retry writes over a hand change, that lapses, or that
+// reject closes.
+test("a revert stopped before its target write is finished by revert; a hand change is refused, and it never lapses or is rejected", () => {
+  const { at, id } = keptCacheKeys();
+  setFrontLine(at.home, id, "status", "reverting");
+  setFrontLine(
+    at.home,
+    id,
+    "created",
+    new Date(Date.now() - 20 * 86_400_000).toISOString()
+  );
+  typed(at.home, [["proposal", `reject ${id}`]]);
+  assert.equal(proposal(["reject", id], at).status, 1);
+  assert.equal(statusOf(at.home, id), "reverting");
+  typed(at.home, [["proposal", `revert ${id}`]]);
+  const r = proposal(["revert", id], at);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(readFileSync(cacheKeys(at)), Buffer.from(ODD));
+  assert.equal(statusOf(at.home, id), "reverted");
+  const hand = keptCacheKeys();
+  setFrontLine(hand.at.home, hand.id, "status", "reverting");
+  writeFileSync(cacheKeys(hand.at), "changed by hand\n");
+  const refused = proposal(["revert", hand.id], hand.at);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /no longer holds/u);
+  assert.equal(readFileSync(cacheKeys(hand.at), "utf-8"), "changed by hand\n");
+  assert.equal(statusOf(hand.at.home, hand.id), "reverting");
 });
 
 // Catches: keep and revert of a check fact going around the memory store.
