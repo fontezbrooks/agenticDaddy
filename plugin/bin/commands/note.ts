@@ -5,6 +5,7 @@
 // session record's summary and the branch's handoff (plugin spec 6.11, 8.4).
 import { readFileSync } from "node:fs";
 
+import { writeSignal } from "../../hooks/lib/ledger.ts";
 import { mask } from "../../hooks/lib/mask.ts";
 import { update, writeAtomic } from "../../hooks/lib/state.ts";
 import { handoffKey } from "../../memory/handoff.ts";
@@ -41,6 +42,8 @@ const withRuling = (text: string, line: string): string => {
 };
 
 const TRIED = "tried: ";
+// A fix that failed, in the log of what was tried (troubleshoot skill): "fix: ... -> failed".
+const FIX_FAILED = /^fix:.*->\s*failed\b/iu;
 const USAGE =
   'Usage: ad.ts note [--ruling | --tried] "<text>", or ad.ts note --list [--tried], or ad.ts note --save with the text on standard input';
 
@@ -130,6 +133,13 @@ const keep = (ctx: CommandContext, text: string): number => {
     ...s,
     notes: [...s.notes, entry].slice(-MAX_NOTES),
   }));
+  if (ctx.values.tried && FIX_FAILED.test(text)) {
+    const plan = findPlan(ctx);
+    writeSignal(ctx.session, ctx.worktree, {
+      event: "fix-failed",
+      ...(plan ? { plan: plan.file } : {}),
+    });
+  }
   console.log(`Noted: ${entry}`);
   return EXIT.ok;
 };
@@ -157,6 +167,10 @@ const rule = (ctx: CommandContext, text: string): number => {
       rulings: [...s.rulings, text].slice(-MAX_RULINGS),
     }));
   }
+  writeSignal(ctx.session, ctx.worktree, {
+    event: "ruling",
+    ...(plan ? { plan: plan.file } : {}),
+  });
   console.log(
     `Ruling recorded${plan ? ` in ${plan.file}` : " (no plan: session only)"}: ${text}`
   );
