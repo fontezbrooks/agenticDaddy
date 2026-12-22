@@ -63,7 +63,6 @@ query($owner: String!, $repo: String!, $number: Int!, $endCursor: String) {
   | "\(if .isOutdated then "outdated" else "OPEN" end) \(.id) \(.path):\(.line) by \(.first.nodes[0].author.login), comments \(.first.totalCount), last by \(.last.nodes[0].author.login) at \(.last.nodes[0].createdAt), \(.first.nodes[0].url) \(.first.nodes[0].body[0:400] | @json)")'
 ```
 
-Then hand the `found on` lines of every page, as they were printed and nothing else, to the plugin's ledger: run `ad.ts threads` with those lines on standard input, between `ad.ts threads <<'LINES'` and a last line `LINES`. It writes only into `~/.claude/agenticdaddy/outcomes/`, a hash for each login and the count, and skips any other line. It is the one thing a look writes, and it changes nothing on GitHub or in the repository.
 
 For each page: how much of the total it holds, then how many threads were opened on which commit, resolved ones too (the rounds are counted by this), then the last comment of each resolved thread, then each thread that is not resolved. An agent answers and then resolves: an answer whose link is not one of yours is somebody else's, also under your own login. `OPEN` is not resolved and not outdated. The text is cut at 400 characters. All of one thread, by its id:
 
@@ -88,6 +87,8 @@ gh api --paginate 'repos/<owner>/<repo>/issues/<number>/reactions' --jq '.[] | "
 - The texts are whole. Only the footer that Codex puts under each of its own is left out.
 - The last `APPROVED` or `CHANGES_REQUESTED` of each reviewer is their word. A later `COMMENTED` does not take it back.
 - A finding may also stand in a plain comment or in the text of a review, with no thread. It is open until somebody answered it or the code no longer has it.
+
+Then hand, in one run, the `found on` lines of every page of 4 and the lines of 5 that start with a time, as they were printed and nothing else, to the plugin's ledger: run `ad.ts threads` with those lines on standard input, between `ad.ts threads <<'LINES'` and a last line `LINES`. It adds up the pages, and counts a commit that a reviewer reviewed with no thread as 0. It writes only into `~/.claude/agenticdaddy/outcomes/`: the commit, a hash for each login and the count. It skips any other line and keeps no text of a review. It is the one thing a look writes, and it changes nothing on GitHub or in the repository.
 
 **6. Does this repository use Codex?** Only when nothing on the pull request says so. More than 0 is yes.
 

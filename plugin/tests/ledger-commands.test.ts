@@ -308,3 +308,81 @@ test("threads with an argument is a wrong call, and with nothing on standard inp
   assert.match(r.stdout, /0 line\(s\) written, 0 skipped/u);
   assert.equal(ledgerText(home), "");
 });
+
+// Catches: threads that writes one line per page, so that score, which keeps the highest count of
+// a commit and reviewer, drops the other pages of a pull request with more than 100 threads.
+test("threads adds up the pages of one look before it writes, and score counts them all", () => {
+  const home = tmp();
+  const input = [
+    "page: 100 of 120 threads, 0 resolved",
+    "found on abc1234def by chatgpt-codex-connector: 100",
+    "page: 20 of 120 threads, 0 resolved",
+    "found on abc1234def by chatgpt-codex-connector: 20",
+  ].join("\n");
+  const r = ad(["threads"], { home, cwd: repo, input });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^Ledger: 1 line\(s\) written, 2 skipped\.$/mu);
+  assert.deepEqual(eventsOf(home), [
+    {
+      person: true,
+      stage: 7,
+      event: "review-threads",
+      commit: "abc1234def",
+      reviewer: reviewerId("chatgpt-codex-connector"),
+      threads: 120,
+    },
+  ]);
+  const s = ad(["score"], { home, cwd: repo });
+  assert.equal(s.status, 0, s.stderr);
+  assert.match(
+    s.stdout,
+    /1 of 1 reported commits got review threads \(100%\), 120 threads in all\./u
+  );
+});
+
+// Catches: threads that knows a commit only from its threads, so that a commit a reviewer looked at
+// and found nothing on never counts, and every score of stage 7 reads 100%. Also: text of a review
+// or a comment that reaches the ledger, and a comment that is no Codex receipt counted as a review.
+test("threads counts a reviewed commit with no thread as 0, from the review and comment lines of /ad:pr", () => {
+  const home = tmp();
+  const input = [
+    "found on abc1234def by chatgpt-codex-connector: 2",
+    '2026-12-22T23:36:12Z review by chatgpt-codex-connector: COMMENTED on abc1234def "MARKER-review"',
+    '2026-12-22T18:00:00Z review by MARKER-person: APPROVED on 0123456789 "MARKER-approved"',
+    '2026-12-22T19:42:02Z comment by chatgpt-codex-connector: https://github.com/o/r/pull/7#issuecomment-1 "<!-- codex-review-receipt:v1 -->\\n\\nCodex Review: Didn\'t find any major issues. MARKER-text\\n\\n**Reviewed commit:** `9f0a0540b4`\\n\\n"',
+    '2026-12-22T19:43:00Z comment by someone: https://github.com/o/r/pull/7#issuecomment-2 "**Reviewed commit:** `5555555555`"',
+  ].join("\n");
+  const r = ad(["threads"], { home, cwd: repo, input });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^Ledger: 3 line\(s\) written, 1 skipped\.$/mu);
+  assert.deepEqual(
+    eventsOf(home).map(({ commit, reviewer, threads }) => ({
+      commit,
+      reviewer,
+      threads,
+    })),
+    [
+      {
+        commit: "abc1234def",
+        reviewer: reviewerId("chatgpt-codex-connector"),
+        threads: 2,
+      },
+      {
+        commit: "0123456789",
+        reviewer: reviewerId("MARKER-person"),
+        threads: 0,
+      },
+      {
+        commit: "9f0a0540b4",
+        reviewer: reviewerId("chatgpt-codex-connector"),
+        threads: 0,
+      },
+    ]
+  );
+  assert.doesNotMatch(ledgerText(home), /MARKER|codex|5555555555/u);
+  const s = ad(["score"], { home, cwd: repo });
+  assert.match(
+    s.stdout,
+    /1 of 3 reported commits got review threads \(33%\), 2 threads in all\./u
+  );
+});

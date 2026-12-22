@@ -1,38 +1,89 @@
 // ad.ts threads: the review threads of a pull request, into the ledger (RSI design 4, stage 7).
-// /ad:pr reads, for each commit, how many threads each reviewer opened on it, and hands those lines
-// here on standard input: "found on <commit> by <login>: <n>". Each becomes one review-threads line.
-// Any other line is skipped: the text of a review never reaches the ledger. A script never calls GitHub.
+// /ad:pr hands here, in one run, the lines of one look as it printed them:
+//   "found on <commit> by <login>: <n>", once per page of threads: n threads that login opened on it;
+//   "<time> review by <login>: <state> on <commit> ...": that login reviewed the commit;
+//   "<time> comment by <login>: <url> "<!-- codex-review-receipt:v1 -->...**Reviewed commit:** `<commit>`...":
+//   Codex reviewed the commit, also when it found nothing.
+// The counts of a commit and login add up over the pages, and a reviewed commit with no thread counts 0.
+// Each pair becomes one review-threads line. Any other line is skipped: only the commit, a hash of the
+// login and the count reach the ledger, never the text of a review. A script never calls GitHub.
 import { writeSignal } from "../../hooks/lib/ledger.ts";
 import { context, stdin, UsageError, EXIT } from "./context.ts";
 
-const FOUND_ON =
-  /^found on (?<commit>[0-9a-f]{7,40}) by (?<login>\S+): (?<threads>\d{1,6})$/u;
+const COMMIT = "(?<commit>[0-9a-f]{7,40})";
+const FOUND_ON = new RegExp(
+  `^found on ${COMMIT} by (?<login>\\S+): (?<threads>\\d{1,6})$`,
+  "u"
+);
+const REVIEW = new RegExp(
+  `^\\S+ review by (?<login>\\S+): [A-Z_]+ on ${COMMIT}(?: |$)`,
+  "u"
+);
+const RECEIPT = new RegExp(
+  `^\\S+ comment by (?<login>\\S+): \\S+ "<!-- codex-review-receipt:v1 -->.*?\\*\\*Reviewed commit:\\*\\* \`${COMMIT}\``,
+  "u"
+);
+
+interface Pair {
+  commit: string;
+  login: string;
+  threads: number;
+  lines: number;
+}
+
+const observed = (line: string): Omit<Pair, "lines"> | null => {
+  const found =
+    line.match(FOUND_ON)?.groups ??
+    line.match(REVIEW)?.groups ??
+    line.match(RECEIPT)?.groups;
+  if (found === undefined) {
+    return null;
+  }
+  return {
+    commit: String(found.commit),
+    login: String(found.login),
+    threads: Number(found.threads ?? 0),
+  };
+};
+
+const pairsOf = (lines: readonly string[]): Pair[] => {
+  const pairs = new Map<string, Pair>();
+  for (const one of lines.map(observed)) {
+    if (one !== null) {
+      const key = `${one.commit} ${one.login}`;
+      const before = pairs.get(key);
+      pairs.set(key, {
+        ...one,
+        threads: (before?.threads ?? 0) + one.threads,
+        lines: (before?.lines ?? 0) + 1,
+      });
+    }
+  }
+  return [...pairs.values()];
+};
 
 const threads = (_name: string, args: string[]): number => {
   const ctx = context(args);
   if (ctx.positionals.length > 0) {
     throw new UsageError(
-      'Usage: ad.ts threads, with the "found on" lines of /ad:pr on standard input'
+      "Usage: ad.ts threads, with the lines of a look of /ad:pr on standard input"
     );
   }
   const lines = stdin()
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean);
-  const written = lines.filter((line) => {
-    const found = line.match(FOUND_ON)?.groups;
-    return (
-      found !== undefined &&
-      writeSignal(ctx.session, ctx.worktree, {
-        event: "review-threads",
-        commit: String(found.commit),
-        reviewer: String(found.login),
-        threads: Number(found.threads),
-      })
-    );
-  }).length;
+  const written = pairsOf(lines).filter((pair) =>
+    writeSignal(ctx.session, ctx.worktree, {
+      event: "review-threads",
+      commit: pair.commit,
+      reviewer: pair.login,
+      threads: pair.threads,
+    })
+  );
+  const used = written.reduce((sum, pair) => sum + pair.lines, 0);
   console.log(
-    `Ledger: ${written} line(s) written, ${lines.length - written} skipped.`
+    `Ledger: ${written.length} line(s) written, ${lines.length - used} skipped.`
   );
   return EXIT.ok;
 };
