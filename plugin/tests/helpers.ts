@@ -8,7 +8,9 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  rmSync,
   writeFileSync,
+  writeSync,
 } from "node:fs";
 import type { Dirent } from "node:fs";
 import { tmpdir } from "node:os";
@@ -50,8 +52,35 @@ const fieldOf = (result: object, key: "name" | "path"): string => {
 export const nameOf = (result: object): string => fieldOf(result, "name");
 export const pathOf = (result: object): string => fieldOf(result, "path");
 
-export const tmp = (prefix = "ad-"): string =>
-  realpathSync(mkdtempSync(path.join(tmpdir(), prefix)));
+// Every folder `tmp` made, removed when the process ends: a test file runs in its own process, so
+// its folders go when it is done. One that can't be removed is named, and the run fails.
+const made = new Set<string>();
+const removeMade = (): void => {
+  for (const dir of made) {
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+    } catch (error) {
+      writeSync(
+        2,
+        `helpers: could not remove the temporary folder ${dir}: ${String(error)}\n`
+      );
+      process.exitCode = 1;
+    }
+  }
+};
+process.on("exit", removeMade);
+
+// For a program whose folders are what it hands back, such as the live runs and their runs.json:
+// they stay when it ends.
+export const keepTemporaryFolders = (): void => {
+  process.off("exit", removeMade);
+};
+
+export const tmp = (prefix = "ad-"): string => {
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), prefix)));
+  made.add(dir);
+  return dir;
+};
 
 export const fixture = (name: string) =>
   JSON.parse(
