@@ -8,9 +8,9 @@ import { readFileSync } from "node:fs";
 
 import { recordCheck } from "../../hooks/lib/checks.ts";
 import {
-  baseCommit,
   defaultBranch,
   dueLine,
+  headOf,
   mapPlace,
 } from "../../hooks/lib/index-map.ts";
 import { parsePlan, setFront } from "../../hooks/lib/plans.ts";
@@ -160,7 +160,8 @@ const markMajor = (plan: PlanSummary): void => {
   }
   try {
     const why = `a ${plan.size} plan was done`;
-    writeAtomic(place.due, dueLine(why, baseCommit(place) ?? ""));
+    // The worktree's HEAD holds the finished work; origin's branch may not have it yet.
+    writeAtomic(place.due, dueLine(why, headOf(place) ?? ""));
   } catch (error) {
     console.error(`No due mark for the map: ${String(error)}`);
   }

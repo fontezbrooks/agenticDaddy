@@ -129,6 +129,10 @@ export const defaultBranch = (place: MapPlace): string => {
     : FALLBACK_BRANCH;
 };
 
+// The commit of this worktree's HEAD.
+export const headOf = (place: MapPlace): string | null =>
+  headCommit(place.gitDir, place.commonDir);
+
 // The commit of origin's default branch as this clone last saw it, else of HEAD.
 export const baseCommit = (place: MapPlace): string | null =>
   refCommit(place.commonDir, `${TRACKING}${defaultBranch(place)}`) ??

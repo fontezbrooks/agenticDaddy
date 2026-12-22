@@ -17,6 +17,7 @@ import {
   plansDir,
   task,
   tmp,
+  write,
 } from "./helpers.ts";
 
 const TODAY = new Date().toISOString().slice(0, 10);
@@ -91,4 +92,24 @@ test("F9: when the mark can't be written, the last task is still ticked, done ex
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /Every task is ticked/u);
   assert.match(r.stderr, /^No due mark for the map: /mu);
+});
+
+// Catches: a mark that names origin's older commit, so a worktree without the finished work clears it.
+// Found on 26b55ad by Codex.
+test("F9: the mark of a major task names the worktree's HEAD, also when main is ahead of origin/main", () => {
+  const cwd = gitRepo();
+  const first = git(cwd, "rev-parse", "HEAD").trim();
+  git(cwd, "update-ref", "refs/remotes/origin/main", first);
+  git(
+    cwd,
+    "symbolic-ref",
+    "refs/remotes/origin/HEAD",
+    "refs/remotes/origin/main"
+  );
+  write(nodePath.join(cwd, "b.txt"), "b\n");
+  git(cwd, "add", "-A");
+  git(cwd, "commit", "-qm", "ahead");
+  const head = git(cwd, "rev-parse", "HEAD").trim();
+  const { after } = doAll(cwd, "standard", 4);
+  assert.equal(after, `${TODAY} ${head} a standard plan was done\n`);
 });
