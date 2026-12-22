@@ -332,7 +332,12 @@ const save = (place: Place | null): number => {
     !isPending(mark) &&
     holds(place.top, mark.commit, valuesAfter(map.split("\n"), COMMIT))
   ) {
-    rmSync(due, { force: true });
+    // A map that is not usable must not cancel the remap it was meant to answer.
+    if (stateOf(place)[0]?.startsWith("State: not usable")) {
+      console.log("Kept the due mark: the saved map is not usable.");
+    } else {
+      rmSync(due, { force: true });
+    }
   }
   if (map !== given) {
     console.log("Masked: what had the shape of a key or a password.");

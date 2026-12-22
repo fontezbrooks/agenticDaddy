@@ -181,6 +181,30 @@ test("F9: a save whose Commit line is no object id keeps the mark", () => {
   assert.equal(existsSync(nodePath.join(cwd, "x")), false);
 });
 
+// Catches: a save that removes the mark before it checks the saved map is usable, so a failed
+// rebuild cancels the remap. Found on 8f61bfc by Codex.
+test("F9: a save whose map is not usable keeps the mark and says so; a usable save then removes it", () => {
+  const [cwd, home] = [repoWithManifest(), tmp()];
+  ad(["index", "due", "pull request 5 merged"], { cwd, home });
+  const { due } = placeOf(cwd, home);
+  const broken = mapOf(cwd).replace(/^- package\.json$/mu, "- missing.json");
+  const saved = ad(["index", "save"], { cwd, home, input: broken });
+  assert.equal(saved.status, 0, saved.stderr);
+  assert.ok(existsSync(due), "an unusable map keeps the mark");
+  assert.match(
+    saved.stdout,
+    /^State: not usable: read from files that are not in its commit:$/mu
+  );
+  assert.match(
+    saved.stdout,
+    /^Kept the due mark: the saved map is not usable\.$/mu
+  );
+  const fixed = ad(["index", "save"], { cwd, home, input: mapOf(cwd) });
+  assert.match(fixed.stdout, /^State: fresh$/mu);
+  assert.doesNotMatch(fixed.stdout, /Kept the due mark/u);
+  assert.equal(existsSync(due), false, "a usable map removes the mark");
+});
+
 // A Bash call `gh pr merge 41` that exited 0, through the dispatcher: the edits rule writes the mark.
 const mergedInSession = (cwd: string, home: string): void => {
   const r = dispatch(
