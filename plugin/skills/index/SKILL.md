@@ -25,7 +25,10 @@ ad.ts index
    | fresh | Read the file at the path after `Index:`. The lines under the state are newer than the file: they count |
    | none, or stale | The work is in a file or two you can already name: read those files and leave the index. The work goes over several parts of the repo: make the index (rule 4), or mend it when the state names the files that changed (rule 6) |
    | not usable | Do not go by it. Make it again, without what the state names |
+   | due, not on this branch | A merge this branch does not hold yet marked the index due. Read the files, and leave the index and its mark: a session on a branch with the merge makes it |
    | no index here | Read the files |
+
+   With `first-run` in the request (agenticDaddy's first prompt in this repository asks for it), none means make the index (rule 4) and stale means mend it (rule 6) or make it, whatever the size of the work: the "a file or two" case does not apply.
 
 3. **The file wins.** The index says where to look, never what is true. Open a file before you change it, quote it or build on it, and look a command up in the file it came from before you run it. Where the index and a file differ, go by the file, and make the index again if the work goes on. The index is never evidence for a claim.
 
@@ -68,4 +71,4 @@ Commit: <the whole output of git rev-parse HEAD>
 
 ## Stop
 
-This skill ends no job. In the middle of one, go on with it. Otherwise print the path, the state and what the project is in one line.
+This skill ends no job. In the middle of one, go on with it. With `first-run`, the job is the request it came with: say in one line that the index was made and where it is, then do that request. Otherwise print the path, the state and what the project is in one line.

@@ -84,7 +84,7 @@ On 17 December 2026 it runs on my Mac in the `observe` profile, `ad.ts doctor` t
 | --- | --- |
 | `standard` | Everything |
 | `observe` | Everything, but nothing is stopped, no request is rewritten and `ad.ts fresh` moves no branch. What it would have done is in `~/.claude/agenticdaddy/observe.jsonl`. Learning runs for real, and costs |
-| `minimal` | No check at the end of a turn, no enhancer and no reminder to run `ad.ts fresh`, which only counts there. Dangerous commands are still stopped |
+| `minimal` | No check at the end of a turn, no enhancer, no reminder to run `ad.ts fresh`, which only counts there, and no request to make the repo map. Dangerous commands are still stopped |
 
 | To | Do this |
 | --- | --- |
@@ -95,7 +95,7 @@ On 17 December 2026 it runs on my Mac in the `observe` profile, `ad.ts doctor` t
 | Switch all of it off for good | `/plugin disable ad@agenticdaddy` |
 | Remove it | `/plugin uninstall ad@agenticdaddy` |
 
-The parts are `load`, `guard`, `edits`, `verify`, `save`, `verb`, `learn`, `tell`, `enhance`, `who` and `fresh`. In every profile a plan's own checks go through the `guard` rules.
+The parts are `load`, `guard`, `edits`, `verify`, `save`, `verb`, `learn`, `tell`, `enhance`, `who`, `fresh` and `onboard`. In every profile a plan's own checks go through the `guard` rules.
 
 After removing it, your files are still there: `~/.claude/agenticdaddy/` (records, plans, repo maps, briefs, logs), the learned skills in `~/.claude/skills/learned-*`, and the memories in `.serena/memories/ad/` or `~/.serena/memories/global/ad/`.
 
@@ -120,7 +120,7 @@ It changes nothing and calls no model.
 | `/ad:implement` | Approves the waiting plan and runs it, task by task | Yes |
 | `/ad:implement <job>` | Does this job now. A waiting plan is left alone | Yes |
 | `/ad:task <job>` | One job from start to finish: five questions first, then plan, change, test, proof | Yes |
-| `/ad:index` | Reads a short map of the repo, and makes one when there is none or it is stale. The map is kept outside the repo | No |
+| `/ad:index` | Reads a short map of the repo, and makes one when there is none or it is stale. The map is kept outside the repo. The first prompt in a repo with no map asks Claude to make one | No |
 | `/ad:brief <job>` | Writes the whole assignment for an agent that knows nothing: what was asked, context, steps, requirements, harness, limits and report. It starts no agent. The file is kept outside the repo, unless you name a place | No |
 | `/ad:brief check <brief> <report>` | Goes through the assignment step by step and looks at the result itself. Ends with a message for the same agent, holding only what is missing, and the questions for you | No |
 | `/ad:troubleshoot <problem>` | Finds the cause. With `--fix` it repairs it | Only with `--fix` |
@@ -146,6 +146,7 @@ Only you can start `git`, `save` and `rules`. Claude may start the others when t
 | **Learning** | Turns what a session found into a skill. This is the one part that costs extra: at most $20 a month. Learning stops for the rest of a calendar month before it passes $20 ([more](docs/learning.md)). |
 | **Memory** | `/ad:save` writes a handoff for each branch, and `ad.ts remember` keeps a note ([more](docs/memory-files.md)). |
 | **Fresh branch** | `/ad:task`, `/ad:plan` and `/ad:implement` run `ad.ts fresh` when they load: it fetches `origin`'s default branch and fast-forwards a clean branch, or merges it into one with commits of its own. Changed files, a merge in progress, a conflict or no network: it moves nothing and says why. In other sessions the first prompt gets one line that asks Claude to run it. `/ad:pr` counts how far a pull request is behind with `ad.ts fresh --count`. |
+| **Map on first run** | The first prompt of a session in a repo with no `/ad:index` map asks Claude to make it before the request, once a day at most. A merged pull request (`gh pr merge` in a session, or `ad.ts index due "<why>"`) and the last task of a standard or large plan on the default branch mark the map due, and the next first prompt asks for it again. A stale map is left to `/ad:index`. `ad.ts index no` stops it for one repo, `ad.ts index ask` brings it back. |
 | **Who is there** | Asks you questions when you are there, and decides by itself when nobody is ([more](docs/who-is-there.md)). |
 
 **Plans and approval:**
@@ -167,6 +168,7 @@ A task is ticked by a script, after the script ran its check. A new test must fa
 - Learning is paid: each run is a `claude -p` call on your login, capped at $0.50.
 - CI never runs the live tests. They are started by hand, and cost money.
 - The map of `/ad:index` is written by Claude and saved by `ad.ts index save`, which masks the shape of known keys and refuses a map that is not in the skill's form or is over 6,144 bytes. The look checks its commit, its size, the files it was read from and the shape of known keys, and nothing checks that each line is right. What it saves is not measured.
+- Making a map is paid like any turn: about $0.13 for agenticDaddy on Sonnet (measured 21 December 2026). Each worker that starts in a new repo at the same time makes one. The first-prompt text asks Claude to make it, and nothing checks that it did.
 - A brief is as good as what Claude found. Nothing checks that a point marked as proven is right, and `/ad:brief check` looks only at what it can reach from where it runs. Whether briefs save follow-ups is not measured.
 - `/ad:pr` needs `gh`, signed in. It is text that Claude follows: no script works out the verdict or counts the rounds. It knows how Codex answers, and reads other review bots as plain reviews. In a session that asks for permission it asks before it reads the threads, because the same `gh` command can also write. In each round it waits about half an hour at most, then says what is still open, and nothing wakes it later.
 - `ad.ts fresh` compares with `origin`'s default branch, also for `/ad:pr` when a pull request goes into another branch. The first-prompt line asks Claude to run it, and nothing checks that it did.

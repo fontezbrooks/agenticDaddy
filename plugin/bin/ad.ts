@@ -88,7 +88,7 @@ const COMMANDS: Readonly<Record<string, Command>> = {
   },
   index: {
     summary:
-      "[save]. Print where the map of this repository is and its state, or save the map on standard input and look again.",
+      '[save | no | ask | due "<why>"]. Print where the map of this repository is and its state, save the map on standard input and look again, stop or bring back the first-run text here, or mark the map due to be made again.',
     file: "index.ts",
   },
 };

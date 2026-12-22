@@ -34,6 +34,14 @@ interface Send {
   readonly more?: Readonly<Record<string, unknown>>;
 }
 
+// onboard is off: its text at a first prompt in a repository with no map is not what this file tests (tests/onboard.test.ts).
+const onboardOff = (extra: Vars): Vars => ({
+  ...extra,
+  AGENTICDADDY_DISABLED: [extra.AGENTICDADDY_DISABLED, "onboard"]
+    .filter(Boolean)
+    .join(","),
+});
+
 // One prompt through the dispatcher. enhance is off unless a test turns it on: its text is not this rule's.
 const send = (
   home: string,
@@ -50,7 +58,7 @@ const send = (
       ...more,
     },
     home,
-    { AGENTICDADDY_DISABLED: "enhance", ...extra }
+    onboardOff({ AGENTICDADDY_DISABLED: "enhance", ...extra })
   );
 
 // What the rules added for Claude, or null. Every run exits 0 and writes nothing to standard error.

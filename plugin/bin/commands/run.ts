@@ -7,10 +7,16 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 import { recordCheck } from "../../hooks/lib/checks.ts";
+import {
+  defaultBranch,
+  dueLine,
+  headOf,
+  mapPlace,
+} from "../../hooks/lib/index-map.ts";
 import { parsePlan, setFront } from "../../hooks/lib/plans.ts";
 import type { PlanSummary } from "../../hooks/lib/plans.ts";
 import { textAt } from "../../hooks/lib/read.ts";
-import { writeAtomic } from "../../hooks/lib/state.ts";
+import { branchName, writeAtomic } from "../../hooks/lib/state.ts";
 import { reasonToRefuseCheck } from "../../hooks/rules/guard.ts";
 import {
   context,
@@ -142,6 +148,25 @@ const red = (
   return EXIT.ok;
 };
 
+// A major task (spec "Index on first run", Q6): a standard or large plan done on the default branch.
+const MAJOR: ReadonlySet<string> = new Set(["standard", "large"]);
+
+// After a major task the map of the repository is due: the next first prompt asks for it again.
+// The tick stands when the mark can't be written; the look finds a stale map later.
+const markMajor = (plan: PlanSummary): void => {
+  const place = MAJOR.has(plan.size) ? mapPlace(plan.worktree) : null;
+  if (place === null || branchName(plan.worktree) !== defaultBranch(place)) {
+    return;
+  }
+  try {
+    const why = `a ${plan.size} plan was done`;
+    // The worktree's HEAD holds the finished work; origin's branch may not have it yet.
+    writeAtomic(place.due, dueLine(why, headOf(place) ?? ""));
+  } catch (error) {
+    console.error(`No due mark for the map: ${String(error)}`);
+  }
+};
+
 const done = (
   plan: PlanSummary,
   id: string,
@@ -168,6 +193,9 @@ const done = (
   );
   const next = parsePlan(ticked).tasks.find((t) => !t.done);
   writeAtomic(plan.file, next ? ticked : setFront(ticked, { status: "done" }));
+  if (!next) {
+    markMajor(plan);
+  }
   console.log(
     next
       ? `${id} done. Next: ${next.id} ${next.title}`

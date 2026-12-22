@@ -35,6 +35,12 @@ export interface Setup {
   readonly off: readonly string[];
 }
 
+// origin's default-branch commit when a Bash call that merges a pull request started (rules/edits.ts)
+export interface MergeBase {
+  readonly id: string;
+  readonly commit: string;
+}
+
 export interface SessionState {
   // files edited this session, outside Markdown and text. The verify rule reads it.
   readonly changed: readonly string[];
@@ -74,6 +80,10 @@ export interface SessionState {
   readonly isCarriedOn: boolean;
   // the fresh rule's line was given, or a verb that runs ad.ts fresh was typed (rules/fresh.ts)
   readonly isFreshOffered: boolean;
+  // the onboard rule's text was given: make the map of this repository (rules/onboard.ts)
+  readonly isIndexOffered: boolean;
+  // origin's commit at the start of the last Bash call that merges, by its tool_use_id (rules/edits.ts)
+  readonly mergeBase: MergeBase | null;
 }
 
 const SESSION_ID = /^[A-Za-z0-9_-]{1,128}$/u;
@@ -106,6 +116,8 @@ const DEFAULTS: SessionState = Object.freeze({
   isEnhancing: false,
   isCarriedOn: false,
   isFreshOffered: false,
+  isIndexOffered: false,
+  mergeBase: null,
 });
 
 // The readers of the state file: a field is kept when it has the type the plugin writes, and
@@ -134,6 +146,9 @@ const isVerb = (value: unknown): value is TypedVerb =>
   isText(value.verb) &&
   isTextOrMissing(value.args) &&
   isTextOrMissing(value.at);
+const isMergeBase = (value: unknown): value is MergeBase | null =>
+  value === null ||
+  (isRecord(value) && isText(value.id) && isText(value.commit));
 const isSetup = (value: unknown): value is Setup =>
   isRecord(value) && isProfile(value.profile) && isTextList(value.off);
 
@@ -192,6 +207,8 @@ const fromFile = (raw: UnknownRecord): SessionState => ({
   isEnhancing: field(raw, "isEnhancing", isFlag, DEFAULTS.isEnhancing),
   isCarriedOn: field(raw, "isCarriedOn", isFlag, DEFAULTS.isCarriedOn),
   isFreshOffered: field(raw, "isFreshOffered", isFlag, DEFAULTS.isFreshOffered),
+  isIndexOffered: field(raw, "isIndexOffered", isFlag, DEFAULTS.isIndexOffered),
+  mergeBase: field(raw, "mergeBase", isMergeBase, DEFAULTS.mergeBase),
 });
 
 // A folder the plugin keeps its files in. HOME is set in every session; without it there is no
@@ -321,6 +338,10 @@ export const gitInfo = (dir: unknown): GitInfo | null => {
     }
   );
 };
+
+// This worktree's own git folder (its HEAD lives there), or null outside a repo.
+export const gitDirOf = (dir: unknown): string | null =>
+  findGit(dir)?.gitDir ?? null;
 
 // The git folder all worktrees of this repo share (refs for remotes live there), or null.
 export const commonGitDir = (dir: unknown): string | null =>
