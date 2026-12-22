@@ -1,7 +1,8 @@
 // Which parts of a Bash command line merge a pull request (design 7.1, decision 9). Read the way
 // guard reads git and rm: every part after && ; || | & and a newline, past the programs in front that
 // start the command (timeout, env, nohup, time, nice, exec, sudo, command, NAME=value), and a program
-// named by its path. Nothing here starts a process. Not read: a gh alias, bash -c, xargs, a GraphQL
+// named by its path, also inside if, then, a loop, a subshell, a group, after ! and in $( ) or
+// backticks. Nothing here starts a process. Not read: a gh alias, bash -c, eval, xargs, a GraphQL
 // query read from a file. The threat is a careless model, not one that hides what it does.
 import { commandOf, parts, programName } from "./shell.ts";
 
@@ -123,8 +124,29 @@ const isApiMerge = (args: readonly string[]): boolean => {
   return REST_MERGE.test(endpoint) && methodOf(rest) !== "GET";
 };
 
+// The shell's own words in front of a command: if, then, a loop's do, a subshell's (, a group's {, !.
+const SHELL_PREFIX = /^(?:[({]\s*|(?:if|then|else|elif|do|while|until|!)\s+)/u;
+// A command substitution, $( ) with no parenthesis inside, or between backticks. It runs, so its
+// command is read on its own. One in single quotes counts too: a merge written down there is rare.
+const SUBSTITUTION = /\$\((?<inner>[^()]*)\)|`(?<tick>[^`]*)`/gu;
+const CLOSING = /\)+$/u;
+
+const withoutShellPrefix = (text: string): string => {
+  let rest = text;
+  for (
+    let found = rest.match(SHELL_PREFIX);
+    found;
+    found = rest.match(SHELL_PREFIX)
+  ) {
+    rest = rest.slice(found[0].length);
+  }
+  return rest;
+};
+
 const isMerge = (text: string): boolean => {
-  const { words } = commandOf(text);
+  const words = commandOf(withoutShellPrefix(text)).words.map((word) =>
+    word.replace(CLOSING, "")
+  );
   if (programName(words[0] ?? "") !== "gh") {
     return false;
   }
@@ -132,6 +154,14 @@ const isMerge = (text: string): boolean => {
   return isPrMerge(args) || isApiMerge(args);
 };
 
-// How many parts of the command line merge a pull request.
-export const mergesIn = (command: string): number =>
-  parts(command).filter((part) => isMerge(part.text)).length;
+// How many parts of the command line merge a pull request, those in a command substitution too.
+export const mergesIn = (command: string): number => {
+  const inner = [...command.matchAll(SUBSTITUTION)].map(
+    (found) => found.groups?.inner ?? found.groups?.tick ?? ""
+  );
+  const outer = command.replaceAll(SUBSTITUTION, " ");
+  return (
+    parts(outer).filter((part) => isMerge(part.text)).length +
+    inner.reduce((sum, text) => sum + mergesIn(text), 0)
+  );
+};

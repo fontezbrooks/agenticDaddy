@@ -366,6 +366,22 @@ test("a merge split over lines with a backslash is denied, and refused in a plan
   );
 });
 
+// Found on 4ccf047 by Codex: an if, a subshell or a substitution hid the merge from guard and the check.
+test("a merge inside an if, a subshell or a substitution is denied, and refused in a plan's check", () => {
+  for (const command of [
+    "if gh pr checks 70; then gh pr merge 70 --squash; fi",
+    "(gh pr merge 70 --squash)",
+    "x=$(gh pr merge 70)",
+  ]) {
+    assert.equal(guard(tmp(), command, DENY).allowed, false, command);
+    assert.match(
+      String(reasonToRefuseCheck(command, repo, { HOME: tmp() })),
+      /merges a pull request/u,
+      command
+    );
+  }
+});
+
 test("a forced push split over lines with a backslash is denied as on one line", () => {
   const { allowed, reason } = guard(
     tmp(),

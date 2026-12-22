@@ -107,6 +107,47 @@ test("a merge split over lines with a backslash counts as one merge", () => {
   }
 });
 
+// Found on 4ccf047 by Codex: the shell's own words in front (then, a parenthesis) hid the merge.
+test("a merge inside an if, a loop, a group, a subshell or after ! counts", () => {
+  for (const command of [
+    "if gh pr checks 70; then gh pr merge 70 --squash; fi",
+    "if false; then echo no; else gh pr merge 70; fi",
+    "if false; then :; elif true; then gh pr merge 70; fi",
+    "while true; do gh pr merge 70; break; done",
+    "until false; do gh pr merge 70; done",
+    "(gh pr merge 70 --squash)",
+    "( cd repo && gh pr merge 70 )",
+    "{ gh pr merge 70; }",
+    "! gh pr merge 70",
+    "if ! gh pr merge 70; then echo failed; fi",
+  ]) {
+    assert.equal(mergesIn(command), 1, command);
+  }
+});
+
+test("a merge inside a command substitution counts once", () => {
+  for (const command of [
+    "x=$(gh pr merge 70)",
+    "echo `gh pr merge 70`",
+    "echo $(git fetch; gh pr merge 70)",
+    "$(gh pr merge 70)",
+  ]) {
+    assert.equal(mergesIn(command), 1, command);
+  }
+});
+
+test("the shell's own words around no merge count nothing", () => {
+  for (const command of [
+    "if gh pr checks 70; then echo ok; fi",
+    "echo 'then gh pr merge 70'",
+    "echo '(gh pr merge 70)'",
+    "x=$(gh pr view 70)",
+    "(git merge main)",
+  ]) {
+    assert.equal(mergesIn(command), 0, command);
+  }
+});
+
 test("a backslash and newline inside single quotes join nothing", () => {
   assert.equal(mergesIn("echo 'gh pr \\\nmerge 70'"), 0);
 });
