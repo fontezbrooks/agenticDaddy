@@ -21,7 +21,8 @@ const NEVER_RAN: readonly RegExp[] = [
   // oxlint-disable-next-line require-unicode-regexp -- i flag: with u, ſ (U+017F) would match s
   /^(?:\/bin\/)?(?:ba|z|da)?sh: .*(?:not found|Permission denied|syntax error|can(?:no|')t open).*$/im,
   // node (20.11 with one frame more): a file doesn't parse, or an import names no export. Thrown by code that ran, it starts elsewhere
-  /^SyntaxError: .*(?=(?:\n\s+at internalCompileFunction .*)?\n\s+at .*\(node:internal\/modules\/)/mu,
+  // A .ts file that doesn't parse, or holds what type stripping can't take, has the code in brackets
+  /^SyntaxError(?: \[ERR_(?:INVALID|UNSUPPORTED)_TYPESCRIPT_SYNTAX\])?: .*(?=(?:\n\s+at internalCompileFunction .*)?\n\s+at .*\(node:internal\/modules\/)/mu,
   // vitest: the file didn't load
   /^\s+Tests\s+no tests$/mu,
   // node --test
