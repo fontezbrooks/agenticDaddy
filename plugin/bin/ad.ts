@@ -91,6 +91,11 @@ const COMMANDS: Readonly<Record<string, Command>> = {
       "new [--retry <id>] | gate <id> | list | show <id> | keep <id> | reject <id> | revert <id>. Write a proposed change to a learned skill, a check fact or a lens, run the gate on it, or keep, reject or revert it after the person typed /ad:proposal.",
     file: "proposal.ts",
   },
+  score: {
+    summary:
+      "[--all]. Print the scores of stages 4 to 7 from the ledger of this project, or of every project.",
+    file: "score.ts",
+  },
   threads: {
     summary:
       'Read the "found on <commit> by <login>: <n>" lines of /ad:pr on standard input and write each to the ledger.',
