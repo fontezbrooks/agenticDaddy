@@ -24,7 +24,12 @@ import {
 import type { Proposal, Unit } from "./proposal-file.ts";
 import { CHECKS, runChecks } from "./proposal-gate.ts";
 import type { CheckName } from "./proposal-gate.ts";
-import { readTarget, targetProblem, writeTarget } from "./proposal-target.ts";
+import {
+  readTarget,
+  sameTarget,
+  targetProblem,
+  writeTarget,
+} from "./proposal-target.ts";
 
 const USAGE =
   "Usage: ad.ts proposal new [--retry <id>] (JSON on standard input) | gate <id> | list | show <id> | keep <id> | reject <id> | revert <id>";
@@ -42,6 +47,9 @@ interface Draft {
   readonly after: string;
   readonly evidence: readonly string[];
 }
+
+// A draft and the worktree it was written in: a fact belongs to that project.
+type Here = Draft & { readonly worktree: string };
 
 const isText = (value: unknown): value is string => typeof value === "string";
 
@@ -122,11 +130,8 @@ const notWriting = (ctx: CommandContext, d: Draft): number | null => {
   );
 };
 
-const sameTarget = (a: Draft | Proposal, b: Proposal): boolean =>
-  a.unit === b.unit && a.target === b.target;
-
 // What stops a new proposal, or "": the limits of design 3.4.
-const limitProblem = (d: Draft, retry: Proposal | null): string => {
+const limitProblem = (d: Here, retry: Proposal | null): string => {
   const open = allProposals().filter((p) => isOpen(p) && p.id !== retry?.id);
   if (open.some((p) => sameTarget(d, p))) {
     return `A proposal for ${d.target} already waits. One open proposal for a target. Nothing was written.`;
@@ -137,10 +142,7 @@ const limitProblem = (d: Draft, retry: Proposal | null): string => {
 };
 
 // The proposal named by --retry: a failed one that has its one rewrite left.
-const retryOf = (
-  id: string | undefined,
-  d: Draft
-): Proposal | string | null => {
+const retryOf = (id: string | undefined, d: Here): Proposal | string | null => {
   if (id === undefined) {
     return null;
   }
@@ -165,15 +167,16 @@ const create = async (ctx: CommandContext): Promise<number> => {
   if (blocked !== null) {
     return blocked;
   }
-  const named = targetProblem({ ...d, worktree: ctx.worktree });
+  const here: Here = { ...d, worktree: ctx.worktree };
+  const named = targetProblem(here);
   if (named) {
     return refuse(`Not a target: ${named}. Nothing was written.`);
   }
-  const retry = retryOf(textAt(ctx.values, "retry"), d);
+  const retry = retryOf(textAt(ctx.values, "retry"), here);
   if (typeof retry === "string") {
     return refuse(retry);
   }
-  const limit = limitProblem(d, retry);
+  const limit = limitProblem(here, retry);
   if (limit) {
     return refuse(limit);
   }

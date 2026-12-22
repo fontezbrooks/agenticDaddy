@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
-import { write, writeState } from "./helpers.ts";
+import { gitRepo, write, writeState } from "./helpers.ts";
 import {
   LINE,
   factsFile,
@@ -417,4 +417,25 @@ test("new --retry refuses a proposal that did not fail, or names another target"
     ).status,
     1
   );
+});
+
+// Found on eb40d80 by Codex. Catches: a keep in one project taken as the version of the same fact in another.
+test("a kept fact in one repository does not date the evidence of the same fact in another", () => {
+  const a = place();
+  const b = { home: a.home, cwd: gitRepo() };
+  const evidence = ["s1", "s2", "s3"].map((session) =>
+    JSON.stringify({ at: "2026-12-20T10:00:00.000Z", session })
+  );
+  const fact = {
+    unit: "facts",
+    target: "ad/facts/checks",
+    after: "- `npm test`\n",
+    evidence,
+  };
+  const kept = passed(a, fact);
+  typed(a.home, [["proposal", `keep ${kept}`]]);
+  assert.equal(proposal(["keep", kept], a).status, 0);
+  const id = staged(b, fact);
+  const r = proposal(["gate", id], b);
+  assert.equal(r.status, 0, r.stderr);
 });

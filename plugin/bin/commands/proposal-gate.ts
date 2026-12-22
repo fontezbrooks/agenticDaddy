@@ -25,7 +25,12 @@ import { projectChecks } from "../../hooks/rules/edits.ts";
 import { reasonToRefuseCheck } from "../../hooks/rules/guard.ts";
 import { allProposals } from "./proposal-file.ts";
 import type { Proposal, Unit } from "./proposal-file.ts";
-import { readTarget, targetProblem } from "./proposal-target.ts";
+import {
+  projectSkillsDir,
+  readTarget,
+  sameTarget,
+  targetProblem,
+} from "./proposal-target.ts";
 
 export const CHECKS = [
   "target",
@@ -179,7 +184,7 @@ const versionTime = (p: Proposal, env: Env): number =>
     0,
     ...allProposals(env)
       .flatMap((o) =>
-        o.unit === p.unit && o.target === p.target && o.id !== p.id
+        sameTarget(o, p) && o.id !== p.id
           ? [Date.parse(o.kept), Date.parse(o.reverted)]
           : []
       )
@@ -224,12 +229,28 @@ const linesOf = (text: string | null): Set<string> =>
 
 // A check fact: the checks a person named in .agenticdaddy.json stay as they are, and each new
 // line names one check, in backticks, that guard accepts and whose exit code proves something.
+// The checks a fact names: the command in backticks on each line.
+const commandsOf = (text: string | null): Set<string> =>
+  new Set(
+    [...linesOf(text)].flatMap((line) => {
+      const command = line.match(BACKTICKS)?.groups?.command?.trim();
+      return command ? [command] : [];
+    })
+  );
+
+// One command with nothing after it: a trailing & sends it to the background, and its exit proves nothing.
+const standsAlone = (command: string): boolean => {
+  const all = parts(command);
+  return (
+    all.length === 1 && all[0]?.separator === "" && !command.startsWith("!")
+  );
+};
+
 const factsProblem = (p: Proposal, env: Env): string => {
   const named = projectChecks(p.worktree);
-  const before = p.before ?? "";
-  if (
-    named.some((check) => before.includes(check) !== p.after.includes(check))
-  ) {
+  const before = commandsOf(p.before);
+  const after = commandsOf(p.after);
+  if (named.some((check) => before.has(check) !== after.has(check))) {
     return "the proposal adds, changes or removes a check the person named in .agenticdaddy.json";
   }
   const old = linesOf(p.before);
@@ -241,8 +262,8 @@ const factsProblem = (p: Proposal, env: Env): string => {
     if (command === "") {
       return "a new line names no check in backticks";
     }
-    if (parts(command).length !== 1 || command.startsWith("!")) {
-      return "a new check is not a command that stands alone: no pipe, ;, &&, || or !";
+    if (!standsAlone(command)) {
+      return "a new check is not a command that stands alone: no pipe, ;, &, &&, || or !";
     }
     const refused = reasonToRefuseCheck(command, p.worktree, env);
     if (refused) {
@@ -258,7 +279,7 @@ const skillProblem = async (p: Proposal, env: Env): Promise<string> => {
   const description = skill?.description ?? "";
   const found = await overlap(
     { title: p.target, description },
-    { env, cwd: p.worktree }
+    { env, cwd: p.worktree, projectDir: projectSkillsDir(p.worktree) }
   );
   const same = found.skills.find(
     (s) =>

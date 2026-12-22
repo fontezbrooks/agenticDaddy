@@ -342,6 +342,17 @@ test("gate check 4: a skill a person wrote that says the same wins", () => {
   failsAt(at, id, r, 4, "baseline", /my-cache, which a person wrote/u);
 });
 
+// Found on eb40d80 by Codex. Catches: a skill a person keeps in the repository passed over.
+test("gate check 4: a skill a person keeps in the repository that says the same wins", () => {
+  const at = place();
+  write(
+    path.join(at.cwd, ".claude", "skills", "repo-cache", "SKILL.md"),
+    "---\nname: repo-cache\ndescription: Use when a flaky build needs a second look at its cache keys\n---\nOurs.\n"
+  );
+  const { id, r } = gated(at);
+  failsAt(at, id, r, 4, "baseline", /repo-cache, which a person wrote/u);
+});
+
 // Catches: a fact that changes a check the person named, or adds one guard refuses.
 test("gate check 4: a fact that drops a named check, or adds one that is piped or refused, fails", () => {
   const evidence = ["s1", "s2", "s3"].map((session) => line({ session }));
@@ -353,6 +364,13 @@ test("gate check 4: a fact that drops a named check, or adds one that is piped o
     ],
     ["", "- `npm test | tee log`\n", /stands alone/u],
     ["", "- `npm test; echo done`\n", /stands alone/u],
+    ["", "- `npm test &`\n", /stands alone/u],
+    ["", "- `false &`\n", /stands alone/u],
+    [
+      "- `npm run verify-all`\n",
+      "- `echo npm run verify-all`\n",
+      /named in \.agenticdaddy\.json/u,
+    ],
     ["", "- `git push --force origin main`\n", /guard refuses/u],
     ["", "- npm test\n", /no check in backticks/u],
   ];

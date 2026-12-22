@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
-import { must, write, writeState } from "./helpers.ts";
+import { gitRepo, must, write, writeState } from "./helpers.ts";
 import {
   LINE,
   draft,
@@ -337,4 +337,20 @@ test("in the profile observe nothing is written, from the environment or from th
     2
   );
   assert.equal(existsSync(path.join(at.home, ".claude", "skills")), false);
+});
+
+// Found on eb40d80 by Codex. Catches: one project's fact blocking or dating the same name in another.
+test("a facts target belongs to its project: another repository may propose the same name", () => {
+  const a = place();
+  const b = { home: a.home, cwd: gitRepo() };
+  const fact = {
+    unit: "facts",
+    target: "ad/facts/checks",
+    after: "- `npm test`\n",
+  };
+  staged(a, fact);
+  const again = proposal(["new"], a, draft(fact));
+  assert.equal(again.status, 1, "one open proposal for the target in A");
+  const other = proposal(["new"], b, draft(fact));
+  assert.equal(other.status, 0, other.stderr);
 });

@@ -17,7 +17,7 @@ import type { Env } from "../../hooks/lib/flags.ts";
 import { LIMITS, PREFIX } from "../../hooks/lib/learned-checks.ts";
 import { ORIGIN, parseSkill, skillsDir } from "../../hooks/lib/learned.ts";
 import { at } from "../../hooks/lib/read.ts";
-import { root, writeAtomic } from "../../hooks/lib/state.ts";
+import { project, root, writeAtomic } from "../../hooks/lib/state.ts";
 import { memory } from "../../memory/index.ts";
 import type { Unit } from "./proposal-file.ts";
 
@@ -45,6 +45,16 @@ export interface Place {
   // the git root: a facts target is a memory of that project
   readonly worktree: string;
 }
+
+// One target: a skill and a lens are the person's, a fact belongs to the project of its worktree.
+export const sameTarget = (a: Place, b: Place): boolean =>
+  a.unit === b.unit &&
+  a.target === b.target &&
+  (a.unit !== "facts" || project(a.worktree) === project(b.worktree));
+
+// The folder a person keeps a repository's own skills in, as `ad.ts learn` reads it.
+export const projectSkillsDir = (worktree: string): string =>
+  path.join(worktree, ".claude", "skills");
 
 const isSlug = (text: string, min: number, max: number): boolean =>
   SLUG.test(text) && text.length >= min && text.length <= max;
