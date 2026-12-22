@@ -7,8 +7,8 @@
 // merges counts. Nothing here starts a process. Not read, as README's "What the merge rule can't
 // read" lists: bash -c, sh -c, eval, ssh; a script, Makefile or package.json script; a gh alias or
 // \gh; a variable as the command; a GraphQL query read from a file, standard input or a variable; a
-// process substitution <( ), after >| or after a case label; an MCP tool, another API client, the
-// website. The threat is a careless model, not one that hides what it does.
+// process substitution <( ) or after a case label; an MCP tool, another API client, the website.
+// The threat is a careless model, not one that hides what it does.
 import { commandOf, parts, programName } from "./shell.ts";
 
 // gh pr merge: the options that take the next word. -R names the repository, also before `merge`.
@@ -205,11 +205,6 @@ const REPEATERS: ReadonlySet<string> = new Set([
 // command is read on its own. One in single quotes counts too: a merge written down there is rare.
 const SUBSTITUTION = /\$\((?<inner>[^()]*)\)|`(?<tick>[^`]*)`/gu;
 const CLOSING = /\)+$/u;
-// A redirection at the start of a word outside quotes: a file descriptor (2, {fd}) or none, then the
-// operator. Its target is the rest of the word, or else the next word.
-const REDIRECT =
-  /^(?:\d+|\{[A-Za-z_]\w*\})?(?:&>>?|[<>]&|>>|>\||<<<|<<-?|<>|[<>])/u;
-const BLANK = /\s/u;
 
 interface Lead {
   readonly pattern: RegExp;
@@ -249,64 +244,6 @@ const stepPast = (step: Step): Step => {
   return step;
 };
 
-// A word so far that a redirection right after it reads as its file descriptor (2>, {fd}>), or as
-// part of its operator (>>, >&).
-const FD_OR_OPERATOR = /^(?:\d+|\{[A-Za-z_]\w*\})$|[<>&]$/u;
-
-// Whether a redirection starts at i, outside quotes, and ends the word before it: gh>log is gh, then
-// >log.
-const isRedirectStart = (text: string, i: number, current: string): boolean => {
-  const ch = text.charAt(i);
-  const isOperator =
-    ch === "<" || ch === ">" || (ch === "&" && text[i + 1] === ">");
-  return isOperator && current !== "" && !FD_OR_OPERATOR.test(current);
-};
-
-// The words of a command as written, quotes and backslashes kept: split on blanks outside quotes,
-// and before a redirection that follows a word with no blank.
-const rawTokens = (text: string): string[] => {
-  const out: string[] = [];
-  let current = "";
-  let quote: string | null = null;
-  for (let i = 0; i < text.length; i += 1) {
-    const ch = text.charAt(i);
-    if (ch === "\\" && quote !== "'") {
-      current += text.slice(i, i + 2);
-      i += 1;
-    } else if (quote) {
-      quote = ch === quote ? null : quote;
-      current += ch;
-    } else if (BLANK.test(ch)) {
-      out.push(current);
-      current = "";
-    } else if (isRedirectStart(text, i, current)) {
-      out.push(current);
-      current = ch;
-    } else {
-      quote = ch === '"' || ch === "'" ? ch : null;
-      current += ch;
-    }
-  }
-  return [...out, current].filter((token) => token !== "");
-};
-
-// The command with its redirections taken out, as the shell does before it starts the program:
-// 2>/dev/null gh pr merge runs gh. A quoted or escaped < or > stays a word.
-const withoutRedirects = (text: string): string => {
-  const kept: string[] = [];
-  let isTarget = false;
-  for (const token of rawTokens(text)) {
-    const found: RegExpMatchArray | null = isTarget
-      ? null
-      : token.match(REDIRECT);
-    if (!(isTarget || found)) {
-      kept.push(token);
-    }
-    isTarget = found?.[0].length === token.length;
-  }
-  return kept.join(" ");
-};
-
 // How many merges the words after gh send.
 const ghMerges = (args: readonly string[]): number =>
   isPrMerge(args) ? 1 : apiMerges(args);
@@ -320,9 +257,7 @@ const NONE: Found = { count: 0, repeats: false };
 
 // What one command does: how many merges it sends, and whether a repeating program starts them.
 const kindOf = (text: string): Found => {
-  const words = commandOf(withoutRedirects(text)).words.map((word) =>
-    word.replace(CLOSING, "")
-  );
+  const words = commandOf(text).words.map((word) => word.replace(CLOSING, ""));
   const name = programName(words[0] ?? "");
   if (name === "gh") {
     return { count: ghMerges(words.slice(1)), repeats: false };

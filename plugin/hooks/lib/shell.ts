@@ -47,6 +47,20 @@ const isComment = (command: string, i: number): boolean => {
   );
 };
 
+// A | that belongs to the redirect >| (write to a file even with noclobber set), not a pipe. After
+// an escaped > it is a pipe.
+const isClobber = (command: string, i: number): boolean =>
+  command[i - 1] === ">" && !isEscaped(command, i - 1);
+
+// Whether the character at i closes the quote that is open. Inside double quotes \" is part of the
+// string; single quotes have no escapes.
+const closes = (command: string, i: number, quote: string): boolean =>
+  command[i] === quote && (quote === "'" || !isEscaped(command, i));
+
+// Whether the character at i opens a quote: a quote that no backslash escapes.
+const opens = (command: string, i: number): boolean =>
+  (command[i] === '"' || command[i] === "'") && !isEscaped(command, i);
+
 // The index of the newline that ends the comment at i, or the length of the command.
 const endOfComment = (command: string, i: number): number => {
   const end = command.indexOf("\n", i);
@@ -71,19 +85,19 @@ export const parts = (command: string): Part[] => {
     ) {
       i += 1;
     } else if (quote) {
-      if (ch === quote) {
+      if (closes(command, i, quote)) {
         quote = null;
       }
       current += ch;
     } else if (isComment(command, i)) {
       i = endOfComment(command, i) - 1;
-    } else if (ch === '"' || ch === "'") {
+    } else if (opens(command, i)) {
       quote = ch;
       current += ch;
     } else if (
       ch === ";" ||
       ch === "\n" ||
-      ch === "|" ||
+      (ch === "|" && !isClobber(command, i)) ||
       (ch === "&" && !isRedirect(command, i))
     ) {
       const isDoubled = (ch === "|" || ch === "&") && command[i + 1] === ch;
@@ -121,14 +135,24 @@ const withoutLeading = (
   return first === -1 ? [] : all.slice(first);
 };
 
-// Shell-like words with the quotes removed, every word kept. Variables are left as written.
+// Shell-like words with the quotes removed, every word kept. Variables are left as written. Inside
+// double quotes \" and \\ give the character after the backslash. Outside quotes a backslash and the
+// character after it stay as written, so an escaped quote opens nothing and \gh stays \gh.
 const rawWords = (segment: string): string[] => {
   const out: string[] = [];
   let current = "";
   let quote: string | null = null;
   let isOpen = false;
-  for (const ch of segment) {
-    if (quote) {
+  for (let i = 0; i < segment.length; i += 1) {
+    const ch = segment.charAt(i);
+    const next = segment.charAt(i + 1);
+    if (quote === '"' && ch === "\\" && (next === '"' || next === "\\")) {
+      current += next;
+      i += 1;
+    } else if (quote === null && ch === "\\" && next !== "") {
+      current += ch + next;
+      i += 1;
+    } else if (quote) {
       if (ch === quote) {
         quote = null;
       } else {
@@ -375,13 +399,78 @@ export const programName = (word: string): string =>
 const wrapperOf = (tokens: readonly string[]): Wrapper | undefined =>
   WRAPPERS.get(programName(tokens[0] ?? ""));
 
-// The command a segment runs, for guard: "timeout 5 sudo -u root git push" runs git push. A cd
-// behind a wrapper runs in a child process; guard reads a cd with words(), not with this. A
-// wrapper named by its path counts; the words come back as written.
+// A redirection at the start of a word outside quotes: a file descriptor (2, {fd}) or none, then the
+// operator. Its target is the rest of the word, or else the next word.
+const REDIRECT =
+  /^(?:\d+|\{[A-Za-z_]\w*\})?(?:&>>?|[<>]&|>>|>\||<<<|<<-?|<>|[<>])/u;
+
+// A word so far that a redirection right after it reads as its file descriptor (2>, {fd}>), or as
+// part of its operator (>>, >&).
+const FD_OR_OPERATOR = /^(?:\d+|\{[A-Za-z_]\w*\})$|[<>&]$/u;
+
+// Whether a redirection starts at i, outside quotes, and ends the word before it: gh>log is gh, then
+// >log.
+const isRedirectStart = (text: string, i: number, current: string): boolean => {
+  const ch = text.charAt(i);
+  const isOperator =
+    ch === "<" || ch === ">" || (ch === "&" && text[i + 1] === ">");
+  return isOperator && current !== "" && !FD_OR_OPERATOR.test(current);
+};
+
+// The words of a command as written, quotes and backslashes kept: split on blanks outside quotes,
+// and before a redirection that follows a word with no blank.
+const rawTokens = (text: string): string[] => {
+  const out: string[] = [];
+  let current = "";
+  let quote: string | null = null;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text.charAt(i);
+    if (ch === "\\" && quote !== "'") {
+      current += text.slice(i, i + 2);
+      i += 1;
+    } else if (quote) {
+      quote = ch === quote ? null : quote;
+      current += ch;
+    } else if (SPACE.test(ch)) {
+      out.push(current);
+      current = "";
+    } else if (isRedirectStart(text, i, current)) {
+      out.push(current);
+      current = ch;
+    } else {
+      quote = ch === '"' || ch === "'" ? ch : null;
+      current += ch;
+    }
+  }
+  return [...out, current].filter((token) => token !== "");
+};
+
+// The command with its redirections taken out, as the shell does before it starts the program:
+// 2>/dev/null gh pr merge runs gh. A quoted or escaped < or > stays a word. Every rule reads past
+// it, wherever it stands, through commandOf.
+export const withoutRedirects = (text: string): string => {
+  const kept: string[] = [];
+  let isTarget = false;
+  for (const token of rawTokens(text)) {
+    const found: RegExpMatchArray | null = isTarget
+      ? null
+      : token.match(REDIRECT);
+    if (!(isTarget || found)) {
+      kept.push(token);
+    }
+    isTarget = found?.[0].length === token.length;
+  }
+  return kept.join(" ");
+};
+
+// The command a segment runs, for guard: "timeout 5 sudo -u root git push" runs git push, and so
+// does "2>/dev/null git push": the redirections are taken out first. A cd behind a wrapper runs in
+// a child process; guard reads a cd with words(), not with this. A wrapper named by its path
+// counts; the words come back as written.
 export const commandOf = (segment: string): Command => {
   let command: Command = {
     dirs: [],
-    words: withoutLeading(rawWords(segment), isAssignment),
+    words: withoutLeading(rawWords(withoutRedirects(segment)), isAssignment),
   };
   let wrapper = wrapperOf(command.words);
   while (wrapper) {

@@ -105,8 +105,7 @@ The parts are `load`, `guard`, `edits`, `verify`, `save`, `verb`, `learn`, `tell
 - in a script, a `Makefile` or a `package.json` script that the command starts
 - through a gh alias, or a program name with a backslash in it (`\gh`)
 - in a variable used as the command (`$cmd`), or a GraphQL query read from a file, standard input or a variable (`-F query=@q.graphql`, `--input`, `-f query="$q"`)
-- in a process substitution `<( … )`, after `>|`, or after a `case` label (`case x in x) gh pr merge 70;; esac`)
-- after an escaped double quote inside a double-quoted string (`printf '%s\n' "say \"don't\""; gh pr merge 70`): the rule ends the string at `\"`, and the apostrophe then hides the rest
+- in a process substitution `<( … )`, or after a `case` label (`case x in x) gh pr merge 70;; esac`)
 - through an MCP tool, another API client, or the GitHub website
 
 After removing it, your files are still there: `~/.claude/agenticdaddy/` (records, plans, repo maps, briefs, logs), the learned skills in `~/.claude/skills/learned-*`, and the memories in `.serena/memories/ad/` or `~/.serena/memories/global/ad/`.
