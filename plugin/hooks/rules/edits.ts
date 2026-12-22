@@ -1,6 +1,7 @@
 // edits (PostToolUse, PostToolUseFailure): record what changed and whether a check ran
 // (hooks spec 5.3), and leave a due mark beside the /ad:index map after a `gh pr merge` that exited
-// 0 (spec "Index on first run"). No output, nothing blocked.
+// 0 (spec "Index on first run"). At PreToolUse it keeps origin's commit before such a merge runs.
+// No output, nothing blocked.
 // A Bash command that exits 0 arrives as PostToolUse. One that exits non-zero arrives as
 // PostToolUseFailure with error "Exit code N" (spike S4).
 import { readFileSync } from "node:fs";
@@ -9,6 +10,7 @@ import path from "node:path";
 import { recordCheck } from "../lib/checks.ts";
 import type { Env } from "../lib/flags.ts";
 import { baseCommit, dueLine, mapPlace } from "../lib/index-map.ts";
+import type { MapPlace } from "../lib/index-map.ts";
 import { at, textAt } from "../lib/read.ts";
 import {
   commandOf,
@@ -17,7 +19,13 @@ import {
   words,
   withoutHeredocs,
 } from "../lib/shell.ts";
-import { update, gitInfo, writeAtomic } from "../lib/state.ts";
+import {
+  gitInfo,
+  isSessionId,
+  read,
+  update,
+  writeAtomic,
+} from "../lib/state.ts";
 import type { HookInput, RuleRun } from "../lib/types.ts";
 
 const EDIT_TOOLS: ReadonlySet<unknown> = new Set([
@@ -232,18 +240,49 @@ const mergedPullRequest = (command: string): string | null => {
   return n ? `pull request ${n} merged` : "a pull request merged";
 };
 
+// Why a foreground Bash call marks the map due once it exits 0, or null when it does not.
+const mergeWhy = (input: HookInput): string | null => {
+  const typed = textAt(input, "tool_input", "command");
+  return typed === undefined || at(input, "tool_input", "run_in_background")
+    ? null
+    : mergedPullRequest(withoutHeredocs(typed));
+};
+
+// Before a merge runs: origin's commit now, kept for this call. A pull in the same command
+// moves origin before PostToolUse can read it.
+const keepMergeBase = (input: HookInput, env: Env): void => {
+  const id = textAt(input, "tool_use_id");
+  const place =
+    mergeWhy(input) === null ? null : mapPlace(at(input, "cwd"), env);
+  const commit = place === null ? null : baseCommit(place);
+  if (id !== undefined && commit !== null) {
+    update(at(input, "session_id"), (s) => ({
+      ...s,
+      mergeBase: { id, commit },
+    }));
+  }
+};
+
+// origin's commit from the start of this call, else as it is now.
+const commitBefore = (input: HookInput, place: MapPlace): string | null => {
+  const id = textAt(input, "tool_use_id");
+  const session = at(input, "session_id");
+  const kept =
+    id !== undefined && isSessionId(session) ? read(session).mergeBase : null;
+  return kept !== null && kept.id === id ? kept.commit : baseCommit(place);
+};
+
 // A merge in this session leaves a due mark beside the map: the next first prompt asks for it again.
 const markMerge = (input: HookInput, env: Env): void => {
-  const typed = textAt(input, "tool_input", "command");
-  if (typed === undefined || at(input, "tool_input", "run_in_background")) {
-    return;
-  }
-  const why = mergedPullRequest(withoutHeredocs(typed));
+  const why = mergeWhy(input);
   const place = why === null ? null : mapPlace(at(input, "cwd"), env);
   if (why !== null && place !== null) {
     // gh fetches nothing: origin's branch is the one before the merge. The mark stays pending
     // until a fetch moves origin past it (bin/commands/index.ts).
-    writeAtomic(place.due, dueLine(why, `pending:${baseCommit(place) ?? ""}`));
+    writeAtomic(
+      place.due,
+      dueLine(why, `pending:${commitBefore(input, place) ?? ""}`)
+    );
   }
 };
 
@@ -299,7 +338,11 @@ const recordBash = (input: HookInput, failed: boolean): void => {
 
 const edits: RuleRun = (input, { event, env }) => {
   const tool = at(input, "tool_name");
-  if (EDIT_TOOLS.has(tool)) {
+  if (event === "PreToolUse") {
+    if (tool === "Bash") {
+      keepMergeBase(input, env);
+    }
+  } else if (EDIT_TOOLS.has(tool)) {
     recordEdit(input);
   } else if (tool === "Bash") {
     recordBash(input, event === "PostToolUseFailure");

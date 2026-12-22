@@ -8,16 +8,19 @@ import test from "node:test";
 import { mapPlace } from "../hooks/lib/index-map.ts";
 import {
   SESSION,
+  ad,
   dispatch,
   fixture,
   git,
   gitRepo,
   must,
   tmp,
+  write,
 } from "./helpers.ts";
 import type { Run } from "./helpers.ts";
 
 const bashOk = fixture("PostToolUse/bash-exit0.json");
+const bashPre = fixture("PreToolUse/bash.json");
 const bashFail = fixture("PostToolUseFailure/bash-exit1.json");
 const TODAY = new Date().toISOString().slice(0, 10);
 
@@ -98,4 +101,74 @@ test("F9: no mark from exit 1, gh pr view, || true, ; echo, --auto, -R, a cd bef
   }
   assert.equal(ran("gh pr merge 41", { background: true }), null);
   assert.equal(ran("gh pr merge 41", { cwd: tmp() }), null);
+});
+
+// origin's default branch at `commit`, as a fetch or a pull leaves it.
+const originAt = (cwd: string, commit: string): void => {
+  git(cwd, "update-ref", "refs/remotes/origin/main", commit);
+};
+
+const head = (cwd: string): string => git(cwd, "rev-parse", "HEAD").trim();
+
+// One Bash call of `command` through the dispatcher at `event`, with the id Claude Code gives it.
+const call = (
+  event: "PreToolUse" | "PostToolUse",
+  command: string,
+  { cwd, home, id }: { cwd: string; home: string; id: string }
+): void => {
+  const r = dispatch(
+    event,
+    {
+      ...(event === "PreToolUse" ? bashPre : bashOk),
+      session_id: SESSION,
+      cwd,
+      tool_input: { command },
+      tool_use_id: id,
+    },
+    home
+  );
+  assert.deepEqual([r.status, r.stdout, r.stderr], [0, "", ""]);
+};
+
+// A pull in the merge's own command: origin moves while the command runs.
+const mergeAndPull = (id: string, postId = id) => {
+  const [cwd, home] = [gitRepo(), tmp()];
+  const before = head(cwd);
+  originAt(cwd, before);
+  const command = "gh pr merge 5 --squash && git pull";
+  call("PreToolUse", command, { cwd, home, id });
+  write(`${cwd}/merged.txt`, "merged\n");
+  git(cwd, "add", "-A");
+  git(cwd, "commit", "-qm", "merged");
+  const after = head(cwd);
+  originAt(cwd, after);
+  call("PostToolUse", command, { cwd, home, id: postId });
+  const { due } = must(mapPlace(cwd, { HOME: home }), "the map's place");
+  return { cwd, home, before, after, due };
+};
+
+// Catches: origin read only after the command, so a pull in it marks the merged tip as pending,
+// and no look settles it until the default branch moves again. Found on 55dd03e by Codex.
+test("F9: gh pr merge && git pull in one command marks origin's commit from before the command, and the next look settles it", () => {
+  const { cwd, home, before, after, due } = mergeAndPull("toolu_merge");
+  assert.equal(
+    readFileSync(due, "utf-8"),
+    `${TODAY} pending:${before} pull request 5 merged\n`
+  );
+  const look = ad(["index"], { cwd, home });
+  assert.equal(look.status, 0, look.stderr);
+  assert.equal(
+    readFileSync(due, "utf-8"),
+    `${TODAY} ${after} pull request 5 merged\n`
+  );
+});
+
+// Catches: a commit kept at the start of one call used for the end of another.
+test("F9: origin's commit kept for one call is not used for a call with another id", () => {
+  const { before, after, due } = mergeAndPull("toolu_one", "toolu_two");
+  assert.notEqual(before, after);
+  assert.equal(
+    readFileSync(due, "utf-8"),
+    `${TODAY} pending:${after} pull request 5 merged\n`
+  );
 });

@@ -23,8 +23,8 @@ export type Profile = "minimal" | "standard" | "observe";
 const EVENT_RULES: Readonly<Record<string, readonly Rule[]>> = {
   // enhance prints nothing here
   SessionStart: ["enhance", "load"],
-  // verb prints nothing here. It is first because an output of guard ends the run
-  PreToolUse: ["verb", "guard"],
+  // verb and edits print nothing here. They are first because an output of guard ends the run
+  PreToolUse: ["verb", "edits", "guard"],
   // one registration each: enhance runs only for an answered question
   PostToolUse: ["edits", "enhance"],
   PostToolUseFailure: ["edits"],
