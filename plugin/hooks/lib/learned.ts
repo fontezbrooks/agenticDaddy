@@ -61,6 +61,7 @@ const FILES: Readonly<Record<SkillState, string>> = {
   unused: "SKILL.md.unused",
 };
 export const SWITCHED_OFF = FILES.disabled;
+export const SET_ASIDE = FILES.unused;
 // Beside a personal skill a person enabled. Its time says when, for the 90-day rule. The skill's own text stays as it was.
 const ENABLED = ".enabled";
 const QUOTE_AT_END = /^["']|["']$/gu;

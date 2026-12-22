@@ -17,7 +17,7 @@ import {
 } from "../../hooks/lib/learned-checks.ts";
 import { ORIGIN, parseSkill } from "../../hooks/lib/learned.ts";
 import { mask } from "../../hooks/lib/mask.ts";
-import { overlap } from "../../hooks/lib/overlap.ts";
+import { skillCandidates } from "../../hooks/lib/overlap.ts";
 import { isRecord } from "../../hooks/lib/read.ts";
 import { parts } from "../../hooks/lib/shell.ts";
 import { root } from "../../hooks/lib/state.ts";
@@ -273,21 +273,23 @@ const factsProblem = (p: Proposal, env: Env): string => {
   return "";
 };
 
-// A learned skill: a skill a person wrote, or one a plugin ships, that says the same wins.
-const skillProblem = async (p: Proposal, env: Env): Promise<string> => {
-  const skill = parseSkill(p.after);
-  const description = skill?.description ?? "";
-  const found = await overlap(
-    { title: p.target, description },
-    { env, cwd: p.worktree, projectDir: projectSkillsDir(p.worktree) }
-  );
-  const same = found.skills.find(
-    (s) =>
-      (s.kind === "yours" || s.kind === "plugin") &&
-      samePattern(description, s.description)
-  );
+const WHO: Readonly<Record<string, string>> = {
+  yours: "a person wrote",
+  plugin: "a plugin ships",
+  off: "a person switched off",
+};
+
+// A learned skill: a skill a person wrote, one a plugin ships, or one a person switched off
+// that says the same wins. Every skill is compared, not only the closest few.
+const skillProblem = (p: Proposal, env: Env): string => {
+  const description = parseSkill(p.after)?.description ?? "";
+  const same = skillCandidates({
+    env,
+    cwd: p.worktree,
+    projectDir: projectSkillsDir(p.worktree),
+  }).find((s) => s.kind in WHO && samePattern(description, s.description));
   return same
-    ? `the skill ${same.name}, which a ${same.kind === "plugin" ? "plugin ships" : "person wrote"}, says the same`
+    ? `the skill ${same.name}, which ${WHO[same.kind]}, says the same`
     : "";
 };
 

@@ -8,6 +8,7 @@ import test from "node:test";
 import { write } from "./helpers.ts";
 import {
   LINE,
+  draft,
   factsFile,
   learnedSkill,
   ledger,
@@ -134,6 +135,22 @@ test("gate check 1: a learned-* folder that is a link fails", () => {
   mkdirSync(skillsDir(at.home), { recursive: true });
   symlinkSync(elsewhere, path.join(skillsDir(at.home), "learned-cache-keys"));
   failsAt(at, id, proposal(["gate", id], at), 1, "target", /a link/u);
+});
+
+// Found on b29b34c by Codex. Catches: a write beside a skill that was switched off, which
+// would switch it on again and block the next switch.
+test("gate check 1: a learned-* folder whose skill is switched off fails", () => {
+  for (const state of ["disabled", "unused"]) {
+    const at = place();
+    ledger(at.home, [LINE]);
+    const id = staged(at);
+    write(
+      `${skillFile(at.home, "learned-cache-keys")}.${state}`,
+      learnedSkill("learned-cache-keys")
+    );
+    failsAt(at, id, proposal(["gate", id], at), 1, "target", /switched off/u);
+    assert.match(proposal(["new"], at, draft()).stderr, /switched off/u);
+  }
 });
 
 // --- check 2, form ---
@@ -351,6 +368,45 @@ test("gate check 4: a skill a person keeps in the repository that says the same 
   );
   const { id, r } = gated(at);
   failsAt(at, id, r, 4, "baseline", /repo-cache, which a person wrote/u);
+});
+
+// Found on b29b34c by Codex. Catches: a person's skill ranked out of the five that overlap() shows.
+test("gate check 4: a skill a person wrote wins behind five learned skills that rank higher", () => {
+  const at = place();
+  for (const n of [1, 2, 3, 4, 5]) {
+    writeSkill(
+      at.home,
+      `learned-cache-keys-${n}`,
+      learnedSkill(
+        `learned-cache-keys-${n}`,
+        "Use when a flaky build needs a second look at its cache keys, cache keys"
+      )
+    );
+  }
+  write(
+    path.join(skillsDir(at.home), "my-cache", "SKILL.md"),
+    "---\nname: my-cache\ndescription: Use when a flaky build needs a second look at its cache keys\n---\nMine.\n"
+  );
+  const { id, r } = gated(at);
+  failsAt(at, id, r, 4, "baseline", /my-cache, which a person wrote/u);
+});
+
+// Found on b29b34c by Codex. Catches: a pattern a person switched off, learned again by a proposal.
+test("gate check 4: a learned skill a person switched off that says the same wins", () => {
+  const at = place();
+  write(
+    `${skillFile(at.home, "learned-old-cache")}.disabled`,
+    learnedSkill("learned-old-cache")
+  );
+  const { id, r } = gated(at);
+  failsAt(
+    at,
+    id,
+    r,
+    4,
+    "baseline",
+    /learned-old-cache, which a person switched off/u
+  );
 });
 
 // Catches: a fact that changes a check the person named, or adds one guard refuses.

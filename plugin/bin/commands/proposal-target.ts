@@ -5,6 +5,7 @@
 //   skill  a folder learned-<slug> in the personal skills folder, its SKILL.md
 //   lens   the lessons file of one lens of the panel, ~/.claude/agenticdaddy/panel/<lens>/lessons.md
 import {
+  existsSync,
   lstatSync,
   readdirSync,
   readFileSync,
@@ -15,7 +16,13 @@ import path from "node:path";
 
 import type { Env } from "../../hooks/lib/flags.ts";
 import { LIMITS, PREFIX } from "../../hooks/lib/learned-checks.ts";
-import { ORIGIN, parseSkill, skillsDir } from "../../hooks/lib/learned.ts";
+import {
+  ORIGIN,
+  SET_ASIDE,
+  SWITCHED_OFF,
+  parseSkill,
+  skillsDir,
+} from "../../hooks/lib/learned.ts";
 import { at } from "../../hooks/lib/read.ts";
 import { project, root, writeAtomic } from "../../hooks/lib/state.ts";
 import { memory } from "../../memory/index.ts";
@@ -110,6 +117,14 @@ export const targetProblem = (place: Place, env: Env = process.env): string => {
   }
   if (place.unit !== "skill") {
     return "";
+  }
+  const folder = skillFolder(place.target, env);
+  if (
+    [SWITCHED_OFF, SET_ASIDE].some((file) =>
+      existsSync(path.join(folder, file))
+    )
+  ) {
+    return "the skill is switched off: a write would switch it on again";
   }
   let text: string;
   try {
