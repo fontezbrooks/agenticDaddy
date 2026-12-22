@@ -10,7 +10,7 @@ import path from "node:path";
 import { disabled, isObserve, mergeMode } from "../lib/flags.ts";
 import type { Env } from "../lib/flags.ts";
 import { maskCommand } from "../lib/mask.ts";
-import { mergesIn } from "../lib/merge.ts";
+import { mergesIn, readMerges } from "../lib/merge.ts";
 import { at, textAt } from "../lib/read.ts";
 import { commandOf, parts, programName, words } from "../lib/shell.ts";
 import {
@@ -539,6 +539,8 @@ const MERGE_DENIED =
   "agenticDaddy guard: the merge switch is off for this job, so an agent may not merge a pull request. The person merges it, or starts a job with the switch on: /ad:task --merge <the job>. Do not try another way to merge.";
 const MERGE_ONCE =
   "agenticDaddy guard: the merge switch lets one merge through, and this command line holds more than one. Merge the one pull request of this job alone. Do not try another way to merge.";
+const MERGE_REPEATED =
+  "agenticDaddy guard: the merge switch lets one merge through, and this command line merges inside a loop or a program that repeats its command (for, while, until, select, xargs, parallel, find -exec, watch), which can merge more than once. Merge the one pull request of this job alone, with no loop around it. Do not try another way to merge.";
 const MERGE_IN_CHECK =
   "A check that merges a pull request changes more than the work.";
 
@@ -570,8 +572,17 @@ const deny = (text: string): PreToolUseDeny => ({
   },
 });
 
-// The merge rule (design 7.1, decision 9). One merge and an unused grant of this turn: the grant is
-// removed before the command runs, and it passes. Otherwise it is denied, or with denying off (the
+// Why a merge is refused: no grant, more than one merge, or one that can run more than once.
+const mergeText = (hasGrant: boolean, isRepeated: boolean): string => {
+  if (!hasGrant) {
+    return MERGE_DENIED;
+  }
+  return isRepeated ? MERGE_REPEATED : MERGE_ONCE;
+};
+
+// The merge rule (design 7.1, decision 9). One merge that runs once and an unused grant of this
+// turn: the grant is removed before the command runs, and it passes. A merge in a loop or behind
+// xargs is handled as if there were no grant. Otherwise it is denied, or with denying off (the
 // default) and in profile observe only written down. The state is read only for a merge, and a
 // state that can't be read holds no grant.
 const checkMerge = (
@@ -579,7 +590,7 @@ const checkMerge = (
   command: string,
   env: Env
 ): PreToolUseDeny | null => {
-  const count = mergesIn(command);
+  const { count, isRepeated } = readMerges(command);
   if (count === 0 || disabled(env).has("merge")) {
     return null;
   }
@@ -589,11 +600,11 @@ const checkMerge = (
   const isOfThisTurn =
     grant !== null &&
     (grant.turn === null || typeof turn !== "string" || grant.turn === turn);
-  if (count === 1 && isOfThisTurn) {
+  if (count === 1 && !isRepeated && isOfThisTurn) {
     update(session, (s) => ({ ...s, mergeGrant: null }));
     return null;
   }
-  const text = isOfThisTurn ? MERGE_ONCE : MERGE_DENIED;
+  const text = mergeText(isOfThisTurn, isRepeated);
   if (mergeMode(env) === "deny" && !isObserve(env)) {
     return deny(text);
   }

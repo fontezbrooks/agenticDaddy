@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { mergesIn } from "../hooks/lib/merge.ts";
+import { mergesIn, readMerges } from "../hooks/lib/merge.ts";
 
 // The design's list of spellings that must count, and the one merge of Honey Do's run.
 const MUST_COUNT: readonly string[] = [
@@ -190,8 +190,82 @@ test("each merge in a command line counts once", () => {
   assert.equal(mergesIn("gh pr merge 1; timeout 5 gh pr merge 2 &"), 2);
 });
 
-test("xargs is not read past: the words it adds come from standard input", () => {
-  assert.equal(mergesIn("echo 1 | xargs gh pr merge"), 0);
+// Found on bc00f1f by Codex: a loop runs its one merge more than once. A program that starts its
+// command many times (xargs, parallel, find -exec, watch, zsh repeat) is read past to the merge.
+test("a program that repeats its command is read past to the merge", () => {
+  for (const command of [
+    "echo 70 71 | xargs -n1 gh pr merge --squash",
+    "printf '70\\n71' | xargs -I{} gh pr merge {} --squash",
+    "xargs -a prs.txt timeout 60 gh pr merge",
+    "parallel gh pr merge {} ::: 70 71",
+    "find . -name '*.pr' -exec gh pr merge {} \\;",
+    "watch -n 60 gh pr merge 70",
+    "repeat 2 gh pr merge 70",
+  ]) {
+    assert.deepEqual(
+      readMerges(command),
+      { count: 1, isRepeated: true },
+      command
+    );
+  }
+});
+
+test("a merge inside a shell loop, or in its condition, repeats", () => {
+  for (const command of [
+    'for pr in 70 71; do gh pr merge "$pr" --squash; done',
+    "for pr in 70 71\ndo\n  gh pr merge $pr\ndone",
+    "for ((i = 0; i < 2; i++)); do gh pr merge 70; done",
+    'while read -r pr; do gh pr merge "$pr"; done < prs.txt',
+    "while true; do gh pr merge 70; break; done",
+    "until gh pr merge 70; do sleep 5; done",
+    "while gh pr merge 70; do :; done",
+    "select pr in 70 71; do gh pr merge $pr; done",
+    "for pr in 70 71; do if true; then (gh pr merge $pr); fi; done",
+    "for pr in 70 71; do x=$(gh pr merge $pr); done",
+    "for pr in 70 71; gh pr merge $pr",
+    "foreach pr (70 71)\ngh pr merge $pr\nend",
+  ]) {
+    assert.deepEqual(
+      readMerges(command),
+      { count: 1, isRepeated: true },
+      JSON.stringify(command)
+    );
+  }
+});
+
+test("a merge after a loop has closed, or with no loop, does not repeat", () => {
+  for (const command of [
+    "gh pr merge 70",
+    "for f in a b; do echo $f; done; gh pr merge 70",
+    "for f in a b; do echo $f; done && gh pr merge 70",
+    "if true; then gh pr merge 70; fi",
+    "(gh pr merge 70 --squash)",
+    "x=$(gh pr merge 70)",
+    "echo 'for pr in 70 71; do' && gh pr merge 70",
+    "git log --format=%s | grep while; gh pr merge 70",
+    "find . -name gh; gh pr merge 70",
+    "echo 70 | xargs gh pr view",
+  ]) {
+    const { count } = readMerges(command);
+    assert.deepEqual(
+      readMerges(command),
+      { count, isRepeated: false },
+      JSON.stringify(command)
+    );
+  }
+});
+
+test("readMerges counts as mergesIn does, and a loop with no merge repeats nothing", () => {
+  for (const command of [
+    "gh pr merge 1 && gh pr merge 2",
+    "for f in a b; do echo $f; done",
+    "echo 1 | xargs echo",
+    "",
+  ]) {
+    assert.equal(readMerges(command).count, mergesIn(command), command);
+  }
+  assert.equal(readMerges("for f in a b; do echo $f; done").isRepeated, false);
+  assert.equal(readMerges("echo 1 | xargs echo").isRepeated, false);
 });
 
 // GitHub REST: PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge, and merge-async. A GET of the

@@ -217,6 +217,62 @@ test("two merges in one command line are denied on one grant, and the grant stay
   assert.notEqual(readState(home).mergeGrant, null);
 });
 
+// Found on bc00f1f by Codex: one merge in a loop runs once for each round, on one grant.
+const REPEATED: readonly string[] = [
+  'for pr in 70 71; do gh pr merge "$pr" --squash; done',
+  'printf "70\\n71\\n" | while read -r pr; do gh pr merge "$pr" --squash; done',
+  "echo 70 71 | xargs -n1 gh pr merge --squash",
+  "until gh pr merge 70; do sleep 5; done",
+  "find . -name '*.pr' -exec gh pr merge {} \\;",
+];
+
+test("with denying on, a merge inside a loop or a repeating program is denied on a grant, and the grant stays", () => {
+  for (const command of REPEATED) {
+    const home = granted();
+    const { allowed, reason } = guard(home, command, DENY);
+    assert.equal(allowed, false, command);
+    assert.match(reason, /loop or a program that repeats/u, command);
+    assert.notEqual(readState(home).mergeGrant, null, command);
+  }
+});
+
+test("with no grant a merge inside a loop or a repeating program is denied as any merge", () => {
+  for (const command of REPEATED) {
+    const { allowed, reason } = guard(tmp(), command, DENY);
+    assert.equal(allowed, false, command);
+    assert.match(reason, /switch is off/u, command);
+  }
+});
+
+test("in the default mode a granted merge in a loop is only logged, and the grant stays", () => {
+  const home = granted();
+  assert.equal(guard(home, REPEATED[0] ?? "").allowed, true);
+  const [line] = observed(home);
+  assert.equal(line?.rule, "merge");
+  assert.match(String(line?.reason), /loop or a program that repeats/u);
+  assert.notEqual(readState(home).mergeGrant, null);
+});
+
+test("a plain merge after a closed loop still passes on the grant, and uses it", () => {
+  for (const command of [
+    "gh pr merge 70",
+    "for f in a b; do echo $f; done && gh pr merge 70 --squash",
+  ]) {
+    const home = granted();
+    assert.equal(guard(home, command, DENY).allowed, true, command);
+    assert.equal(readState(home).mergeGrant, null, command);
+  }
+});
+
+test("a plan's check that merges through xargs is refused", () => {
+  assert.match(
+    String(
+      reasonToRefuseCheck("echo 70 | xargs gh pr merge", repo, { HOME: tmp() })
+    ),
+    /merges a pull request/u
+  );
+});
+
 test("a grant of another turn lets nothing through", () => {
   const home = granted("turn-0");
   assert.equal(guard(home, "gh pr merge 1", DENY).allowed, false);

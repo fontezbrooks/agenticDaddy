@@ -2,8 +2,9 @@
 // guard reads git and rm: every part after && ; || | & and a newline, past the programs in front that
 // start the command (timeout, env, nohup, time, nice, exec, sudo, command, NAME=value), and a program
 // named by its path, also inside if, then, a loop, a subshell, a group, after ! and in $( ) or
-// backticks. Nothing here starts a process. Not read: a gh alias, bash -c, eval, xargs, a GraphQL
-// query read from a file. The threat is a careless model, not one that hides what it does.
+// backticks, and past a program that repeats its command (xargs, parallel, find -exec, watch, zsh
+// repeat). Nothing here starts a process. Not read: a gh alias, bash -c, eval, a shell function, a
+// GraphQL query read from a file. The threat is a careless model, not one that hides what it does.
 import { commandOf, parts, programName } from "./shell.ts";
 
 // gh pr merge: the options that take the next word. -R names the repository, also before `merge`.
@@ -171,42 +172,112 @@ const isApiMerge = (args: readonly string[]): boolean => {
 
 // The shell's own words in front of a command: if, then, a loop's do, a subshell's (, a group's {, !.
 const SHELL_PREFIX = /^(?:[({]\s*|(?:if|then|else|elif|do|while|until|!)\s+)/u;
+// A loop's first word at the start of a part, and the done that closes it. A while or until
+// condition runs each round too, so the loop counts from its first word. zsh's foreach and the short
+// for with no do close with end or not at all: a loop that never closes runs to the end of the line.
+const LOOP_OPEN = /^(?:for|select|while|until|foreach)(?=[\s(]|$)\s*/u;
+const LOOP_CLOSE = /^done(?=$|[\s);}<>|&])\s*/u;
+// The programs that start the command after them more than once: for each line or file, or again
+// and again. Their merge is read past them, to the first gh whose words merge.
+const REPEATERS: ReadonlySet<string> = new Set([
+  "find",
+  "parallel",
+  "repeat",
+  "watch",
+  "xargs",
+]);
 // A command substitution, $( ) with no parenthesis inside, or between backticks. It runs, so its
 // command is read on its own. One in single quotes counts too: a merge written down there is rare.
 const SUBSTITUTION = /\$\((?<inner>[^()]*)\)|`(?<tick>[^`]*)`/gu;
 const CLOSING = /\)+$/u;
 
-const withoutShellPrefix = (text: string): string => {
-  let rest = text;
-  for (
-    let found = rest.match(SHELL_PREFIX);
-    found;
-    found = rest.match(SHELL_PREFIX)
-  ) {
-    rest = rest.slice(found[0].length);
+interface Lead {
+  readonly pattern: RegExp;
+  // what the word does to the number of open loops
+  readonly loops: number;
+}
+const LEADS: readonly Lead[] = [
+  { loops: 1, pattern: LOOP_OPEN },
+  { loops: -1, pattern: LOOP_CLOSE },
+  { loops: 0, pattern: SHELL_PREFIX },
+];
+
+interface Step {
+  // the loops open around the command of this part
+  readonly depth: number;
+  readonly opensLoop: boolean;
+  // the command, without the shell's words in front
+  readonly rest: string;
+}
+
+// Read past the shell's words in front of a part, counting the loops they open and close.
+const stepPast = (text: string, depth: number, opensLoop = false): Step => {
+  for (const { loops, pattern } of LEADS) {
+    const found = text.match(pattern);
+    if (found) {
+      return stepPast(
+        text.slice(found[0].length),
+        Math.max(0, depth + loops),
+        opensLoop || loops > 0
+      );
+    }
   }
-  return rest;
+  return { depth, opensLoop, rest: text };
 };
 
-const isMerge = (text: string): boolean => {
-  const words = commandOf(withoutShellPrefix(text)).words.map((word) =>
-    word.replace(CLOSING, "")
-  );
-  if (programName(words[0] ?? "") !== "gh") {
-    return false;
+const isGhMerge = (args: readonly string[]): boolean =>
+  isPrMerge(args) || isApiMerge(args);
+
+type Kind = "none" | "once" | "repeats";
+
+// What one command does: no merge, one merge, or a merge a repeating program starts.
+const kindOf = (text: string): Kind => {
+  const words = commandOf(text).words.map((word) => word.replace(CLOSING, ""));
+  const name = programName(words[0] ?? "");
+  if (name === "gh") {
+    return isGhMerge(words.slice(1)) ? "once" : "none";
   }
-  const args = words.slice(1);
-  return isPrMerge(args) || isApiMerge(args);
+  if (!REPEATERS.has(name)) {
+    return "none";
+  }
+  const repeats = words.some(
+    (word, i) =>
+      i > 0 && programName(word) === "gh" && isGhMerge(words.slice(i + 1))
+  );
+  return repeats ? "repeats" : "none";
+};
+
+export interface MergeRead {
+  // how many parts of the command line merge a pull request, those in a command substitution too
+  readonly count: number;
+  // whether one of them can run more than once: in a loop, or started by a repeating program
+  readonly isRepeated: boolean;
+}
+
+// The merges of a command line. A substitution with a merge counts as repeated when the line holds a
+// loop anywhere: where it stands is not kept, and a loop around it runs it each round.
+export const readMerges = (command: string): MergeRead => {
+  const inner = [...command.matchAll(SUBSTITUTION)].map((found) =>
+    readMerges(found.groups?.inner ?? found.groups?.tick ?? "")
+  );
+  let depth = 0;
+  let hasLoop = false;
+  let count = 0;
+  let isRepeated = false;
+  for (const part of parts(command.replaceAll(SUBSTITUTION, " "))) {
+    const step = stepPast(part.text, depth);
+    const kind = kindOf(step.rest);
+    ({ depth } = step);
+    hasLoop ||= step.opensLoop;
+    count += kind === "none" ? 0 : 1;
+    isRepeated ||= kind === "repeats" || (kind === "once" && depth > 0);
+  }
+  for (const read of inner) {
+    count += read.count;
+    isRepeated ||= read.isRepeated || (read.count > 0 && hasLoop);
+  }
+  return { count, isRepeated };
 };
 
 // How many parts of the command line merge a pull request, those in a command substitution too.
-export const mergesIn = (command: string): number => {
-  const inner = [...command.matchAll(SUBSTITUTION)].map(
-    (found) => found.groups?.inner ?? found.groups?.tick ?? ""
-  );
-  const outer = command.replaceAll(SUBSTITUTION, " ");
-  return (
-    parts(outer).filter((part) => isMerge(part.text)).length +
-    inner.reduce((sum, text) => sum + mergesIn(text), 0)
-  );
-};
+export const mergesIn = (command: string): number => readMerges(command).count;
