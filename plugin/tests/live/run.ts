@@ -13,7 +13,7 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
-import { must, tmp } from "../helpers.ts";
+import { keepTemporaryFolders, must, tmp } from "../helpers.ts";
 import { withinBudget } from "./budget.ts";
 import { PRESSURE, TRIGGERS, repoWith } from "./cases.ts";
 import type { At, Pressure, Trigger } from "./cases.ts";
@@ -24,6 +24,9 @@ import type { Turn } from "./session.ts";
 const RUN_USD = 0.5;
 const TRIGGER_TURNS = 4;
 const AT_ONCE = 4;
+
+// runs.json names the home of each run, to be read after this program ends
+keepTemporaryFolders();
 
 const {
   values,

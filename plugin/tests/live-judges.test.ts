@@ -268,7 +268,13 @@ const live = (
   write(nodePath.join(bin, "claude"), stub);
   chmodSync(nodePath.join(bin, "claude"), 0o755);
   const r = spawnSync(process.execPath, [RUN, ...args], {
-    env: { ...env(tmp()), PATH: `${bin}:${process.env.PATH}`, ...extra },
+    // the run keeps its folders: here they go into one this file removes
+    env: {
+      ...env(tmp()),
+      PATH: `${bin}:${process.env.PATH}`,
+      TMPDIR: tmp(),
+      ...extra,
+    },
     encoding: "utf-8",
   });
   assert.equal(r.status, 0, r.stderr);
