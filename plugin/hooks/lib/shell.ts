@@ -32,7 +32,10 @@ export const parts = (command: string): Part[] => {
   let quote: string | null = null;
   for (let i = 0; i < command.length; i += 1) {
     const ch = command.charAt(i);
-    if (quote) {
+    // A backslash at the end of a line joins it to the next, also in double quotes: the shell drops both.
+    if (ch === "\\" && command[i + 1] === "\n" && quote !== "'") {
+      i += 1;
+    } else if (quote) {
       if (ch === quote) {
         quote = null;
       }

@@ -355,6 +355,26 @@ test("broken input through the dispatcher is denied, and the hook exits 0", () =
   );
 });
 
+// Found on c8d3e83 by Codex: a backslash at the end of a line made the merge two parts, and neither
+// counted.
+test("a merge split over lines with a backslash is denied, and refused in a plan's check", () => {
+  const command = "gh api \\\n  -X PUT repos/o/r/pulls/5/merge";
+  assert.equal(guard(tmp(), command, DENY).allowed, false);
+  assert.match(
+    String(reasonToRefuseCheck(command, repo, { HOME: tmp() })),
+    /merges a pull request/u
+  );
+});
+
+test("a forced push split over lines with a backslash is denied as on one line", () => {
+  const { allowed, reason } = guard(
+    tmp(),
+    "git push \\\n  --force origin main"
+  );
+  assert.equal(allowed, false);
+  assert.match(reason, /forced push/u);
+});
+
 // --- a plan's check ---
 
 test("a plan's check that merges is refused whatever the switches say", () => {

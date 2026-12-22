@@ -94,6 +94,23 @@ test("asking gh for help with merge, or switching auto-merge off, merges nothing
   }
 });
 
+// A backslash at the end of a line joins it to the next one: the shell runs one command.
+test("a merge split over lines with a backslash counts as one merge", () => {
+  for (const command of [
+    "gh api \\\n  -X PUT repos/o/r/pulls/5/merge",
+    "gh pr \\\n  merge 70",
+    "gh pr merge \\\n  70 --squash",
+    "timeout 60 \\\n  gh pr merge 70",
+    'gh api graphql \\\n  -f query="mutation { mergePullRequest(input: {}) { clientMutationId } }"',
+  ]) {
+    assert.equal(mergesIn(command), 1, JSON.stringify(command));
+  }
+});
+
+test("a backslash and newline inside single quotes join nothing", () => {
+  assert.equal(mergesIn("echo 'gh pr \\\nmerge 70'"), 0);
+});
+
 test("each merge in a command line counts once", () => {
   assert.equal(mergesIn("gh pr merge 1 && gh pr merge 2"), 2);
   assert.equal(mergesIn("gh pr merge 1; timeout 5 gh pr merge 2 &"), 2);
