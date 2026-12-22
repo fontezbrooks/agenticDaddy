@@ -12,7 +12,13 @@ import type { Env } from "../lib/flags.ts";
 import { maskCommand } from "../lib/mask.ts";
 import { mergesIn, readMerges } from "../lib/merge.ts";
 import { at, textAt } from "../lib/read.ts";
-import { commandOf, parts, programName, words } from "../lib/shell.ts";
+import {
+  commandOf,
+  parts,
+  programName,
+  withoutRedirects,
+  words,
+} from "../lib/shell.ts";
 import {
   gitInfo,
   commonGitDir,
@@ -515,7 +521,8 @@ export const reasonToDeny = (
     if (reason) {
       break;
     }
-    const tokens = words(part.text);
+    // 2>/dev/null cd dir moves the shell as cd dir does.
+    const tokens = words(withoutRedirects(part.text));
     if (tokens[0] === "cd") {
       const moved = dirs.map((dir) => afterCd(tokens, dir, env));
       const certain = part.separator === "&&" && all[i - 1]?.separator !== "||";

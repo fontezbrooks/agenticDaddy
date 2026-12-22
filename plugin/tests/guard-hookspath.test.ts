@@ -25,6 +25,10 @@ const READ: readonly (readonly [string, string])[] = [
   ],
   ["git config get", "git config get core.hooksPath"],
   [
+    "a redirect after the name, which the shell takes out",
+    "git config core.hooksPath 2>/dev/null",
+  ],
+  [
     "git config get --all --show-origin",
     "git config get --all --show-origin core.hooksPath",
   ],
@@ -85,6 +89,10 @@ for (const [name, command] of READ) {
 const CHANGE: readonly (readonly [string, string])[] = [
   ["a value after the name", "git config core.hooksPath /dev/null"],
   ["an empty value after the name", 'git config core.hooksPath ""'],
+  [
+    "a quoted value that looks like a redirect",
+    'git config core.hooksPath "2>/dev/null"',
+  ],
   ["the name as its own value", "git config core.hooksPath core.hooksPath"],
   ["--global with a value", "git config --global core.hooksPath /dev/null"],
   [
@@ -178,10 +186,6 @@ const UNSURE: readonly (readonly [string, string])[] = [
   [
     "a glob as the value of --file",
     "git config --file *.cfg --get core.hooksPath",
-  ],
-  [
-    "a redirect after the name, which guard can't tell from a quoted value",
-    "git config core.hooksPath 2>/dev/null",
   ],
   [
     "--file taking the name as its word, with no name after it",
