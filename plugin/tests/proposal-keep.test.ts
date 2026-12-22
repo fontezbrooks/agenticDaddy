@@ -132,6 +132,54 @@ test("keep after /ad:proposal keep <id> writes the text after, byte for byte, as
   assert.match(frontLine(at.home, id, "kept"), /^\d{4}-/u);
 });
 
+const cacheKeys = (at: Place): string =>
+  skillFile(at.home, "learned-cache-keys");
+
+// Found on 5bc2811 by Codex. Catches: a keep stopped after `approved` that nothing can finish or undo.
+test("a keep stopped while approved is finished by keep, before or after its write", () => {
+  const stopped = (written: boolean): { at: Place; id: string } => {
+    const at = place();
+    writeSkill(at.home, "learned-cache-keys", ODD);
+    const id = passed(at, { after: AFTER });
+    setFrontLine(at.home, id, "status", "approved");
+    if (written) {
+      writeFileSync(cacheKeys(at), AFTER);
+    }
+    return { at, id };
+  };
+  for (const written of [false, true]) {
+    const { at, id } = stopped(written);
+    typed(at.home, [["proposal", `reject ${id}`]]);
+    const rejected = proposal(["reject", id], at);
+    assert.equal(rejected.status, written ? 1 : 0, rejected.stderr);
+    if (!written) {
+      continue;
+    }
+    assert.match(rejected.stderr, new RegExp(`/ad:proposal keep ${id}`, "u"));
+    typed(at.home, [["proposal", `keep ${id}`]]);
+    const kept = proposal(["keep", id], at);
+    assert.equal(kept.status, 0, kept.stderr);
+    assert.equal(readFileSync(cacheKeys(at), "utf-8"), AFTER);
+    assert.equal(statusOf(at.home, id), "kept");
+    assert.equal(frontLine(at.home, id, "version"), "1");
+    typed(at.home, [["proposal", `revert ${id}`]]);
+    assert.equal(proposal(["revert", id], at).status, 0);
+    assert.deepEqual(readFileSync(cacheKeys(at)), Buffer.from(ODD));
+  }
+  const { at, id } = stopped(false);
+  typed(at.home, [["proposal", `keep ${id}`]]);
+  const r = proposal(["keep", id], at);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(cacheKeys(at), "utf-8"), AFTER);
+  assert.equal(statusOf(at.home, id), "kept");
+  const hand = stopped(true);
+  writeFileSync(cacheKeys(hand.at), "changed by hand\n");
+  typed(hand.at.home, [["proposal", `keep ${hand.id}`]]);
+  assert.equal(proposal(["keep", hand.id], hand.at).status, 1);
+  assert.equal(readFileSync(cacheKeys(hand.at), "utf-8"), "changed by hand\n");
+  assert.equal(statusOf(hand.at.home, hand.id), "failed");
+});
+
 // Catches: a keep that trusts the gate's old result although the target changed since.
 test("keep runs check 5 again: a target changed after the gate is not overwritten", () => {
   const at = place();

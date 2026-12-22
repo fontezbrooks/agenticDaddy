@@ -277,6 +277,10 @@ const notTyped = (
   );
 };
 
+// An approved proposal whose text after is in its target already: only keep may close it.
+const isWritten = async (p: Proposal): Promise<boolean> =>
+  p.status === "approved" && (await readTarget(p)) === p.after;
+
 const keep = async (ctx: CommandContext): Promise<number> => {
   const id = idOf(ctx);
   const untyped = notTyped(ctx, "keep", id);
@@ -284,7 +288,7 @@ const keep = async (ctx: CommandContext): Promise<number> => {
     return untyped;
   }
   const p = readProposal(id);
-  if (p?.status !== "passed") {
+  if (p?.status !== "passed" && p?.status !== "approved") {
     return refuse(
       `${p ? `Proposal ${id} is ${p.status}` : `No proposal ${id}`}: only one that passed the gate is kept. Nothing changed.`
     );
@@ -294,7 +298,9 @@ const keep = async (ctx: CommandContext): Promise<number> => {
       `Not kept: proposal ${id} changed since the gate passed it. Run ad.ts proposal gate ${id} again. Nothing changed.`
     );
   }
-  const failed = await runChecks(p, AT_KEEP);
+  // A keep stopped after `approved`: its write may be done already, and is not done twice.
+  const written = await isWritten(p);
+  const failed = written ? null : await runChecks(p, AT_KEEP);
   if (failed) {
     writeProposal({
       ...p,
@@ -309,13 +315,14 @@ const keep = async (ctx: CommandContext): Promise<number> => {
   const version =
     allProposals().filter((o) => sameTarget(o, p) && o.status === "kept")
       .length + 1;
-  const approved: Proposal = {
-    ...p,
-    status: "approved",
-    approved: new Date().toISOString(),
-  };
+  const approved: Proposal =
+    p.status === "approved"
+      ? p
+      : { ...p, status: "approved", approved: new Date().toISOString() };
   writeProposal(approved);
-  await writeTarget(p, p.after);
+  if (!written) {
+    await writeTarget(p, p.after);
+  }
   writeProposal({
     ...approved,
     status: "kept",
@@ -328,7 +335,7 @@ const keep = async (ctx: CommandContext): Promise<number> => {
   return EXIT.ok;
 };
 
-const reject = (ctx: CommandContext): number => {
+const reject = async (ctx: CommandContext): Promise<number> => {
   const id = idOf(ctx);
   const untyped = notTyped(ctx, "reject", id);
   if (untyped !== null) {
@@ -338,6 +345,11 @@ const reject = (ctx: CommandContext): number => {
   if (!p || !isOpen(p)) {
     return refuse(
       `${p ? `Proposal ${id} is ${p.status}` : `No proposal ${id}`}: only one that waits is rejected.`
+    );
+  }
+  if (await isWritten(p)) {
+    return refuse(
+      `Not rejected: proposal ${id} is written in its target already. The person types /ad:proposal keep ${id} to finish it, then /ad:proposal revert ${id} to undo it.`
     );
   }
   writeProposal({ ...p, status: "rejected" });
