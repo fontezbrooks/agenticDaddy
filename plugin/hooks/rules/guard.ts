@@ -7,13 +7,21 @@ import { readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { isObserve } from "../lib/flags.ts";
+import { disabled, isObserve, mergeMode } from "../lib/flags.ts";
 import type { Env } from "../lib/flags.ts";
 import { maskCommand } from "../lib/mask.ts";
+import { mergesIn } from "../lib/merge.ts";
 import { at, textAt } from "../lib/read.ts";
 import { commandOf, parts, programName, words } from "../lib/shell.ts";
-import { gitInfo, commonGitDir, observe } from "../lib/state.ts";
-import type { RuleRun } from "../lib/types.ts";
+import {
+  gitInfo,
+  commonGitDir,
+  isSessionId,
+  observe,
+  read,
+  update,
+} from "../lib/state.ts";
+import type { HookInput, PreToolUseDeny, RuleRun } from "../lib/types.ts";
 
 type IsDirty = (dir: string) => boolean;
 
@@ -527,6 +535,13 @@ export const reasonToDeny = (
   return reason;
 };
 
+const MERGE_DENIED =
+  "agenticDaddy guard: the merge switch is off for this job, so an agent may not merge a pull request. The person merges it, or starts a job with the switch on: /ad:task --merge <the job>. Do not try another way to merge.";
+const MERGE_ONCE =
+  "agenticDaddy guard: the merge switch lets one merge through, and this command line holds more than one. Merge the one pull request of this job alone. Do not try another way to merge.";
+const MERGE_IN_CHECK =
+  "A check that merges a pull request changes more than the work.";
+
 // The same rules for a command a plan makes ad.ts run. The guard hook sees only "ad.ts done T1",
 // so without this a plan's check gets past it. A check runs after its task's change and before
 // any commit, so the work tree counts as changed whatever it is right now. The switches for the
@@ -537,11 +552,59 @@ export const reasonToRefuseCheck = (
   cwd: string,
   env: Env
 ): string | null => {
-  const reason = reasonToDeny(command, cwd, env, () => true);
+  // A merge is refused whatever the switches say: no grant reaches a check (design 7.1, decision 9).
+  const reason =
+    reasonToDeny(command, cwd, env, () => true) ??
+    (mergesIn(command) > 0 ? MERGE_IN_CHECK : null);
   return (
     reason &&
     `agenticDaddy guard: ${reason} A check only looks at the work. Write one that changes nothing it did not make.`
   );
+};
+
+const deny = (text: string): PreToolUseDeny => ({
+  hookSpecificOutput: {
+    hookEventName: "PreToolUse",
+    permissionDecision: "deny",
+    permissionDecisionReason: text,
+  },
+});
+
+// The merge rule (design 7.1, decision 9). One merge and an unused grant of this turn: the grant is
+// removed before the command runs, and it passes. Otherwise it is denied, or with denying off (the
+// default) and in profile observe only written down. The state is read only for a merge, and a
+// state that can't be read holds no grant.
+const checkMerge = (
+  input: HookInput,
+  command: string,
+  env: Env
+): PreToolUseDeny | null => {
+  const count = mergesIn(command);
+  if (count === 0 || disabled(env).has("merge")) {
+    return null;
+  }
+  const session = at(input, "session_id");
+  const grant = isSessionId(session) ? read(session).mergeGrant : null;
+  const turn = at(input, "prompt_id");
+  const isOfThisTurn =
+    grant !== null &&
+    (grant.turn === null || typeof turn !== "string" || grant.turn === turn);
+  if (count === 1 && isOfThisTurn) {
+    update(session, (s) => ({ ...s, mergeGrant: null }));
+    return null;
+  }
+  const text = isOfThisTurn ? MERGE_ONCE : MERGE_DENIED;
+  if (mergeMode(env) === "deny" && !isObserve(env)) {
+    return deny(text);
+  }
+  observe({
+    session: session ?? null,
+    rule: "merge",
+    would: "deny",
+    reason: text,
+    detail: maskCommand(command).slice(0, 200),
+  });
+  return null;
 };
 
 const guard: RuleRun = (input, { env }) => {
@@ -553,26 +616,20 @@ const guard: RuleRun = (input, { env }) => {
   const cwd = textAt(input, "cwd") || process.cwd();
   const reason = reasonToDeny(command, cwd, env);
   if (!reason) {
-    return null;
+    return checkMerge(input, command, env);
   }
   const text = `agenticDaddy guard: ${reason} (A real exception: the person sets AGENTICDADDY_DISABLED=guard for that run.)`;
-  if (isObserve(env)) {
-    observe({
-      session: at(input, "session_id") ?? null,
-      rule: "guard",
-      would: "deny",
-      reason: text,
-      detail: maskCommand(command).slice(0, 200),
-    });
-    return null;
+  if (!isObserve(env)) {
+    return deny(text);
   }
-  return {
-    hookSpecificOutput: {
-      hookEventName: "PreToolUse",
-      permissionDecision: "deny",
-      permissionDecisionReason: text,
-    },
-  };
+  observe({
+    session: at(input, "session_id") ?? null,
+    rule: "guard",
+    would: "deny",
+    reason: text,
+    detail: maskCommand(command).slice(0, 200),
+  });
+  return checkMerge(input, command, env);
 };
 
 export default guard;

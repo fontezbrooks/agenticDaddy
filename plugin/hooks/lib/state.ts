@@ -41,6 +41,12 @@ export interface MergeBase {
   readonly commit: string;
 }
 
+// A typed /ad:task --merge or /ad:implement --merge: when, and the prompt_id of its turn (rules/verb.ts)
+export interface MergeGrant {
+  readonly at: string;
+  readonly turn: string | null;
+}
+
 export interface SessionState {
   // files edited this session, outside Markdown and text. The verify rule reads it.
   readonly changed: readonly string[];
@@ -64,6 +70,8 @@ export interface SessionState {
   readonly taskGrant: string | null;
   // the prompt_id of the turn the last /ad: command was typed in. The grant ends with that turn (rules/verb.ts).
   readonly taskTurn: string | null;
+  // one merge of a pull request that guard lets through in this turn (design 7.1, decision 9)
+  readonly mergeGrant: MergeGrant | null;
   // the session ended, and was not resumed
   readonly ended: boolean;
   // the prompt_id of the last prompt. An Orca event with the same one came during that turn (rules/who.ts).
@@ -108,6 +116,7 @@ const DEFAULTS: SessionState = Object.freeze({
   activePlan: null,
   taskGrant: null,
   taskTurn: null,
+  mergeGrant: null,
   ended: false,
   turn: null,
   isAutomation: false,
@@ -149,6 +158,12 @@ const isVerb = (value: unknown): value is TypedVerb =>
 const isMergeBase = (value: unknown): value is MergeBase | null =>
   value === null ||
   (isRecord(value) && isText(value.id) && isText(value.commit));
+const isMergeGrant = (value: unknown): value is MergeGrant | null =>
+  value === null ||
+  (isRecord(value) &&
+    isText(value.at) &&
+    Number.isFinite(Date.parse(value.at)) &&
+    isTextOrNull(value.turn));
 const isSetup = (value: unknown): value is Setup =>
   isRecord(value) && isProfile(value.profile) && isTextList(value.off);
 
@@ -194,6 +209,7 @@ const fromFile = (raw: UnknownRecord): SessionState => ({
   activePlan: field(raw, "activePlan", isTextOrNull, DEFAULTS.activePlan),
   taskGrant: field(raw, "taskGrant", isTextOrNull, DEFAULTS.taskGrant),
   taskTurn: field(raw, "taskTurn", isTextOrNull, DEFAULTS.taskTurn),
+  mergeGrant: field(raw, "mergeGrant", isMergeGrant, DEFAULTS.mergeGrant),
   ended: field(raw, "ended", isFlag, DEFAULTS.ended),
   turn: field(raw, "turn", isTextOrNull, DEFAULTS.turn),
   isAutomation: field(raw, "isAutomation", isFlag, DEFAULTS.isAutomation),

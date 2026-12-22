@@ -62,11 +62,18 @@ const prune = (dir: string, names: readonly string[]): void => {
 // The end of the turn ends the grant a typed /ad:task set. The state is written only when
 // there is a grant to remove. This registration is async, so a slow run can still be going
 // when the person types the next /ad:task: a grant newer than this run is left alone.
+// The merge grant of a typed /ad:task --merge ends the same way (design 7.1, decision 9).
 const endGrant = (session: unknown, started: number): void => {
-  const isOld = ({ taskGrant }: SessionState): boolean =>
-    Boolean(taskGrant) && !(Date.parse(String(taskGrant)) > started);
-  if (isOld(read(session))) {
-    update(session, (s) => (isOld(s) ? { ...s, taskGrant: null } : s));
+  const isOld = (setAt: string | null | undefined): boolean =>
+    Boolean(setAt) && !(Date.parse(String(setAt)) > started);
+  const hasOld = ({ taskGrant, mergeGrant }: SessionState): boolean =>
+    isOld(taskGrant) || isOld(mergeGrant?.at);
+  if (hasOld(read(session))) {
+    update(session, (s) => ({
+      ...s,
+      taskGrant: isOld(s.taskGrant) ? null : s.taskGrant,
+      mergeGrant: isOld(s.mergeGrant?.at) ? null : s.mergeGrant,
+    }));
   }
 };
 

@@ -22,7 +22,7 @@ A `Fresh:` line that says nothing was moved, or that the branch was left as it w
 
 1. **Start from the plan printed above, not from memory.** After a compaction, or when unsure where the work stands, run `ad.ts plan status` again.
 
-2. **Words after the command mean a new job.** If "Request:" above holds a job, that job is the work, not the plan above. A draft that is waiting was not approved by this command: leave it alone and go to rule 5 with the request. The one exception is a request that only says to go on with the plan above.
+2. **Words after the command mean a new job.** If "Request:" above holds a job, that job is the work, not the plan above. A draft that is waiting was not approved by this command: leave it alone and go to rule 5 with the request. The one exception is a request that only says to go on with the plan above. A request of only `--merge` is the bare command with the merge switch: it runs the plan above, and the run ends as rule 10 of `${CLAUDE_PLUGIN_ROOT}/skills/task/SKILL.md` says. With words after `--merge`, those words are the new job.
 
 3. **Approval.** Never tick a task on a draft, and never work on a draft's tasks. When the plan above is a draft:
    - A person is here: show its title, goal and tasks, and stop with "Type /ad:implement to approve." If it says the draft is more than 7 days old, say so and that `/ad:plan` writes a fresh one.
@@ -50,7 +50,7 @@ A `Fresh:` line that says nothing was moved, or that the branch was left as it w
 
 8. **Four things always stop the run:** a destructive operation, a security-sensitive action, an effect outside the worktree, and a plan too broken to guess (a task whose `Check` can't work is one). With a person here, say which and why, and wait. With nobody here, run `ad.ts note "stopped: <reason>"` and end.
 
-9. **Never commit,** push or open a PR.
+9. **Never commit,** push or open a PR, unless the first word of the request is `--merge`: then end as rule 10 of `${CLAUDE_PLUGIN_ROOT}/skills/task/SKILL.md` says.
 
 ## Stop
 
