@@ -63,6 +63,8 @@ query($owner: String!, $repo: String!, $number: Int!, $endCursor: String) {
   | "\(if .isOutdated then "outdated" else "OPEN" end) \(.id) \(.path):\(.line) by \(.first.nodes[0].author.login), comments \(.first.totalCount), last by \(.last.nodes[0].author.login) at \(.last.nodes[0].createdAt), \(.first.nodes[0].url) \(.first.nodes[0].body[0:400] | @json)")'
 ```
 
+Then hand the `found on` lines of every page, as they were printed and nothing else, to the plugin's ledger: run `ad.ts threads` with those lines on standard input, between `ad.ts threads <<'LINES'` and a last line `LINES`. It writes only into `~/.claude/agenticdaddy/outcomes/`, a hash for each login and the count, and skips any other line. It is the one thing a look writes, and it changes nothing on GitHub or in the repository.
+
 For each page: how much of the total it holds, then how many threads were opened on which commit, resolved ones too (the rounds are counted by this), then the last comment of each resolved thread, then each thread that is not resolved. An agent answers and then resolves: an answer whose link is not one of yours is somebody else's, also under your own login. `OPEN` is not resolved and not outdated. The text is cut at 400 characters. All of one thread, by its id:
 
 ```sh

@@ -4,7 +4,7 @@
 //
 // A line holds ids, counts, exit codes and reasons from a fixed list, and a check as its command after
 // maskCommand. Never text that a person typed, a model said or a tool returned: a plan is named by a
-// hash of its file's path, because its file name holds its title.
+// hash of its file's path, because its file name holds its title, and a reviewer by a hash of the login.
 //
 // A write never holds up a session: any problem drops the line, and the caller goes on.
 import { createHash } from "node:crypto";
@@ -87,7 +87,7 @@ export interface LedgerLine {
 }
 
 const CHECK_LENGTH = 300;
-const PLAN_ID_LENGTH = 12;
+const ID_LENGTH = 12;
 const TASK = /^T\d{1,4}$/u;
 const COMMIT = /^[0-9a-f]{7,40}$/u;
 // A GitHub login, and the [bot] mark of an app.
@@ -103,27 +103,37 @@ const isReason = (value: unknown): value is Reason =>
 const isCount = (value: unknown): value is number =>
   Number.isInteger(value) && Number(value) >= 0;
 
+const shortHash = (text: string): string =>
+  createHash("sha256").update(text).digest("hex").slice(0, ID_LENGTH);
+
 // A short name for a plan file. The same path gives the same name in every command and hook.
-export const planId = (file: string): string =>
-  createHash("sha256")
-    .update(path.resolve(file))
-    .digest("hex")
-    .slice(0, PLAN_ID_LENGTH);
+export const planId = (file: string): string => shortHash(path.resolve(file));
 
 const outcomesDir = (env: Env): string => path.join(root(env), "outcomes");
 
+const isText = (value: unknown): value is string => typeof value === "string";
+
+// The form of each field a signal may have. A field that is left out is in form.
+const FORMS: Readonly<Record<string, (value: unknown) => boolean>> = {
+  plan: isText,
+  task: (value) => isText(value) && TASK.test(value),
+  exit: (value) => value === null || Number.isInteger(value),
+  reason: isReason,
+  check: isText,
+  commit: (value) => isText(value) && COMMIT.test(value),
+  reviewer: (value) => isText(value) && LOGIN.test(value),
+  threads: isCount,
+};
+
+const isInForm = (s: Signal): boolean =>
+  Object.entries(FORMS).every(([key, isGood]) => {
+    const value: unknown = Reflect.get(s, key);
+    return value === undefined || isGood(value);
+  });
+
 // The fields of a signal as they go into a line, or null when one is out of its form.
 const fieldsOf = (s: Signal): Record<string, unknown> | null => {
-  const isBad =
-    (s.plan !== undefined && typeof s.plan !== "string") ||
-    (s.task !== undefined && !TASK.test(String(s.task))) ||
-    (s.exit !== undefined && s.exit !== null && !Number.isInteger(s.exit)) ||
-    (s.reason !== undefined && !isReason(s.reason)) ||
-    (s.check !== undefined && typeof s.check !== "string") ||
-    (s.commit !== undefined && !COMMIT.test(String(s.commit))) ||
-    (s.reviewer !== undefined && !LOGIN.test(String(s.reviewer))) ||
-    (s.threads !== undefined && !isCount(s.threads));
-  if (isBad) {
+  if (!isInForm(s)) {
     return null;
   }
   return {
@@ -136,7 +146,8 @@ const fieldsOf = (s: Signal): Record<string, unknown> | null => {
         ? undefined
         : maskCommand(s.check).slice(0, CHECK_LENGTH),
     commit: s.commit,
-    reviewer: s.reviewer,
+    // A login is a name a tool returned: it tells reviewers apart, and is kept as a hash.
+    reviewer: s.reviewer === undefined ? undefined : shortHash(s.reviewer),
     threads: s.threads,
   };
 };

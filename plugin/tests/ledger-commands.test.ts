@@ -1,6 +1,7 @@
 // The lines that ad.ts plan, red, done, note and threads write to the ledger (RSI design 3.3). Each
 // test looks for its line, and that nothing of the text around it got in.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readdirSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
@@ -255,4 +256,55 @@ test("a ruling with no plan writes ruling with no plan", () => {
   assert.deepEqual(eventsOf(home), [
     { person: true, stage: 4, event: "ruling" },
   ]);
+});
+
+// The id of a reviewer in the ledger, worked out here by hand: sha256 of the login, 12 characters.
+const reviewerId = (login: string): string =>
+  createHash("sha256").update(login).digest("hex").slice(0, 12);
+
+// Catches: threads that writes no line for a "found on" line of /ad:pr, keeps the login or the
+// text around it, or takes a line of review text for a count.
+test("threads writes one review-threads line per found-on line, and skips every other line", () => {
+  const home = tmp();
+  const input = [
+    "page: 3 of 3 threads, 1 resolved",
+    "found on abc1234def by chatgpt-codex-connector: 2",
+    "found on 0123456789 by MARKER-login[bot]: 1",
+    "found on abc1234def by codex: 1 MARKER-after",
+    "found on not-a-sha by codex: 1",
+    "OPEN PRRT_x src/a.ts:3 by codex, comments 1, MARKER-body",
+    "",
+  ].join("\n");
+  const r = ad(["threads"], { home, cwd: repo, input });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^Ledger: 2 line\(s\) written, 4 skipped\.$/mu);
+  assert.deepEqual(eventsOf(home), [
+    {
+      person: true,
+      stage: 7,
+      event: "review-threads",
+      commit: "abc1234def",
+      reviewer: reviewerId("chatgpt-codex-connector"),
+      threads: 2,
+    },
+    {
+      person: true,
+      stage: 7,
+      event: "review-threads",
+      commit: "0123456789",
+      reviewer: reviewerId("MARKER-login[bot]"),
+      threads: 1,
+    },
+  ]);
+  assert.doesNotMatch(ledgerText(home), /MARKER|codex/u);
+});
+
+// Catches: threads that takes arguments it ignores, or exits 0 for a wrong call.
+test("threads with an argument is a wrong call, and with nothing on standard input writes nothing", () => {
+  const home = tmp();
+  assert.equal(ad(["threads", "abc1234"], { home, cwd: repo }).status, 2);
+  const r = ad(["threads"], { home, cwd: repo });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /0 line\(s\) written, 0 skipped/u);
+  assert.equal(ledgerText(home), "");
 });
