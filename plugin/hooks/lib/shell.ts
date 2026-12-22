@@ -133,8 +133,9 @@ interface Wrapper {
 
 // The programs guard reads past. xargs is left out on purpose: the words it adds to its
 // command come from standard input, which guard can't read. sudo's options are those of its man
-// page (1.9.17p2), with -r and -t of a sudo built with SELinux. sudo -h is help, or with sudoers
-// a remote host that it refuses: either way nothing runs.
+// page (1.9.17p2), with -r and -t of a sudo built with SELinux, and -a and -c of one built with BSD
+// authentication or login classes. sudo -h is help, or with sudoers a remote host that it
+// refuses: either way nothing runs.
 const WRAPPERS = new Map<string, Wrapper>([
   [
     "command",
@@ -175,12 +176,14 @@ const WRAPPERS = new Map<string, Wrapper>([
         "--version",
       ],
       long: [
+        "--auth-type",
         "--chdir",
         "--chroot",
         "--close-from",
         "--command-timeout",
         "--group",
         "--host",
+        "--login-class",
         "--other-user",
         "--prompt",
         "--role",
@@ -188,7 +191,7 @@ const WRAPPERS = new Map<string, Wrapper>([
         "--user",
       ],
       operands: 0,
-      short: "CDRTUgprtu",
+      short: "CDRTUacgprtu",
     },
   ],
   [

@@ -227,11 +227,37 @@ test("env -S puts its words where it stood, so the words after it still reach th
 // --- the options of sudo and command ---
 // sudo's options that take a value, from the man page of sudo 1.9.17p2 (macOS): -C -D -g -p -R -T
 // -U -u and their long forms, --host, and -r and -t of a sudo built with SELinux. command takes -p,
-// -v and -V, none with a value. Found by the guard worker of PR 46.
+// -v and -V, none with a value. Found by the guard worker of PR 46. Also -a and -c with their long
+// forms, which a sudo built with BSD authentication or login classes has (sudo.ws man page).
 
 // Each command, beside the bare command whose reason it must give.
 /** Name, the wrapped command, the bare command. */
 const SUDO_COMMAND_DENY: readonly (readonly [string, string, string])[] = [
+  [
+    "sudo -a x, the BSD authentication type",
+    "sudo -a x git push --force origin main",
+    "git push --force origin main",
+  ],
+  [
+    "sudo -c cls, the BSD login class",
+    "sudo -c cls git push -f origin main",
+    "git push -f origin main",
+  ],
+  [
+    "sudo -ax and -ccls, the values attached",
+    "sudo -ax -ccls git push --force origin main",
+    "git push --force origin main",
+  ],
+  [
+    "sudo -Ec cls, -c last in a group",
+    "sudo -Ec cls git push --force origin main",
+    "git push --force origin main",
+  ],
+  [
+    "sudo --auth-type and --login-class, the values in the next word",
+    "sudo --auth-type x --login-class cls git push --force origin main",
+    "git push --force origin main",
+  ],
   [
     "sudo -u root",
     "sudo -u root git push --force origin main",
@@ -347,6 +373,11 @@ for (const [name, wrapped, bare] of SUDO_COMMAND_DENY) {
 /** Name, command. */
 const SUDO_COMMAND_ALLOW: readonly (readonly [string, string])[] = [
   ["sudo -u root git status", "sudo -u root git status"],
+  ["sudo -a x git status", "sudo -a x git status"],
+  [
+    "sudo -c cls, to a feature branch",
+    "sudo -c cls git push --force origin feat/x",
+  ],
   ["command -p git status", "command -p git status"],
   ["command -v git", "command -v git"],
   ["command -V git", "command -V git"],
