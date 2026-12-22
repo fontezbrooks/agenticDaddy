@@ -15,7 +15,7 @@
       "rules": "",
       "tool": "",
       "status": 0,
-      "stdout": "",
+      "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"UserPromptSubmit\",\"additionalContext\":\"agenticDaddy: this is the first time agenticDaddy works in this repository, and it has no map. Before this request, run /ad:index first-run and make the map (its rule 4), whatever the size of the request: the \\\"a file or two\\\" case of its table does not apply to this run. Then do the request. If you enhance this prompt first, make the map after the enhanced prompt is shown, before the work starts. In one line of your answer, tell the person the map was made, and that `ad.ts index no` stops this for this repository.\"}}",
       "stderr": ""
     },
     {

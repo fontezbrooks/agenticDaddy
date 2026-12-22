@@ -1,21 +1,34 @@
 // ad.ts index (TypeScript port, step 7): the look of /ad:index, and the save of its map.
-//   ad.ts index        prints where the map is and its state. It changes nothing. Line for line what
-//                      skills/index/look.sh printed, with the same git commands in the same order.
+//   ad.ts index        prints where the map is and its state. With no due mark it changes nothing,
+//                      line for line what skills/index/look.sh printed, with the same git commands in
+//                      the same order.
 //   ad.ts index save   reads a map on standard input, masks what has the shape of a key, checks its
 //                      form and size, writes it, and looks again.
+//   ad.ts index no | ask        stop or bring back the first-run text of the onboard rule here.
+//   ad.ts index due "<why>"     mark the map due: the next first prompt asks for it again.
+// A due mark (spec "Index on first run") whose commit this branch holds: a fresh map removes it, and
+// so does a save from a commit that holds it. On a branch that does not hold it yet, a map that is
+// there is "due, not on this branch" and the mark stays, so a session on a newer branch makes it.
 // The map is kept outside the repository, in ~/.claude/agenticdaddy/index/, and the worktrees of one
 // clone share it: its name comes from the clone's common git folder.
 import { spawnSync } from "node:child_process";
-import { readFileSync, realpathSync, statSync } from "node:fs";
+import { readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
+import { dueLine, oneLineWhy, readDue } from "../../hooks/lib/index-map.ts";
+import type { DueMark } from "../../hooks/lib/index-map.ts";
 import { mask } from "../../hooks/lib/mask.ts";
 import { writeAtomic } from "../../hooks/lib/state.ts";
 import { context, refuse, stdin, UsageError, EXIT } from "./context.ts";
 
 const USAGE =
-  "Usage: ad.ts index [save]. save reads the map on standard input.";
+  'Usage: ad.ts index [save | no | ask | due "<why>"]. save reads the map on standard input.';
+const MARKS = new Set(["no", "ask"]);
+const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
+const NOT_ON_BRANCH = "due, not on this branch";
+const PENDING = "pending:";
+const ORIGIN = "refs/remotes/origin/";
 const LIMIT = 6144;
 const MOST_MOVED = 30;
 const NO_REPO = "this is no git repository, or it has no commit yet";
@@ -202,9 +215,72 @@ const stateOf = ({ top, file }: Place): string[] => {
   return textState(top, text);
 };
 
+// The file beside the map with another ending: .due, .no.
+const beside = (place: Place, ext: string): string =>
+  place.file.replace(/\.md$/u, `.${ext}`);
+
+// Does `commit` (HEAD, or the commit a map names) hold the mark's commit? A mark with no commit in it
+// holds anywhere. A map's commit is what the model wrote: only an object id goes to git.
+const holds = (top: string, mark: string, commit: string): boolean =>
+  !OBJECT_ID.test(mark) ||
+  ((commit === "HEAD" || OBJECT_ID.test(commit)) &&
+    git(top, ["merge-base", "--is-ancestor", mark, commit]) !== null);
+
+// The commit of origin's default branch as this clone saw it, or null with no origin.
+const originTip = (top: string): string | null => {
+  const tip =
+    git(top, ["rev-parse", "-q", "--verify", `${ORIGIN}HEAD^{commit}`]) ??
+    git(top, ["rev-parse", "-q", "--verify", `${ORIGIN}main^{commit}`]);
+  return tip === null ? null : trimmed(tip);
+};
+
+const isPending = (mark: DueMark): boolean => mark.commit.startsWith(PENDING);
+
+// The mark, with a pending one settled. A merge in a session marks origin's commit before the merge,
+// as pending: no look or save removes it, as the merged code may not be here yet. Once a fetch moved
+// origin past that commit, the mark names the new tip, and the usual rules apply.
+const settledMark = (place: Place, due: string): DueMark | null => {
+  const mark = readDue(due);
+  if (mark === null || !isPending(mark)) {
+    return mark;
+  }
+  const before = mark.commit.slice(PENDING.length);
+  const tip = originTip(place.top);
+  if (
+    tip === null ||
+    tip === before ||
+    !OBJECT_ID.test(before) ||
+    !holds(place.top, before, tip)
+  ) {
+    return mark;
+  }
+  writeAtomic(due, dueLine(mark.why, tip));
+  return { ...mark, commit: tip };
+};
+
+// The state, with the due mark read: kept, removed, or the state of a branch that lacks it.
+const stateWithMark = (place: Place): string[] => {
+  const due = beside(place, "due");
+  const mark = settledMark(place, due);
+  if (mark !== null && isPending(mark)) {
+    return stateOf(place);
+  }
+  const isHeld = mark === null || holds(place.top, mark.commit, "HEAD");
+  if (
+    !(isHeld || statSync(place.file, { throwIfNoEntry: false }) === undefined)
+  ) {
+    return say(NOT_ON_BRANCH);
+  }
+  const state = stateOf(place);
+  if (mark !== null && state[0] === "State: fresh") {
+    rmSync(due, { force: true });
+  }
+  return state;
+};
+
 const lookAt = (place: Place | null): string =>
   (place
-    ? [`Index: ${place.file}`, ...stateOf(place)]
+    ? [`Index: ${place.file}`, ...stateWithMark(place)]
     : say(`no index here: ${NO_REPO}`)
   ).join("\n");
 
@@ -249,6 +325,15 @@ const save = (place: Place | null): number => {
     );
   }
   writeAtomic(place.file, map);
+  const due = beside(place, "due");
+  const mark = settledMark(place, due);
+  if (
+    mark &&
+    !isPending(mark) &&
+    holds(place.top, mark.commit, valuesAfter(map.split("\n"), COMMIT))
+  ) {
+    rmSync(due, { force: true });
+  }
   if (map !== given) {
     console.log("Masked: what had the shape of a key or a password.");
   }
@@ -256,15 +341,64 @@ const save = (place: Place | null): number => {
   return EXIT.ok;
 };
 
+// ad.ts index no | ask: the person's answer to the first-run text, for this repository.
+const answer = (place: Place | null, verb: string): number => {
+  if (!place) {
+    return refuse(`Not recorded: ${NO_REPO}.`);
+  }
+  const no = beside(place, "no");
+  if (verb === "no") {
+    writeAtomic(no, `${new Date().toISOString()}\n`);
+    console.log(
+      "Recorded: no first-run text for the map of this repository. `ad.ts index ask` brings it back."
+    );
+  } else {
+    rmSync(no, { force: true });
+    console.log(
+      "The first prompt of a session asks for the map of this repository again, while it has none."
+    );
+  }
+  return EXIT.ok;
+};
+
+// The commit of origin's default branch as this clone saw it, else of HEAD.
+const baseOf = (top: string): string =>
+  originTip(top) ?? trimmed(git(top, ["rev-parse", "HEAD"]) ?? "");
+
+// ad.ts index due "<why>": the next first prompt in this repository asks for the map again.
+const markDue = (place: Place | null, why: string): number => {
+  if (!place) {
+    return refuse(`Not marked: ${NO_REPO}.`);
+  }
+  const due = beside(place, "due");
+  writeAtomic(due, dueLine(why, baseOf(place.top)));
+  console.log(
+    `Due: ${due}. The next first prompt in this repository asks for the map again.`
+  );
+  return EXIT.ok;
+};
+
 const index = (_name: string, args: string[]): number => {
   const { positionals } = context(args);
   const [verb, ...rest] = positionals;
-  if (rest.length || (verb !== undefined && verb !== "save")) {
+  const why = oneLineWhy(rest.join(" "));
+  const isRight =
+    verb === undefined ||
+    (verb === "due"
+      ? why !== ""
+      : rest.length === 0 && (verb === "save" || MARKS.has(verb)));
+  if (!isRight) {
     throw new UsageError(USAGE);
   }
   const place = placeOf(process.cwd());
   if (verb === "save") {
     return save(place);
+  }
+  if (verb === "due") {
+    return markDue(place, why);
+  }
+  if (verb !== undefined) {
+    return answer(place, verb);
   }
   console.log(lookAt(place));
   return EXIT.ok;

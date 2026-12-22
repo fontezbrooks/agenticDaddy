@@ -49,6 +49,14 @@ const start = (home: string, source = "startup", extra: Vars = ORCA) =>
     home,
     extra
   ).stdout;
+// onboard is off: its text at a first prompt in a repository with no map is not what this file tests (tests/onboard.test.ts).
+const onboardOff = (extra: Vars): Vars => ({
+  ...extra,
+  AGENTICDADDY_DISABLED: [extra.AGENTICDADDY_DISABLED, "onboard"]
+    .filter(Boolean)
+    .join(","),
+});
+
 // `turn` is the prompt_id. Each prompt starts a turn of its own unless a test names one. Null leaves it out.
 // A random id, not a count kept between tests: no test depends on what ran before it.
 const prompt = (
@@ -71,7 +79,7 @@ const prompt = (
       ...more,
     },
     home,
-    extra
+    onboardOff(extra)
   );
   assert.deepEqual([r.status, r.stderr], [0, ""]);
   return r.stdout === ""

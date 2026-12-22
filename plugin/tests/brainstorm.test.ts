@@ -29,6 +29,14 @@ interface PromptOptions {
   more?: Record<string, unknown>;
   extra?: Vars;
 }
+// onboard is off: its text at a first prompt in a repository with no map is not what this file tests (tests/onboard.test.ts).
+const onboardOff = (extra: Vars): Vars => ({
+  ...extra,
+  AGENTICDADDY_DISABLED: [extra.AGENTICDADDY_DISABLED, "onboard"]
+    .filter(Boolean)
+    .join(","),
+});
+
 const prompt = (
   home: string,
   text: string,
@@ -44,7 +52,7 @@ const prompt = (
       ...more,
     },
     home,
-    extra
+    onboardOff(extra)
   );
   assert.deepEqual([r.status, r.stderr], [0, ""]);
   return r.stdout === ""

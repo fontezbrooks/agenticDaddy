@@ -1,14 +1,31 @@
 // edits (PostToolUse, PostToolUseFailure): record what changed and whether a check ran
-// (hooks spec 5.3). No output, nothing blocked.
+// (hooks spec 5.3), and leave a due mark beside the /ad:index map after a `gh pr merge` that exited
+// 0 (spec "Index on first run"). At PreToolUse it keeps origin's commit before such a merge runs.
+// No output, nothing blocked.
 // A Bash command that exits 0 arrives as PostToolUse. One that exits non-zero arrives as
 // PostToolUseFailure with error "Exit code N" (spike S4).
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { recordCheck } from "../lib/checks.ts";
+import type { Env } from "../lib/flags.ts";
+import { baseCommit, dueLine, mapPlace } from "../lib/index-map.ts";
+import type { MapPlace } from "../lib/index-map.ts";
 import { at, textAt } from "../lib/read.ts";
-import { commandOf, parts, segments, withoutHeredocs } from "../lib/shell.ts";
-import { update, gitInfo } from "../lib/state.ts";
+import {
+  commandOf,
+  parts,
+  segments,
+  words,
+  withoutHeredocs,
+} from "../lib/shell.ts";
+import {
+  gitInfo,
+  isSessionId,
+  read,
+  update,
+  writeAtomic,
+} from "../lib/state.ts";
 import type { HookInput, RuleRun } from "../lib/types.ts";
 
 const EDIT_TOOLS: ReadonlySet<unknown> = new Set([
@@ -166,18 +183,107 @@ const isCheck = (command: string, cwd: unknown): boolean =>
 //   - it is not right after ||, where the shell may skip it ("true || npm test")
 //   - it is joined to everything after it by &&. After ; || | or a newline a later command
 //     sets the exit code, so "npm test; echo done" and "npm test | tail" prove nothing.
-const successProvesCheck = (command: string, cwd: unknown): boolean => {
+// The index of the first part that is wanted, must have run, and whose failure fails the command, or -1.
+const provenPart = (
+  command: string,
+  isWanted: (text: string) => boolean
+): number => {
   const all = parts(command);
-  const own = projectChecks(cwd);
   const mustRun = (i: number): boolean =>
     i === 0 || all[i - 1]?.separator !== "||";
   const failsThrough = (i: number): boolean =>
     all
       .slice(i)
       .every((part) => part.separator === "&&" || part.separator === "");
-  return all.some(
-    (part, i) => isCheckPart(part.text, own) && mustRun(i) && failsThrough(i)
+  return all.findIndex(
+    (part, i) => isWanted(part.text) && mustRun(i) && failsThrough(i)
   );
+};
+
+const successProvesCheck = (command: string, cwd: unknown): boolean => {
+  const own = projectChecks(cwd);
+  return provenPart(command, (text) => isCheckPart(text, own)) !== -1;
+};
+
+// The merge a command made, as the reason of a due mark, or null. `gh pr merge` sets auto-merge with
+// --auto and merges another repository with -R: neither changes this one now. After a cd the
+// repository is not the one the event names.
+const NOT_NOW = /^(?:--auto|--disable-auto|-R.*|--repo(?:=.*)?)$/u;
+const PULL_NUMBER = /^(?:\d+|https?:\/\/\S+\/pull\/(?<n>\d+)\/?)$/u;
+const MOVES = new Set(["cd", "pushd"]);
+
+const mergeOf = (text: string): string[] | null => {
+  const { words: all, dirs } = commandOf(text);
+  const [program = "", sub, verb, ...rest] = all;
+  return path.basename(program) === "gh" &&
+    sub === "pr" &&
+    verb === "merge" &&
+    dirs.length === 0 &&
+    !rest.some((word) => NOT_NOW.test(word))
+    ? rest
+    : null;
+};
+
+const mergedPullRequest = (command: string): string | null => {
+  const all = parts(command);
+  const merge = provenPart(command, (text) => mergeOf(text) !== null);
+  const before = all.slice(0, Math.max(merge, 0));
+  if (
+    merge === -1 ||
+    before.some((part) => MOVES.has(words(part.text)[0] ?? ""))
+  ) {
+    return null;
+  }
+  const args = mergeOf(all[merge]?.text ?? "") ?? [];
+  const found = args.map((word) => word.match(PULL_NUMBER)).find(Boolean);
+  const n = found?.groups?.n ?? found?.[0];
+  return n ? `pull request ${n} merged` : "a pull request merged";
+};
+
+// Why a foreground Bash call marks the map due once it exits 0, or null when it does not.
+const mergeWhy = (input: HookInput): string | null => {
+  const typed = textAt(input, "tool_input", "command");
+  return typed === undefined || at(input, "tool_input", "run_in_background")
+    ? null
+    : mergedPullRequest(withoutHeredocs(typed));
+};
+
+// Before a merge runs: origin's commit now, kept for this call. A pull in the same command
+// moves origin before PostToolUse can read it.
+const keepMergeBase = (input: HookInput, env: Env): void => {
+  const id = textAt(input, "tool_use_id");
+  const place =
+    mergeWhy(input) === null ? null : mapPlace(at(input, "cwd"), env);
+  const commit = place === null ? null : baseCommit(place);
+  if (id !== undefined && commit !== null) {
+    update(at(input, "session_id"), (s) => ({
+      ...s,
+      mergeBase: { id, commit },
+    }));
+  }
+};
+
+// origin's commit from the start of this call, else as it is now.
+const commitBefore = (input: HookInput, place: MapPlace): string | null => {
+  const id = textAt(input, "tool_use_id");
+  const session = at(input, "session_id");
+  const kept =
+    id !== undefined && isSessionId(session) ? read(session).mergeBase : null;
+  return kept !== null && kept.id === id ? kept.commit : baseCommit(place);
+};
+
+// A merge in this session leaves a due mark beside the map: the next first prompt asks for it again.
+const markMerge = (input: HookInput, env: Env): void => {
+  const why = mergeWhy(input);
+  const place = why === null ? null : mapPlace(at(input, "cwd"), env);
+  if (why !== null && place !== null) {
+    // gh fetches nothing: origin's branch is the one before the merge. The mark stays pending
+    // until a fetch moves origin past it (bin/commands/index.ts).
+    writeAtomic(
+      place.due,
+      dueLine(why, `pending:${commitBefore(input, place) ?? ""}`)
+    );
+  }
 };
 
 const recordEdit = (input: HookInput): void => {
@@ -230,12 +336,19 @@ const recordBash = (input: HookInput, failed: boolean): void => {
   recordCheck(at(input, "session_id"), command, exit);
 };
 
-const edits: RuleRun = (input, { event }) => {
+const edits: RuleRun = (input, { event, env }) => {
   const tool = at(input, "tool_name");
-  if (EDIT_TOOLS.has(tool)) {
+  if (event === "PreToolUse") {
+    if (tool === "Bash") {
+      keepMergeBase(input, env);
+    }
+  } else if (EDIT_TOOLS.has(tool)) {
     recordEdit(input);
   } else if (tool === "Bash") {
     recordBash(input, event === "PostToolUseFailure");
+    if (event === "PostToolUse") {
+      markMerge(input, env);
+    }
   }
   return null;
 };

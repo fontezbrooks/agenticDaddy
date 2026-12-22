@@ -31,6 +31,7 @@ test("DISABLED=guard,verify turns off exactly those two", () => {
     "fresh",
     "learn",
     "load",
+    "onboard",
     "save",
     "tell",
     "verb",
@@ -42,6 +43,7 @@ test("DISABLED=guard,verify turns off exactly those two", () => {
     "fresh",
     "learn",
     "load",
+    "onboard",
     "save",
     "tell",
     "verb",
@@ -62,7 +64,7 @@ test("minimal turns off edits, enhance and verify and keeps load, guard, save, v
   ]);
 });
 
-test("the default profile runs all eleven rules", () => {
+test("the default profile runs all twelve rules", () => {
   assert.deepEqual(on({}), [
     "edits",
     "enhance",
@@ -70,6 +72,7 @@ test("the default profile runs all eleven rules", () => {
     "guard",
     "learn",
     "load",
+    "onboard",
     "save",
     "tell",
     "verb",
@@ -87,6 +90,7 @@ test("an unknown profile falls back to standard", () => {
     "guard",
     "learn",
     "load",
+    "onboard",
     "save",
     "tell",
     "verb",
@@ -111,7 +115,7 @@ test("plugin options are used when the environment variable is absent", () => {
       CLAUDE_PLUGIN_OPTION_PROFILE: "minimal",
       AGENTICDADDY_PROFILE: "standard",
     }).length,
-    11
+    12
   );
   assert.deepEqual(on({ CLAUDE_PLUGIN_OPTION_ENABLED: "false" }), []);
   assert.deepEqual(on({ CLAUDE_PLUGIN_OPTION_DISABLED: "load" }), [
@@ -120,6 +124,7 @@ test("plugin options are used when the environment variable is absent", () => {
     "fresh",
     "guard",
     "learn",
+    "onboard",
     "save",
     "tell",
     "verb",
@@ -137,6 +142,7 @@ test("observe runs the standard rules and reports observe mode", () => {
     "guard",
     "learn",
     "load",
+    "onboard",
     "save",
     "tell",
     "verb",
@@ -184,17 +190,19 @@ test("PreCompact runs only learn, and SessionEnd runs save and then learn", () =
   assert.deepEqual(rulesFor("SessionEnd", {}, ["save"]), ["save"]);
 });
 
-// Catches: fresh before enhance, so its line comes first, or fresh missing from the prompt.
-test("a prompt runs who, verb, tell, enhance and fresh, in that order", () => {
+// Catches: fresh before enhance, so its line comes first, onboard missing from the prompt or after
+// fresh, or either one missing.
+test("a prompt runs who, verb, tell, enhance, onboard and fresh, in that order", () => {
   assert.deepEqual(rulesFor("UserPromptSubmit", {}), [
     "who",
     "verb",
     "tell",
     "enhance",
+    "onboard",
     "fresh",
   ]);
   assert.deepEqual(
-    rulesFor("UserPromptSubmit", { AGENTICDADDY_DISABLED: "fresh" }),
+    rulesFor("UserPromptSubmit", { AGENTICDADDY_DISABLED: "fresh,onboard" }),
     ["who", "verb", "tell", "enhance"]
   );
 });
