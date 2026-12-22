@@ -8,9 +8,12 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import type { Env } from "../../hooks/lib/flags.ts";
 import { at } from "../../hooks/lib/read.ts";
@@ -317,4 +320,52 @@ export const createProposal = (
     }
   }
   throw new Error(`no free proposal id for ${p.unit} on ${date}`);
+};
+
+// --- the lock of proposal new ---
+// The limit of open proposals is read and then a proposal is written. Two runs at once could both
+// read four and both write: one lock file, made with wx, makes the two one step. A lock older than
+// LOCK_STALE_MS was left by a run that died, and is taken over. Two runs that find the same stale lock
+// at the same instant can both take it: that needs a crash first, and costs one proposal over five.
+const LOCK = ".new.lock";
+const LOCK_STALE_MS = 30_000;
+const LOCK_WAIT_MS = 5000;
+const LOCK_POLL_MS = 20;
+
+// True when this call made the lock. A stale lock is removed, and the next try can make it.
+const tookLock = (file: string): boolean => {
+  if (madeHere(file, `${process.pid}\n`)) {
+    return true;
+  }
+  try {
+    if (Date.now() - statSync(file).mtimeMs > LOCK_STALE_MS) {
+      rmSync(file, { force: true });
+    }
+  } catch {
+    // removed by its owner between the two calls: the next try sees
+  }
+  return false;
+};
+
+// Runs `work` while this run holds the lock, and removes the lock after it, also when it throws.
+// Null when the lock was not got within LOCK_WAIT_MS: nothing ran.
+export const withNewLock = async <T>(
+  work: () => Promise<T> | T,
+  env: Env = process.env
+): Promise<T | null> => {
+  mkdirSync(proposalsDir(env), { recursive: true });
+  const file = path.join(proposalsDir(env), LOCK);
+  const until = Date.now() + LOCK_WAIT_MS;
+  while (!tookLock(file)) {
+    if (Date.now() > until) {
+      return null;
+    }
+    // oxlint-disable-next-line no-await-in-loop -- waits for the other run, one try at a time
+    await sleep(LOCK_POLL_MS);
+  }
+  try {
+    return await work();
+  } finally {
+    rmSync(file, { force: true });
+  }
 };
