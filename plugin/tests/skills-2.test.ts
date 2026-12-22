@@ -51,8 +51,8 @@ const repoWithManifest = () => {
   return cwd;
 };
 
-// Catches: a model that needs a permission question to keep the map, or to list what git tracks and
-// read the commit for it, and a script left behind that nothing runs.
+// Catches: a model that needs a permission question to keep the map, to list what git tracks and
+// read the commit for it, or to see what changed since, and a script left behind that nothing runs.
 test("index: the skill looks with ad.ts index, saves with ad.ts index save, and may run both and the git it names without a question", () => {
   assert.equal(LOOK.trim(), "ad.ts index");
   assert.match(skillText("index/SKILL.md"), /`ad\.ts index save`/u);
@@ -63,6 +63,7 @@ test("index: the skill looks with ad.ts index, saves with ad.ts index save, and 
     "Bash(ad.ts index:*)",
     "Bash(git ls-files:*)",
     "Bash(git rev-parse:*)",
+    "Bash(git diff:*)",
   ]) {
     assert.ok(allowed.includes(tool), `${tool} in ${allowed.join(", ")}`);
   }
