@@ -9,6 +9,15 @@ import { MASK, mask, maskCommand } from "./mask.ts";
 import { at, isRecord, textAt } from "./read.ts";
 import type { UnknownRecord } from "./read.ts";
 
+// A character beyond U+FFFF is two UTF-16 units. A cut between them keeps half of it, so a start
+// that would end inside one ends before it, and an end that would start inside one starts after it.
+const isPairAt = (text: string, index: number): boolean =>
+  (text.codePointAt(index) ?? 0) > 0xff_ff;
+const headOf = (text: string, end: number): string =>
+  text.slice(0, isPairAt(text, end - 1) ? end - 1 : end);
+const tailOf = (text: string, start: number): string =>
+  text.slice(isPairAt(text, start - 1) ? start + 1 : start);
+
 const MAX_PROMPTS = 30;
 const PROMPT_LENGTH = 200;
 // Text the harness puts in a user record that nobody typed.
@@ -175,7 +184,7 @@ const note = (result: TranscriptSummary, line: string): void => {
     const text = typedText(content);
     // Masked whole, then cut: a cut can take away the part the masker knows a secret by.
     if (text && result.prompts.length < MAX_PROMPTS) {
-      result.prompts.push(mask(text).slice(0, PROMPT_LENGTH));
+      result.prompts.push(headOf(mask(text), PROMPT_LENGTH));
     }
   } else if (record.type === "assistant" && Array.isArray(content)) {
     noteAssistant(result, content);
@@ -304,7 +313,7 @@ const fit = (text: string, limit: number): string => {
     return text;
   }
   const head = Math.ceil(limit * HEAD_SHARE);
-  return `${text.slice(0, head)} [… ${(text.length - limit).toLocaleString("en-US")} characters left out …] ${text.slice(text.length - (limit - head))}`;
+  return `${headOf(text, head)} [… ${(text.length - limit).toLocaleString("en-US")} characters left out …] ${tailOf(text, text.length - (limit - head))}`;
 };
 
 const resultText = (content: unknown): string => {
@@ -544,7 +553,7 @@ export const digest = (
   // One entry longer than the whole digest: its start is kept.
   const isOneTooLong = first === texts.length && texts.length > 0;
   const text = isOneTooLong
-    ? (texts.at(-1) ?? "").slice(0, total)
+    ? headOf(texts.at(-1) ?? "", total)
     : texts.slice(first).join("");
   const dropped = isOneTooLong ? texts.length - 1 : first;
   return {
