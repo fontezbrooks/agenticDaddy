@@ -12,6 +12,7 @@
 // and a person who has moved on is never stopped.
 import { readFileSync } from "node:fs";
 
+import { writeSignal } from "../lib/ledger.ts";
 import { mask } from "../lib/mask.ts";
 import { plansFor, isStale, setFront } from "../lib/plans.ts";
 import type { PlanSummary } from "../lib/plans.ts";
@@ -45,22 +46,21 @@ const SLASH_COMMAND = /^\/(?<name>[\w:.-]+)(?:\s|$)/u;
 const HELD =
   "agenticDaddy: the /ad:brainstorm goes on. An answer, a fact or a wish is input for the thinking and no order to build, however small the change is. Take it in, change no file with any tool or shell command, and end with the Landed, Open and Next block. Only when this message itself says to make the change now, or turns to other work, is the brainstorm over: then do what it says.";
 
-// The draft a bare /ad:implement approves: the newest for this worktree, unless it is stale, or
-// large with nobody here.
-const waitingDraft = (
-  cwd: unknown,
-  isAttended: boolean
-): PlanSummary | null => {
-  // An event with no cwd approves nothing: the plans are found by the project's name.
+// The newest draft for this worktree, or null. An event with no cwd finds none: the plans are
+// found by the project's name.
+const newestDraft = (cwd: unknown): PlanSummary | null => {
   const folder = textOf(cwd, "cwd");
   const worktree = gitInfo(folder)?.root ?? folder;
-  const draft = plansFor(project(folder), worktree).find(
-    (plan) => plan.status === "draft"
+  return (
+    plansFor(project(folder), worktree).find(
+      (plan) => plan.status === "draft"
+    ) ?? null
   );
-  return draft && !isStale(draft) && (isAttended || draft.size !== "large")
-    ? draft
-    : null;
 };
+
+// A bare /ad:implement approves the newest draft, unless it is stale, or large with nobody here.
+const isApprovable = (draft: PlanSummary, isAttended: boolean): boolean =>
+  !isStale(draft) && (isAttended || draft.size !== "large");
 
 const typedCommand = (prompt: unknown): string | undefined =>
   typedByPerson(prompt).match(SLASH_COMMAND)?.groups?.name;
@@ -194,10 +194,13 @@ const verb: RuleRun = (input, { event, env }) => {
   const isAttended = (state.kind ?? kind(env)) === "attended";
   const { isSwitched, job } = switchOf(entry.verb, args);
   // /ad:implement --merge is still the bare command: it approves the plan that waits.
-  const draft =
-    entry.verb === "implement" && job.trim() === ""
-      ? waitingDraft(at(input, "cwd"), isAttended)
-      : null;
+  const cwd = at(input, "cwd");
+  const newest =
+    entry.verb === "implement" && job.trim() === "" ? newestDraft(cwd) : null;
+  const draft = newest && isApprovable(newest, isAttended) ? newest : null;
+  if (newest && isStale(newest)) {
+    writeSignal(session, cwd, { event: "plan-stale", plan: newest.file }, env);
+  }
   if (draft) {
     // Changes the status and approved lines of the front matter, and nothing else.
     writeAtomic(
@@ -206,6 +209,12 @@ const verb: RuleRun = (input, { event, env }) => {
         status: "approved",
         approved: `${typedAt}, by: typed`,
       })
+    );
+    writeSignal(
+      session,
+      cwd,
+      { event: "plan-approved", plan: draft.file, reason: "typed" },
+      env
     );
     approved = draft.file;
   }
