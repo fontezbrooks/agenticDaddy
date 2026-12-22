@@ -103,6 +103,29 @@ test("F9: no mark from exit 1, gh pr view, || true, ; echo, --auto, -R, a cd bef
   assert.equal(ran("gh pr merge 41", { cwd: tmp() }), null);
 });
 
+// Catches: a cd or pushd missed when a redirection stands in front of it, so a merge in another
+// folder marks this repository's map due; or a redirection on a command that is no move read as one.
+test("F9: a cd or pushd behind leading redirections is a move before the merge; a redirection alone is not", () => {
+  for (const command of [
+    "2>/dev/null cd /elsewhere && gh pr merge 5",
+    ">/dev/null pushd /x && gh pr merge 5",
+    "2> /dev/null cd /elsewhere && gh pr merge 5",
+  ]) {
+    assert.equal(ran(command), null, command);
+  }
+  for (const command of [
+    "gh pr merge 5",
+    "echo 2>/dev/null && gh pr merge 5",
+    "echo > cd && gh pr merge 5",
+  ]) {
+    assert.match(
+      must(ran(command), command),
+      / pull request 5 merged\n$/u,
+      command
+    );
+  }
+});
+
 // origin's default branch at `commit`, as a fetch or a pull leaves it.
 const originAt = (cwd: string, commit: string): void => {
   git(cwd, "update-ref", "refs/remotes/origin/main", commit);
