@@ -238,6 +238,15 @@ const commandsOf = (text: string | null): Set<string> =>
     })
   );
 
+// A quoted part, closed or running to the end, as parts() reads it.
+const QUOTED = /'[^']*'?|"[^"]*"?/gu;
+// Outside quotes: a ( or ), or a { or } that stands as a word.
+const GROUPING = /[()]|(?:^|[\s;&|])[{}](?=[\s;&|]|$)/u;
+
+// Shell grouping: the gate can't read inside a group, and `(! false)` exits 0 although false failed.
+const isGrouped = (command: string): boolean =>
+  GROUPING.test(command.replaceAll(QUOTED, "''"));
+
 // One command with nothing after it: a trailing & sends it to the background, and its exit proves nothing.
 const standsAlone = (command: string): boolean => {
   const all = parts(command);
@@ -261,6 +270,9 @@ const factsProblem = (p: Proposal, env: Env): string => {
     const command = line.match(BACKTICKS)?.groups?.command?.trim() ?? "";
     if (command === "") {
       return "a new line names no check in backticks";
+    }
+    if (isGrouped(command)) {
+      return "a new check uses shell grouping, ( ) or { }: the gate can't read what runs inside a group";
     }
     if (!standsAlone(command)) {
       return "a new check is not a command that stands alone: no pipe, ;, &, &&, || or !";

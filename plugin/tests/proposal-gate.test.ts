@@ -449,6 +449,46 @@ test("gate check 4: a fact that drops a named check, or adds one that is piped o
   }
 });
 
+// Catches: a gate that lets a grouped check through, whose exit hides the check inside it:
+// `(! false)` exits 0 although false failed.
+test("gate check 4: a new check that uses shell grouping fails, and the reason names grouping", () => {
+  const evidence = ["s1", "s2", "s3"].map((session) => line({ session }));
+  for (const check of [
+    "(! false)",
+    "(! npm test)",
+    "{ ! false; }",
+    "(npm test)",
+    "f() ( false )",
+  ]) {
+    const at = place();
+    const { id, r } = gated(at, {
+      unit: "facts",
+      target: "ad/facts/checks",
+      after: `- \`${check}\`\n`,
+      evidence,
+    });
+    failsAt(at, id, r, 4, "baseline", /shell grouping/u);
+  }
+});
+
+// Catches: a grouping test that counts a ( or { inside quotes, which the shell reads as text.
+test("gate check 4: a ( or { inside quotes is not grouping, and the check passes", () => {
+  const evidence = ["s1", "s2", "s3"].map((session) => line({ session }));
+  for (const check of [
+    "npm test -- --test-name-pattern '(! false)'",
+    'npm test -- --test-name-pattern "{ a }"',
+  ]) {
+    const at = place();
+    const { id, r } = gated(at, {
+      unit: "facts",
+      target: "ad/facts/checks",
+      after: `- \`${check}\` passed 3 times\n`,
+      evidence,
+    });
+    passes(at, id, r);
+  }
+});
+
 // Catches: a lens proposal kept with no baseline to compare it against (planted documents, increment 7).
 test("gate check 4: a lens proposal passes checks 1 to 3 and fails at its baseline", () => {
   const at = place();
