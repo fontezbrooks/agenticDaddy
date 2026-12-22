@@ -757,26 +757,31 @@ test("the digest indents every line of a field that holds characters beyond U+FF
   assert.equal(d.text.isWellFormed(), true);
 });
 
-// A fault of today, found by step 10 and left for its own pull request (D9 of the port spec): the
-// cut counts UTF-16 units, so a cut that falls inside an emoji keeps half of it.
-test(
-  "the cut of a prompt and of a digest field never keeps half of a character beyond U+FFFF",
-  {
-    todo: "a cut keeps half of a character beyond U+FFFF (found in step 10, fixed in its own pull request)",
-  },
-  () => {
-    const file = write(
-      path.join(tmp(), "transcript.jsonl"),
-      `${userLine(`a${UNICORN.repeat(300)}`)}\n`
-    );
+// Catches: a cut that counts UTF-16 units and keeps half of an emoji: the 200 characters of a typed
+// prompt, the start and the end a long field keeps, and the start of one entry longer than the
+// whole digest (found in step 10, D9 of the port spec).
+test("the cut of a prompt and of a digest field never keeps half of a character beyond U+FFFF", () => {
+  const file = write(
+    path.join(tmp(), "transcript.jsonl"),
+    `${userLine(`a${UNICORN.repeat(300)}`)}\n`
+  );
+  assert.equal(
+    must(readTranscript(file).prompts[0], "the prompt").isWellFormed(),
+    true
+  );
+  const records = [
+    call("a", "Read", { file_path: "f" }),
+    result("a", `a${UNICORN.repeat(30_000)}b`),
+  ];
+  const d = digest(records);
+  assert.equal(d.leftOut.fields, 1, "the field was cut");
+  assert.equal(d.text.isWellFormed(), true, "a cut field");
+  // an odd and an even place for the end of one entry that is longer than the whole digest
+  for (const total of [40, 41, 42, 43]) {
     assert.equal(
-      must(readTranscript(file).prompts[0], "the prompt").isWellFormed(),
-      true
+      digest(records, { total }).text.isWellFormed(),
+      true,
+      `one entry cut at ${total}`
     );
-    const d = digest([
-      call("a", "Read", { file_path: "f" }),
-      result("a", `a${UNICORN.repeat(30_000)}`),
-    ]);
-    assert.equal(d.text.isWellFormed(), true);
   }
-);
+});
