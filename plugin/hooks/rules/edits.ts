@@ -137,10 +137,15 @@ const INSTALL_WORDS: ReadonlySet<string | undefined> = new Set([
 const runsAd = (all: readonly string[]): boolean =>
   all.some((word) => /(?:^|\/)ad\.(?:ts|mjs)$/u.test(word));
 
+// The words of what a segment runs, read past timeout, env, sudo and the other wrappers in front
+// (lib/shell.ts): "timeout 60 npm test" is judged as "npm test". Empty when the wrapper runs no
+// command, as command -v does.
+const runWords = (text: string): readonly string[] => commandOf(text).words;
+
 const isCheckSegment = (text: string): boolean => {
-  const all = words(text);
+  const all = runWords(text);
   const [first, second] = all;
-  if (runsAd(all)) {
+  if (all.length === 0 || runsAd(all)) {
     return false;
   }
   // negated: exit 0 means the check failed
@@ -159,7 +164,7 @@ const isCheckSegment = (text: string): boolean => {
 // A segment that is a check: by its words, or because it holds one of the project's own check commands.
 const isCheckPart = (text: string, own: readonly string[]): boolean =>
   isCheckSegment(text) ||
-  (!runsAd(words(text)) && own.some((pattern) => text.includes(pattern)));
+  (!runsAd(runWords(text)) && own.some((pattern) => text.includes(pattern)));
 
 const isCheck = (command: string, cwd: unknown): boolean =>
   projectChecks(cwd).some((pattern) => command.includes(pattern)) ||
