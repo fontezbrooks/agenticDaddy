@@ -92,10 +92,22 @@ On 17 December 2026 it runs on my Mac in the `observe` profile, `ad.ts doctor` t
 | Change it for one session | `AGENTICDADDY_PROFILE=minimal claude` |
 | Switch one part off for one session | `AGENTICDADDY_DISABLED=enhance,learn claude` |
 | Switch all of it off for one session | `AGENTICDADDY=off claude` |
+| Let guard stop an agent's merge of a pull request | `/plugin configure ad@agenticdaddy` and set the merge rule to `deny`, or `AGENTICDADDY_MERGE=deny claude` |
+| Switch the merge rule off for one automation | `AGENTICDADDY_DISABLED=merge` where that automation starts Claude Code |
 | Switch all of it off for good | `/plugin disable ad@agenticdaddy` |
 | Remove it | `/plugin uninstall ad@agenticdaddy` |
 
-The parts are `load`, `guard`, `edits`, `verify`, `save`, `verb`, `learn`, `tell`, `enhance`, `who`, `fresh` and `onboard`. In every profile a plan's own checks go through the `guard` rules.
+The parts are `load`, `guard`, `edits`, `verify`, `save`, `verb`, `learn`, `tell`, `enhance`, `who`, `fresh` and `onboard`, and `merge` for the merge rule of `guard` alone. The merge rule only writes down what it would deny, in every profile, until it is set to `deny`; in `observe` it only writes down. In every profile a plan's own checks go through the `guard` rules, and a check that merges a pull request is refused.
+
+**What the merge rule can't read.** It reads the command line as text. `deny` is a guard rail against a careless agent, not a lock: an agent that sets out to hide a merge gets past it. It does not see a merge:
+
+- in a string that another program runs: `bash -c '…'`, `sh -c`, `eval`, `ssh host …`
+- in a script, a `Makefile` or a `package.json` script that the command starts
+- through a gh alias, or a program name with a backslash in it (`\gh`)
+- in a variable used as the command (`$cmd`), or a GraphQL query read from a file, standard input or a variable (`-F query=@q.graphql`, `--input`, `-f query="$q"`)
+- in a process substitution `<( … )`, after `>|`, or after a `case` label (`case x in x) gh pr merge 70;; esac`)
+- after an escaped double quote inside a double-quoted string (`printf '%s\n' "say \"don't\""; gh pr merge 70`): the rule ends the string at `\"`, and the apostrophe then hides the rest
+- through an MCP tool, another API client, or the GitHub website
 
 After removing it, your files are still there: `~/.claude/agenticdaddy/` (records, plans, repo maps, briefs, logs), the learned skills in `~/.claude/skills/learned-*`, and the memories in `.serena/memories/ad/` or `~/.serena/memories/global/ad/`.
 
@@ -120,6 +132,7 @@ It changes nothing and calls no model.
 | `/ad:implement` | Approves the waiting plan and runs it, task by task | Yes |
 | `/ad:implement <job>` | Does this job now. A waiting plan is left alone | Yes |
 | `/ad:task <job>` | One job from start to finish: five questions first, then plan, change, test, proof | Yes |
+| `/ad:task --merge <job>` | The same, and the job may merge its own pull request once: it commits, pushes, opens the pull request, looks after it with `/ad:pr` and merges it when it is ready. Only as the first word of a command you type. `/ad:implement --merge` does the same for the waiting plan | Yes, and merges once |
 | `/ad:index` | Reads a short map of the repo, and makes one when there is none or it is stale. The map is kept outside the repo. The first prompt in a repo with no map asks Claude to make one | No |
 | `/ad:brief <job>` | Writes the whole assignment for an agent that knows nothing: what was asked, context, steps, requirements, harness, limits and report. It starts no agent. The file is kept outside the repo, unless you name a place | No |
 | `/ad:brief check <brief> <report>` | Goes through the assignment step by step and looks at the result itself. Ends with a message for the same agent, holding only what is missing, and the questions for you | No |
@@ -140,7 +153,7 @@ Only you can start `git`, `save` and `rules`. Claude may start the others when t
 | Part | What it does |
 | --- | --- |
 | **Session start** | Shows the last session, the handoff of this branch and an open plan. |
-| **Guard** | Stops dangerous commands: a forced push to `main`, `git reset --hard` with unsaved work, `rm -rf` outside the project, skipping commit hooks, AI attribution in a commit. |
+| **Guard** | Stops dangerous commands: a forced push to `main`, `git reset --hard` with unsaved work, `rm -rf` outside the project, skipping commit hooks, AI attribution in a commit. Its merge rule reads every merge of a pull request (`gh pr merge`, and a merge through `gh api`): it only writes down the ones it would deny, until you set it to `deny`. Then an agent's merge is stopped, unless you typed `/ad:task --merge` or `/ad:implement --merge` as the first prompt of that job: one merge passes, in that turn. |
 | **End of a turn** | Asks Claude once to run the checks, when code changed and nothing was checked. |
 | **Prompt enhancer** | Turns a vague request into a full one, and shows it to you ([more](docs/prompt-enhancer.md)). |
 | **Learning** | Turns what a session found into a skill. This is the one part that costs extra: at most $20 a month. Learning stops for the rest of a calendar month before it passes $20 ([more](docs/learning.md)). |
