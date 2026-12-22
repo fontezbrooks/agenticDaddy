@@ -7,8 +7,8 @@
 // merges counts. Nothing here starts a process. Not read, as README's "What the merge rule can't
 // read" lists: bash -c, sh -c, eval, ssh; a script, Makefile or package.json script; a gh alias or
 // \gh; a variable as the command; a GraphQL query read from a file, standard input or a variable; a
-// process substitution <( ), or after >|; an MCP tool, another API client, the website. The threat
-// is a careless model, not one that hides what it does.
+// process substitution <( ), after >| or after a case label; an MCP tool, another API client, the
+// website. The threat is a careless model, not one that hides what it does.
 import { commandOf, parts, programName } from "./shell.ts";
 
 // gh pr merge: the options that take the next word. -R names the repository, also before `merge`.
