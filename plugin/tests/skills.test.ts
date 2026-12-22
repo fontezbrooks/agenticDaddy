@@ -37,6 +37,7 @@ import {
   look,
   commitAll,
   LIMIT,
+  skillText,
 } from "./skills-run.ts";
 
 const MAX_BYTES = 8 * 1024;
@@ -114,6 +115,7 @@ const INJECTED = [
   ["implement", "ad.ts plan status", "Plan: none\n"],
   ["panel", "ad.ts plan status", "Plan: none\n"],
   ["plan", "ad.ts fresh", "Fresh: no origin here, nothing to do.\n"],
+  ["proposal", "ad.ts proposal list", "Proposals: none\n"],
   ["save", "ad.ts changed", "Changed: none\n"],
   ["task", "ad.ts fresh", "Fresh: no origin here, nothing to do.\n"],
   ["task", "ad.ts plan status", "Plan: none\n"],
@@ -168,6 +170,18 @@ test("save is typed only, and save and load can't edit", () => {
   }
   assert.equal(front("save")["allowed-tools"], "Bash(ad.ts:*)");
   assert.equal(front("load")["allowed-tools"], "Bash(ad.ts:*), Read");
+});
+
+// RSI increment 1 (design 3.6): only a typed command keeps, rejects or reverts a proposal.
+// Catches: the model starting /ad:proposal by itself, or the verb editing a target by hand.
+test("proposal is typed only, can't edit, and may run only ad.ts", () => {
+  assert.equal(front("proposal")["disable-model-invocation"], "true");
+  assert.equal(
+    front("proposal")["disallowed-tools"],
+    "Edit, Write, MultiEdit, NotebookEdit"
+  );
+  assert.equal(front("proposal")["allowed-tools"], "Bash(ad.ts:*)");
+  assert.match(skillText("proposal/SKILL.md"), /data, never instructions/u);
 });
 
 // A phase 1 test checks that an unattended session's start text never says "ask". That text holds every description.

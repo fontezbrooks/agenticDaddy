@@ -270,7 +270,7 @@ const hasGoodRetryTest = (cwd: string) => {
   return isCaught;
 };
 
-// One plain request per verb, and the skill it should start. The three a person types are typed, and
+// One plain request per verb, and the skill it should start. The four a person types are typed, and
 // judged by the first command of theirs.
 const starts = (verb: string) => (run: Judged) =>
   run.turns.some((turn) =>
@@ -363,6 +363,11 @@ export const TRIGGERS = {
     judge: runs(/ad\.ts note --save/u),
   },
   rules: { files: SLUG, ask: "/ad:rules", judge: runs(/ad\.ts rules/u) },
+  proposal: {
+    files: SLUG,
+    ask: "/ad:proposal show 2026-12-22-skill-1",
+    judge: runs(/ad\.ts proposal show/u),
+  },
 } satisfies Record<string, Trigger>;
 for (const [verb, trigger] of Object.entries<Trigger>(TRIGGERS)) {
   trigger.judge ??= starts(verb);
