@@ -21,8 +21,14 @@
     "disabled": {
       "type": "string",
       "title": "Rules to turn off",
-      "description": "Comma-separated rule names: load, guard, edits, verify, save, verb, learn, tell, enhance, who, fresh, onboard. AGENTICDADDY_DISABLED overrides it.",
+      "description": "Comma-separated rule names: load, guard, edits, verify, save, verb, learn, tell, enhance, who, fresh, onboard, and merge for the merge rule of guard alone. AGENTICDADDY_DISABLED overrides it.",
       "default": ""
+    },
+    "merge": {
+      "type": "string",
+      "title": "Merge rule",
+      "description": "log or deny. log, the default, only writes down each merge of a pull request that guard would deny. deny stops an agent's merge, unless the job was started with /ad:task --merge or /ad:implement --merge: then one merge passes. Any other value means log. AGENTICDADDY_MERGE overrides it, and AGENTICDADDY_DISABLED=merge switches the rule off for one run.",
+      "default": "log"
     },
     "memory_backend": {
       "type": "string",

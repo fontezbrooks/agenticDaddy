@@ -2,7 +2,8 @@
 // behind it (the option reaches a hook as CLAUDE_PLUGIN_OPTION_<NAME>, as in ecc's hook-flags.js).
 //   AGENTICDADDY=off                          everything off
 //   AGENTICDADDY_PROFILE=minimal|standard|observe   default standard
-//   AGENTICDADDY_DISABLED=<id,id>             single rules off
+//   AGENTICDADDY_DISABLED=<id,id>             single rules off; merge is the merge rule of guard
+//   AGENTICDADDY_MERGE=log|deny               the merge rule only logs (default) or denies
 
 export type Env = Readonly<Record<string, string | undefined>>;
 export type Rule =
@@ -66,6 +67,17 @@ export const profile = (env: Env = process.env): Profile => {
 // observe: the standard rules run, but guard, verify and enhance only log what they would have done.
 export const isObserve = (env: Env = process.env): boolean =>
   profile(env) === "observe";
+
+export type MergeMode = "log" | "deny";
+
+// The merge rule of guard (design 7.1, decision 9). It denies only when a person set deny where
+// Claude Code starts, or in the plugin option. Anything else only writes down what it would deny.
+export const mergeMode = (env: Env = process.env): MergeMode =>
+  String(setting(env, "AGENTICDADDY_MERGE", "CLAUDE_PLUGIN_OPTION_MERGE") ?? "")
+    .trim()
+    .toLowerCase() === "deny"
+    ? "deny"
+    : "log";
 
 const isOff = (env: Env): boolean => {
   const raw = String(

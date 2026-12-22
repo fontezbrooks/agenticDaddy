@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs";
 import { mask } from "../lib/mask.ts";
 import { plansFor, isStale, setFront } from "../lib/plans.ts";
 import type { PlanSummary } from "../lib/plans.ts";
-import { typedByPerson, writerOf } from "../lib/prompt.ts";
+import { isWorkerBrief, typedByPerson, writerOf } from "../lib/prompt.ts";
 import { at, textAt, textOf } from "../lib/read.ts";
 import {
   read,
@@ -25,6 +25,7 @@ import {
   kind,
   writeAtomic,
 } from "../lib/state.ts";
+import type { SessionState } from "../lib/state.ts";
 import type {
   HookEvent,
   HookInput,
@@ -36,6 +37,10 @@ const PREFIX = "ad:";
 const ARGS_LENGTH = 200;
 const BRAINSTORM = "brainstorm";
 const TASK = "task";
+// The merge switch (design 7.1, decision 9): the first word after one of these verbs.
+const MERGE_WORD = "--merge";
+const SWITCH_VERBS: ReadonlySet<string> = new Set([TASK, "implement"]);
+const FIRST_WORD = /^\s*(?<word>\S+)(?<rest>[\s\S]*)$/u;
 const SLASH_COMMAND = /^\/(?<name>[\w:.-]+)(?:\s|$)/u;
 const HELD =
   "agenticDaddy: the /ad:brainstorm goes on. An answer, a fact or a wish is input for the thinking and no order to build, however small the change is. Take it in, change no file with any tool or shell command, and end with the Landed, Open and Next block. Only when this message itself says to make the change now, or turns to other work, is the brainstorm over: then do what it says.";
@@ -73,23 +78,73 @@ const turnOf = (input: HookInput): string | null => {
 // PreToolUse is needed too: a message sent before Escape starts the next turn with no prompt event.
 // Without the two ids a running turn and an interrupted one look the same. Then a typed message ends
 // the grant: asking once too often is better than approving once too often.
+const isOtherTurn = (
+  input: HookInput,
+  event: HookEvent,
+  turn: string | null,
+  isOwnCommand: (name: string | undefined) => boolean
+): boolean => {
+  const id = at(input, "prompt_id");
+  return id && turn
+    ? id !== turn
+    : event === "UserPromptSubmit" &&
+        writerOf(input) === "person" &&
+        !isOwnCommand(typedCommand(at(input, "prompt")));
+};
+
+const isSwitchCommand = (name: string | undefined): boolean =>
+  name !== undefined &&
+  name.startsWith(PREFIX) &&
+  SWITCH_VERBS.has(name.slice(PREFIX.length));
+
+// The merge grant ends like the task grant. A prompt of its own turn that an automation wrote, or
+// the brief of a worker, ends it too: the event of the typed command can come before the prompt's.
+const isMergeGrantOver = (
+  input: HookInput,
+  event: HookEvent,
+  turn: string | null
+): boolean =>
+  isOtherTurn(input, event, turn, isSwitchCommand) ||
+  (event === "UserPromptSubmit" &&
+    (writerOf(input) === "automation" || isWorkerBrief(input)));
+
 const endOldGrant = (input: HookInput, event: HookEvent): void => {
   const session = at(input, "session_id");
-  const { taskGrant, taskTurn } = read(session);
-  if (!taskGrant) {
-    return;
-  }
-  const id = at(input, "prompt_id");
-  const isOld =
-    id && taskTurn
-      ? id !== taskTurn
-      : event === "UserPromptSubmit" &&
-        writerOf(input) === "person" &&
-        typedCommand(at(input, "prompt")) !== PREFIX + TASK;
-  if (isOld) {
-    update(session, (s) => ({ ...s, taskGrant: null }));
+  const { taskGrant, taskTurn, mergeGrant } = read(session);
+  const isTaskOver =
+    Boolean(taskGrant) &&
+    isOtherTurn(input, event, taskTurn, (name) => name === PREFIX + TASK);
+  const isMergeOver =
+    mergeGrant !== null && isMergeGrantOver(input, event, mergeGrant.turn);
+  if (isTaskOver || isMergeOver) {
+    update(session, (s) => ({
+      ...s,
+      taskGrant: isTaskOver ? null : s.taskGrant,
+      mergeGrant: isMergeOver ? null : s.mergeGrant,
+    }));
   }
 };
+
+// The words of a typed command split at its switch: whether --merge is the first word, and the rest.
+const switchOf = (
+  verb: string,
+  args: string
+): { isSwitched: boolean; job: string } => {
+  const found = args.match(FIRST_WORD)?.groups;
+  const isSwitched = SWITCH_VERBS.has(verb) && found?.word === MERGE_WORD;
+  return { isSwitched, job: isSwitched ? (found?.rest ?? "") : args };
+};
+
+// A person typed the switch: in a session a person is in, in a prompt a person wrote, and not in a
+// turn the who rule already gave to an automation.
+const mayGrantMerge = (
+  input: HookInput,
+  state: SessionState,
+  isAttended: boolean
+): boolean =>
+  isAttended &&
+  writerOf(input) === "person" &&
+  !(state.isAutomation && state.turn === turnOf(input));
 
 const onPrompt = (input: HookInput, event: HookEvent): RuleOutput => {
   const session = at(input, "session_id");
@@ -133,11 +188,14 @@ const verb: RuleRun = (input, { event, env }) => {
   };
 
   let approved: string | null = null;
+  const state = read(session);
   // What the environment says, not sessionKind(): this can run before the who rule sees the prompt,
   // and a command typed in an automation's chat is the first sign of a person there.
-  const isAttended = (read(session).kind ?? kind(env)) === "attended";
+  const isAttended = (state.kind ?? kind(env)) === "attended";
+  const { isSwitched, job } = switchOf(entry.verb, args);
+  // /ad:implement --merge is still the bare command: it approves the plan that waits.
   const draft =
-    entry.verb === "implement" && args.trim() === ""
+    entry.verb === "implement" && job.trim() === ""
       ? waitingDraft(at(input, "cwd"), isAttended)
       : null;
   if (draft) {
@@ -155,11 +213,17 @@ const verb: RuleRun = (input, { event, env }) => {
   // the grant up, any other typed verb removes it, and so do the end of the turn (save) and the
   // first event of another turn (endOldGrant).
   const taskGrant = entry.verb === TASK ? typedAt : null;
+  // The merge grant: set by the switch alone, and removed by every other typed /ad: command.
+  const mergeGrant =
+    isSwitched && mayGrantMerge(input, state, isAttended)
+      ? { at: typedAt, turn: turnOf(input) }
+      : null;
   update(session, (s) => ({
     ...s,
     verbs: [...s.verbs, entry],
     activePlan: approved ?? s.activePlan,
     taskGrant,
+    mergeGrant,
     taskTurn: turnOf(input),
     isBrainstorming: entry.verb === BRAINSTORM,
   }));
