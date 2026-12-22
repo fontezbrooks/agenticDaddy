@@ -382,6 +382,39 @@ test("a merge inside an if, a subshell or a substitution is denied, and refused 
   }
 });
 
+// Found on 86ed9ed by Codex: a comment with an apostrophe, and gh api -iX PUT.
+test("a merge after a comment with an apostrophe, or with -X in an option group, is denied and refused in a check", () => {
+  for (const command of [
+    "# Merge the PR's commits\ngh pr merge 70 --squash",
+    "gh api -iX PUT repos/o/r/pulls/5/merge",
+  ]) {
+    assert.equal(guard(tmp(), command, DENY).allowed, false, command);
+    assert.match(
+      String(reasonToRefuseCheck(command, repo, { HOME: tmp() })),
+      /merges a pull request/u,
+      command
+    );
+  }
+});
+
+test("a forced push after a comment with an apostrophe is denied", () => {
+  const { allowed } = guard(
+    tmp(),
+    "# push it's work\ngit push --force origin main"
+  );
+  assert.equal(allowed, false);
+});
+
+test("a # the shell does not read as a comment hides nothing after it", () => {
+  for (const command of [
+    "echo \\ # ; git push --force origin main",
+    "echo foo\\\n# ; git push --force origin main",
+    "echo \\\\\ngit push --force origin main",
+  ]) {
+    assert.equal(guard(tmp(), command).allowed, false, JSON.stringify(command));
+  }
+});
+
 test("a forced push split over lines with a backslash is denied as on one line", () => {
   const { allowed, reason } = guard(
     tmp(),

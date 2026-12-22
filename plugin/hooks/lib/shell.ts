@@ -24,8 +24,38 @@ const separatorOf = (ch: string, isDoubled: boolean): Separator => {
   return ch === ";" ? ";" : "\n";
 };
 
-// Split on ; && || | & and newlines, outside quotes: [{ text, separator }], where `separator`
-// is the one that follows the segment ('' for the last). Lenient: an unclosed quote runs to the end.
+// A # that starts a word outside quotes starts a comment, which runs to the end of the line.
+const WORD_START = /[\s;|&()]/u;
+// Whether the character at i is escaped: an odd number of backslashes stands before it.
+const isEscaped = (command: string, i: number): boolean => {
+  let count = 0;
+  for (let j = i - 1; j >= 0 && command[j] === "\\"; j -= 1) {
+    count += 1;
+  }
+  return count % 2 === 1;
+};
+
+// A # after an escaped space or a joined line is part of a word, so it is no comment here. When
+// unsure, read the rest: a comment taken for a command costs less than a command taken for one.
+const isComment = (command: string, i: number): boolean => {
+  if (command[i] !== "#") {
+    return false;
+  }
+  return (
+    i === 0 ||
+    (WORD_START.test(command.charAt(i - 1)) && !isEscaped(command, i - 1))
+  );
+};
+
+// The index of the newline that ends the comment at i, or the length of the command.
+const endOfComment = (command: string, i: number): number => {
+  const end = command.indexOf("\n", i);
+  return end === -1 ? command.length : end;
+};
+
+// Split on ; && || | & and newlines, outside quotes and comments: [{ text, separator }], where
+// `separator` is the one that follows the segment ('' for the last). Lenient: an unclosed quote runs
+// to the end. A comment is left out, so a quote in it opens nothing.
 export const parts = (command: string): Part[] => {
   const out: Part[] = [];
   let current = "";
@@ -33,13 +63,20 @@ export const parts = (command: string): Part[] => {
   for (let i = 0; i < command.length; i += 1) {
     const ch = command.charAt(i);
     // A backslash at the end of a line joins it to the next, also in double quotes: the shell drops both.
-    if (ch === "\\" && command[i + 1] === "\n" && quote !== "'") {
+    if (
+      ch === "\\" &&
+      command[i + 1] === "\n" &&
+      quote !== "'" &&
+      !isEscaped(command, i)
+    ) {
       i += 1;
     } else if (quote) {
       if (ch === quote) {
         quote = null;
       }
       current += ch;
+    } else if (isComment(command, i)) {
+      i = endOfComment(command, i) - 1;
     } else if (ch === '"' || ch === "'") {
       quote = ch;
       current += ch;

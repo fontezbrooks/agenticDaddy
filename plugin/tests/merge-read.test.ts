@@ -148,6 +148,39 @@ test("the shell's own words around no merge count nothing", () => {
   }
 });
 
+// Found on 86ed9ed by Codex: an apostrophe in a comment opened a quote, and an option group hid -X.
+test("a comment is no command, and a quote in it hides nothing after it", () => {
+  for (const command of [
+    "# Merge the PR's commits\ngh pr merge 70 --squash",
+    "gh pr merge 70 # it's ready",
+    "echo a#b; gh pr merge 1",
+    "git commit -m 'fix #12' && gh pr merge 1",
+  ]) {
+    assert.equal(mergesIn(command), 1, JSON.stringify(command));
+  }
+  for (const command of ["echo hi # gh pr merge 70", "# gh pr merge 70"]) {
+    assert.equal(mergesIn(command), 0, JSON.stringify(command));
+  }
+});
+
+test("gh api reads a group of short options as gh does", () => {
+  for (const command of [
+    "gh api -iX PUT repos/o/r/pulls/5/merge",
+    "gh api -iXPUT repos/o/r/pulls/5/merge",
+    "gh api -X=PUT repos/o/r/pulls/5/merge",
+    "gh api -if commit_title=x repos/o/r/pulls/5/merge",
+  ]) {
+    assert.equal(mergesIn(command), 1, command);
+  }
+  for (const command of [
+    "gh api -i repos/o/r/pulls/5/merge",
+    "gh api -iX GET repos/o/r/pulls/5/merge",
+    "gh pr merge 70 -dh",
+  ]) {
+    assert.equal(mergesIn(command), 0, command);
+  }
+});
+
 test("a backslash and newline inside single quotes join nothing", () => {
   assert.equal(mergesIn("echo 'gh pr \\\nmerge 70'"), 0);
 });

@@ -69,7 +69,48 @@ interface Words {
   readonly options: readonly string[];
 }
 
-const split = (args: readonly string[], values: ReadonlySet<string>): Words => {
+// The letters of the short options in a set: -R gives R.
+const lettersOf = (values: ReadonlySet<string>): ReadonlySet<string> =>
+  new Set(
+    [...values]
+      .filter((option) => option.length === 2 && option[1] !== "-")
+      .map((option) => option.slice(1))
+  );
+
+// One word of short options as gh (pflag) reads it: -iXPUT is -i -X PUT, -iX=PUT is -i -X PUT.
+const ungroup = (word: string, letters: ReadonlySet<string>): string[] => {
+  const out: string[] = [];
+  for (let i = 1; i < word.length; i += 1) {
+    const letter = word.charAt(i);
+    out.push(`-${letter}`);
+    if (letters.has(letter)) {
+      const rest = word.slice(word[i + 1] === "=" ? i + 2 : i + 1);
+      return rest === "" ? out : [...out, rest];
+    }
+  }
+  return out;
+};
+
+// The words with every group of short options taken apart. A value is never taken for a group.
+const ungrouped = (
+  args: readonly string[],
+  values: ReadonlySet<string>
+): string[] => {
+  const letters = lettersOf(values);
+  const out: string[] = [];
+  let isValue = false;
+  for (const word of args) {
+    const isGroup: boolean =
+      !isValue && word.length > 2 && word[0] === "-" && word[1] !== "-";
+    const expanded: string[] = isGroup ? ungroup(word, letters) : [word];
+    out.push(...expanded);
+    isValue = !isValue && values.has(expanded.at(-1) ?? "");
+  }
+  return out;
+};
+
+const split = (all: readonly string[], values: ReadonlySet<string>): Words => {
+  const args = ungrouped(all, values);
   const operands: string[] = [];
   const options: string[] = [];
   for (let i = 0; i < args.length; i += 1) {
@@ -95,19 +136,23 @@ const isPrMerge = (args: readonly string[]): boolean => {
   );
 };
 
-// The method gh api sends: the one named (-X PUT, -XPUT, --method=PUT), else POST with a body, else GET.
-const methodOf = (args: readonly string[]): string => {
+// The method gh api sends: the one named (-X PUT, -XPUT, -iX PUT, --method=PUT), else POST with a
+// body, else GET.
+const methodOf = (all: readonly string[]): string => {
+  const args = ungrouped(all, API_VALUES);
   let named: string | null = null;
   let hasBody = false;
-  for (const [i, word] of args.entries()) {
-    const equals = word.indexOf("=");
+  for (let i = 0; i < args.length; i += 1) {
+    const word = args[i] ?? "";
+    const equals = word.startsWith("--") ? word.indexOf("=") : -1;
     const name = equals === -1 ? word : word.slice(0, equals);
     if (name === "-X" || name === "--method") {
       named = equals === -1 ? (args[i + 1] ?? "") : word.slice(equals + 1);
-    } else if (word.startsWith("-X")) {
-      named = word.slice(2);
     }
-    hasBody ||= BODY.has(name) || /^-[fF]./u.test(word);
+    hasBody ||= BODY.has(name);
+    if (equals === -1 && API_VALUES.has(name)) {
+      i += 1;
+    }
   }
   return (named ?? (hasBody ? "POST" : "GET")).toUpperCase();
 };
