@@ -18,6 +18,7 @@ import {
   segments,
   words,
   withoutHeredocs,
+  withoutRedirects,
 } from "../lib/shell.ts";
 import {
   gitInfo,
@@ -212,6 +213,11 @@ const NOT_NOW = /^(?:--auto|--disable-auto|-R.*|--repo(?:=.*)?)$/u;
 const PULL_NUMBER = /^(?:\d+|https?:\/\/\S+\/pull\/(?<n>\d+)\/?)$/u;
 const MOVES = new Set(["cd", "pushd"]);
 
+// The first word of a part, as a cd would be read: past redirections (2>/dev/null cd dir moves),
+// but not past timeout or env, which run a cd in a child process that moves nothing.
+const movedBy = (text: string): string =>
+  words(withoutRedirects(text))[0] ?? "";
+
 const mergeOf = (text: string): string[] | null => {
   const { words: all, dirs } = commandOf(text);
   const [program = "", sub, verb, ...rest] = all;
@@ -228,10 +234,7 @@ const mergedPullRequest = (command: string): string | null => {
   const all = parts(command);
   const merge = provenPart(command, (text) => mergeOf(text) !== null);
   const before = all.slice(0, Math.max(merge, 0));
-  if (
-    merge === -1 ||
-    before.some((part) => MOVES.has(words(part.text)[0] ?? ""))
-  ) {
+  if (merge === -1 || before.some((part) => MOVES.has(movedBy(part.text)))) {
     return null;
   }
   const args = mergeOf(all[merge]?.text ?? "") ?? [];
