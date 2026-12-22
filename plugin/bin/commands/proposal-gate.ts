@@ -247,6 +247,11 @@ const GROUPING = /[()]|(?:^|[\s;&|])[{}](?=[\s;&|]|$)/u;
 const isGrouped = (command: string): boolean =>
   GROUPING.test(command.replaceAll(QUOTED, "''"));
 
+// &> outside quotes. bash reads it as a redirection of both outputs. sh as dash reads `false &>/dev/null`
+// as `false &` and then `>/dev/null`, which exits 0 although false failed.
+const hasAmpersandRedirect = (command: string): boolean =>
+  command.replaceAll(QUOTED, "''").includes("&>");
+
 // One command with nothing after it: a trailing & sends it to the background, and its exit proves nothing.
 const standsAlone = (command: string): boolean => {
   const all = parts(command);
@@ -273,6 +278,9 @@ const factsProblem = (p: Proposal, env: Env): string => {
     }
     if (isGrouped(command)) {
       return "a new check uses shell grouping, ( ) or { }: the gate can't read what runs inside a group";
+    }
+    if (hasAmpersandRedirect(command)) {
+      return "a new check uses &>, which sh as dash reads as & and a redirection: it exits 0 whatever the check did";
     }
     if (!standsAlone(command)) {
       return "a new check is not a command that stands alone: no pipe, ;, &, &&, || or !";
