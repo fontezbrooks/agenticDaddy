@@ -251,6 +251,106 @@ const isHooksPathRead = (args: readonly string[]): boolean => {
   return HOOKS_PATH.test(args[i] ?? "") && after <= (isUrlMatch ? 1 : 0);
 };
 
+// A long option of git that `word` names, also cut short as git allows ("--rem"). A cut that fits
+// more than one option is an error in git, so counting it costs nothing.
+const isLongOption = (word: string, name: string): boolean =>
+  word.length > 2 && name.startsWith(word);
+
+// The options of git config that take a value, from `git config -h` (2.56.1). A short one in a
+// group takes the rest of the group, or the next word when it is the last letter.
+const CONFIG_VALUES = [
+  "--blob",
+  "--comment",
+  "--default",
+  "--file",
+  "--type",
+  "--url",
+  "--value",
+];
+const CONFIG_VALUE_LETTER = /[ft]/u;
+const CONFIG_SUBCOMMANDS = new Set([
+  "edit",
+  "get",
+  "list",
+  "remove-section",
+  "rename-section",
+  "set",
+  "unset",
+]);
+// A group of short options: one dash and a letter. What follows a letter that takes a value is
+// that value, whatever it holds ("-ef.git/config").
+const SHORT_GROUP = /^-[A-Za-z]/u;
+
+// Where the first short option that takes a value stands in a group ("-zf" -> 1), or -1.
+const valueLetterAt = (word: string): number =>
+  word.slice(1).search(CONFIG_VALUE_LETTER);
+
+const takesNextWord = (word: string): boolean => {
+  if (word.startsWith("--")) {
+    return (
+      !word.includes("=") &&
+      CONFIG_VALUES.some((name) => isLongOption(word, name))
+    );
+  }
+  const valueAt = valueLetterAt(word);
+  return valueAt !== -1 && valueAt === word.length - 2;
+};
+
+// -e alone or in a group of short options ("-ze"), before a letter that takes the rest ("-fe" is
+// the file e, "-ef.git/config" edits .git/config).
+const hasEditLetter = (word: string): boolean => {
+  if (!SHORT_GROUP.test(word)) {
+    return false;
+  }
+  const valueAt = valueLetterAt(word);
+  return word.slice(1, valueAt === -1 ? undefined : valueAt + 1).includes("e");
+};
+
+interface ConfigWords {
+  sub: string;
+  options: string[];
+  operands: string[];
+}
+
+// The words of `git config <args>` as git 2.56.1 reads them: a subcommand first, then options up
+// to the first word that is not one; that word and all after it are operands, also one that looks
+// like an option. A value option takes the next word unless its value is attached. -- ends
+// nothing here: `git config -- --edit` still opens the editor.
+const configWords = (args: readonly string[]): ConfigWords => {
+  const [first = ""] = args;
+  const sub = CONFIG_SUBCOMMANDS.has(first) ? first : "";
+  const options: string[] = [];
+  let i = sub ? 1 : 0;
+  while ((args[i] ?? "").startsWith("-")) {
+    const word = args[i] ?? "";
+    options.push(word);
+    i += takesNextWord(word) ? 2 : 1;
+  }
+  return { operands: args.slice(i), options, sub };
+};
+
+// Whether `git config <args>` can change core.hooksPath without naming it: an editor on the whole
+// file, or the core section removed, or renamed from or into (git merges a section renamed into
+// core). Section names are matched in any case.
+const changesCore = (args: readonly string[]): boolean => {
+  const { sub, options, operands } = configWords(args);
+  const isEdit =
+    sub === "edit" ||
+    options.some((o) => isLongOption(o, "--edit") || hasEditLetter(o));
+  if (isEdit) {
+    return true;
+  }
+  const isSectionChange =
+    sub === "remove-section" ||
+    sub === "rename-section" ||
+    options.some(
+      (o) =>
+        isLongOption(o, "--remove-section") ||
+        isLongOption(o, "--rename-section")
+    );
+  return isSectionChange && operands.some((o) => o.toLowerCase() === "core");
+};
+
 const checkGit = (
   tokens: readonly string[],
   cwd: string,
@@ -267,6 +367,9 @@ const checkGit = (
     !isHooksPathRead(args)
   ) {
     return "Changing core.hooksPath turns the git hooks off. Leave it alone and fix what the hook reports.";
+  }
+  if (sub === "config" && changesCore(args)) {
+    return "git config --edit, and removing or renaming the core section, can change core.hooksPath, which turns the git hooks off. Set the one setting you need by name instead (git config <name> <value>).";
   }
   if (sub === "commit") {
     return checkCommit(args);
