@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
 
 import { gitRepo, must, write, writeState } from "./helpers.ts";
 import {
@@ -21,6 +22,7 @@ import {
 } from "./proposal-run.ts";
 
 const DAY_MS = 86_400_000;
+const RACE = path.join(import.meta.dirname, "fixtures", "proposal-race.ts");
 const TODAY = new Date().toISOString().slice(0, 10);
 const observeLog = (home: string): string =>
   path.join(home, ".claude", "agenticdaddy", "observe.jsonl");
@@ -141,6 +143,35 @@ test("proposal new writes five open proposals and refuses the sixth", () => {
   assert.equal(sixth.status, 1);
   assert.match(sixth.stderr, /five proposals wait/iu);
   assert.equal(proposalFiles(at.home).length, 5);
+});
+
+// Catches: an id that is looked up first and written later, so that a second `proposal new` at
+// the same moment writes the same id and one of the two proposals is lost.
+test("proposal new never takes an id that another run wrote after it looked: both proposals stay", () => {
+  const elsewhere = place();
+  const otherId = staged(elsewhere, {
+    target: "learned-other",
+    after: learnedSkill("learned-other"),
+  });
+  assert.equal(otherId, `${TODAY}-skill-1`);
+  const other = proposalText(elsewhere.home, otherId);
+  const at = place();
+  const r = proposal(["new"], at, draft(), {
+    NODE_OPTIONS: `--import=${pathToFileURL(RACE).href}`,
+    RACE_OTHER: other,
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const id = `${TODAY}-skill-2`;
+  assert.match(r.stdout, new RegExp(`Proposal written: ${id}`, "u"));
+  assert.deepEqual(proposalFiles(at.home), [`${otherId}.md`, `${id}.md`]);
+  assert.equal(
+    proposalText(at.home, otherId),
+    other,
+    "the other run's proposal is lost"
+  );
+  const mine = frontOf(proposalText(at.home, id));
+  assert.equal(mine.id, id);
+  assert.equal(mine.target, "learned-cache-keys");
 });
 
 // Catches: a proposal that waits for ever, or one that lapses too soon.

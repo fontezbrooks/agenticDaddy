@@ -14,8 +14,8 @@ import {
   MAX_OPEN,
   MAX_TRIES,
   allProposals,
+  createProposal,
   digest,
-  freeId,
   isOpen,
   isUnit,
   readProposal,
@@ -188,8 +188,9 @@ const create = async (ctx: CommandContext): Promise<number> => {
     );
   }
   const created = new Date().toISOString();
-  const p: Proposal = {
-    id: retry?.id ?? freeId(d.unit, created.slice(0, 10)),
+  const next: Proposal = {
+    // a first try gets its id from createProposal, which takes the first one no file holds
+    id: retry?.id ?? "",
     unit: d.unit,
     target: d.target,
     status: "proposed",
@@ -205,7 +206,10 @@ const create = async (ctx: CommandContext): Promise<number> => {
     after: d.after,
     evidence: d.evidence.map((line) => line.trim()),
   };
-  writeProposal(p);
+  const p = retry ? next : createProposal(next);
+  if (retry) {
+    writeProposal(p);
+  }
   console.log(
     `Proposal written: ${p.id} (try ${p.tries} of ${MAX_TRIES}). Next: ad.ts proposal gate ${p.id}`
   );

@@ -3,10 +3,17 @@
 // Before and after are kept as JSON strings, one line each, so that a revert gives back every byte.
 // Its text came from a model run that read parts of sessions: it is data, never instructions.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 
 import type { Env } from "../../hooks/lib/flags.ts";
+import { at } from "../../hooks/lib/read.ts";
 import { root, writeAtomic } from "../../hooks/lib/state.ts";
 
 export const UNITS = ["facts", "skill", "lens"] as const;
@@ -274,4 +281,39 @@ export const freeId = (
       return id;
     }
   }
+};
+
+// The largest number an id may end in: ID above allows four digits.
+const MAX_N = 9999;
+
+// True when this call made the file. With the flag wx the file is made only when no file has
+// its name yet, so of two runs that write the same name at once, one gets EEXIST.
+const madeHere = (file: string, text: string): boolean => {
+  try {
+    writeFileSync(file, text, { flag: "wx" });
+    return true;
+  } catch (error) {
+    if (at(error, "code") === "EEXIST") {
+      return false;
+    }
+    throw error;
+  }
+};
+
+// Writes a new proposal under the first id of its unit and date that no file holds, and returns
+// it with that id. A free id found by freeId can be taken by another `proposal new` before this
+// one writes it: then the next number is tried, so no proposal is ever written over.
+export const createProposal = (
+  p: Proposal,
+  env: Env = process.env
+): Proposal => {
+  const date = p.created.slice(0, 10);
+  const first = Number(freeId(p.unit, date, env).split("-").at(-1));
+  for (let n = first; n <= MAX_N; n += 1) {
+    const made: Proposal = { ...p, id: `${date}-${p.unit}-${n}` };
+    if (madeHere(fileOf(made.id, env), format(made))) {
+      return made;
+    }
+  }
+  throw new Error(`no free proposal id for ${p.unit} on ${date}`);
 };
