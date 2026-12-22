@@ -13,6 +13,8 @@ import {
   headOf,
   mapPlace,
 } from "../../hooks/lib/index-map.ts";
+import { writeSignal } from "../../hooks/lib/ledger.ts";
+import type { Signal } from "../../hooks/lib/ledger.ts";
 import { parsePlan, setFront } from "../../hooks/lib/plans.ts";
 import type { PlanSummary } from "../../hooks/lib/plans.ts";
 import { textAt } from "../../hooks/lib/read.ts";
@@ -97,23 +99,30 @@ const withLine = (
   ].join("\n");
 };
 
+// Writes the ledger line of one run of a task's check: the plan and the task are filled in.
+type Say = (signal: Omit<Signal, "plan" | "task">) => void;
+
 const red = (
   plan: PlanSummary,
   id: string,
   result: CheckResult,
-  catches: string
+  catches: string,
+  say: Say
 ): number => {
   const recorded = `nothing is recorded for ${id}`;
   if (result.exit === null) {
+    say({ event: "red-refused", exit: null, reason: "did-not-finish" });
     return refuse(`The check did not finish (${result.why}), so ${recorded}.`);
   }
   if (result.exit === 0) {
+    say({ event: "red-refused", exit: 0, reason: "passes" });
     return refuse(
       `The check passes before the change, so this test catches nothing yet, and ${recorded}.`
     );
   }
   const why = reasonNotRed(result.exit, result.output);
   if (why) {
+    say({ event: "red-refused", exit: result.exit, reason: "never-ran" });
     return refuse(
       oneLine(why, LAST_LINE_LENGTH * 2),
       `That is no failing test, so ${recorded}. The test has to run and fail on its result.`,
@@ -133,6 +142,7 @@ const red = (
       `${at} exit ${result.exit} ${failing[0] ?? ""}`
     )
   );
+  say({ event: "red-recorded", exit: result.exit });
   console.log(
     [
       `Red recorded for ${id}: the check exited ${result.exit}. What failed:`,
@@ -172,11 +182,18 @@ const done = (
   id: string,
   result: CheckResult,
   ctx: CommandContext,
-  check: string
+  check: string,
+  say: Say
 ): number => {
   if (ctx.session) {
     recordCheck(ctx.session, check, result.exit ?? 1);
   }
+  say({
+    event: "done",
+    exit: result.exit,
+    check,
+    ...(result.exit === null ? { reason: "did-not-finish" } : {}),
+  });
   if (result.exit !== 0) {
     console.error(
       `${id} is not ticked: its check ${result.exit === null ? `did not finish (${result.why})` : `exited ${result.exit}`}. Fix the cause and run ad.ts done ${id} again.`
@@ -194,6 +211,7 @@ const done = (
   const next = parsePlan(ticked).tasks.find((t) => !t.done);
   writeAtomic(plan.file, next ? ticked : setFront(ticked, { status: "done" }));
   if (!next) {
+    say({ event: "plan-done" });
     markMajor(plan);
   }
   console.log(
@@ -253,9 +271,15 @@ const run = (name: string, args: string[]): number => {
     );
   }
   const result = runCheck(task.check, plan.worktree);
+  const say: Say = (signal) =>
+    writeSignal(ctx.session, ctx.worktree, {
+      ...signal,
+      plan: plan.file,
+      task: id,
+    });
   return name === "red"
-    ? red(plan, id, result, task.catches)
-    : done(plan, id, result, ctx, task.check);
+    ? red(plan, id, result, task.catches, say)
+    : done(plan, id, result, ctx, task.check, say);
 };
 
 export default run;

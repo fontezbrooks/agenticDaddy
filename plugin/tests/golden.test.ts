@@ -60,7 +60,10 @@ const normalize = (text: unknown, { home, repo }: Where) =>
     .replaceAll(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z/gu, "<TIME>")
     .replaceAll(/\d{4}-\d\d-\d\d/gu, "<DATE>")
     .replaceAll(/\b\d\d:\d\d(?::\d\d)?\b/gu, "<CLOCK>")
-    .replaceAll(/\b[0-9a-f]{40}\b/gu, "<SHA>");
+    .replaceAll(/\b[0-9a-f]{40}\b/gu, "<SHA>")
+    // The ledger (RSI increment 2): a plan is a hash of its temporary path, and a file is a month.
+    .replaceAll(/"plan":"[0-9a-f]{12}"/gu, '"plan":"<PLAN>"')
+    .replaceAll(/\b\d{4}-\d\d\.jsonl\b/gu, "<MONTH>.jsonl");
 
 // The recorded value, or, when recording, the new one written down.
 const golden = (name: string, actual: unknown) => {

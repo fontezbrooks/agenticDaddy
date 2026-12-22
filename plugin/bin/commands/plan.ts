@@ -6,6 +6,8 @@
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 
+import { writeSignal } from "../../hooks/lib/ledger.ts";
+import type { Reason } from "../../hooks/lib/ledger.ts";
 import {
   parsePlan,
   validatePlan,
@@ -84,14 +86,14 @@ const approver = (
   size: string,
   isAttended: boolean,
   state: SessionState | null
-): string | null => {
-  let standardBy: string | null = null;
+): Reason | null => {
+  let standardBy: Reason | null = null;
   if (!isAttended) {
     standardBy = "unattended";
   } else if (state?.taskGrant) {
     standardBy = "task";
   }
-  const approvers = new Map<string, string | null>([
+  const approvers = new Map<string, Reason | null>([
     ["small", "size"],
     ["standard", standardBy],
     ["large", null],
@@ -133,6 +135,7 @@ const create = (args: string[]): number => {
   });
   const problems = [...validatePlan(plan, size), ...evidence, ...unsafe];
   if (problems.length) {
+    writeSignal(ctx.session, ctx.worktree, { event: "plan-refused" });
     return refuse(
       ...problems,
       "Nothing was written. Fix the body and run plan new again."
@@ -162,6 +165,11 @@ const create = (args: string[]): number => {
         old.file,
         setFront(readText(old.file), { status: "abandoned" })
       );
+      writeSignal(ctx.session, ctx.worktree, {
+        event: "plan-abandoned",
+        plan: old.file,
+        reason: "replaced",
+      });
     }
   }
   // Used up before the plan is written: if the write fails, the cost is one more typed command.
@@ -174,6 +182,11 @@ const create = (args: string[]): number => {
     `${front.join("\n")}\n${body}\n${/^Rulings:/mu.test(body) ? "" : "\nRulings:\n"}`
   );
   setActivePlan(ctx, file);
+  writeSignal(ctx.session, ctx.worktree, {
+    event: "plan-written",
+    plan: file,
+    reason: by ?? "draft",
+  });
   console.log(
     `Plan written: ${file}\nStatus: ${by ? `approved, by: ${by}.` : `draft. ${isAttended ? WAITING : NOBODY}`}`
   );
@@ -267,6 +280,11 @@ const abandon = (args: string[]): number => {
   if (ctx.state?.activePlan === plan.file) {
     setActivePlan(ctx, null);
   }
+  writeSignal(ctx.session, ctx.worktree, {
+    event: "plan-abandoned",
+    plan: plan.file,
+    reason: "command",
+  });
   console.log(`Abandoned: ${plan.file}`);
   return EXIT.ok;
 };

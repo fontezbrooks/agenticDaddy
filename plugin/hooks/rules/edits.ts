@@ -11,6 +11,7 @@ import { recordCheck } from "../lib/checks.ts";
 import type { Env } from "../lib/flags.ts";
 import { baseCommit, dueLine, mapPlace } from "../lib/index-map.ts";
 import type { MapPlace } from "../lib/index-map.ts";
+import { writeSignal } from "../lib/ledger.ts";
 import { at, textAt } from "../lib/read.ts";
 import {
   commandOf,
@@ -310,7 +311,7 @@ const recordEdit = (input: HookInput): void => {
   }));
 };
 
-const recordBash = (input: HookInput, failed: boolean): void => {
+const recordBash = (input: HookInput, failed: boolean, env: Env): void => {
   const typed = textAt(input, "tool_input", "command");
   if (typed === undefined || at(input, "is_interrupt")) {
     return;
@@ -337,6 +338,12 @@ const recordBash = (input: HookInput, failed: boolean): void => {
       )
     : 0;
   recordCheck(at(input, "session_id"), command, exit);
+  writeSignal(
+    at(input, "session_id"),
+    cwd,
+    { event: "check", exit, check: command },
+    env
+  );
 };
 
 const edits: RuleRun = (input, { event, env }) => {
@@ -348,7 +355,7 @@ const edits: RuleRun = (input, { event, env }) => {
   } else if (EDIT_TOOLS.has(tool)) {
     recordEdit(input);
   } else if (tool === "Bash") {
-    recordBash(input, event === "PostToolUseFailure");
+    recordBash(input, event === "PostToolUseFailure", env);
     if (event === "PostToolUse") {
       markMerge(input, env);
     }

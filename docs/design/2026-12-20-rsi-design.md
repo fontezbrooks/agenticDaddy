@@ -148,6 +148,8 @@ This part is described once. Every stage in section 4 and every lens in section 
 
 **A hook that writes a line may never hold up a session** (`AGENTS.md:59`). A write that fails is dropped, and the dispatcher (the one script that runs every hook) already catches what a rule throws (`plugin/hooks/dispatch.ts:128-132`).
 
+**Built in increment 2.** The writer is `writeSignal` in `plugin/hooks/lib/ledger.ts`, with its fixed lists of events and reasons. The places that write are `ad.ts plan`, `red`, `done` and `note`, the hook rules `verb`, `edits` and `verify`, and `ad.ts threads`, to which `/ad:pr` hands its counts. A plan is named by a hash of its file's path and a reviewer by a hash of the login, because a plan's file name holds its title and a login is what a tool returned. `ad.ts score` prints the scores of stages 4 to 7.
+
 ### 3.4 The proposal
 
 **One command writes it,** the way `ad.ts plan new` is the only way a plan file is written (`plugin/bin/commands/plan.ts:1-5`). It is one file, `~/.claude/agenticdaddy/proposals/<date>-<unit>-<number>.md`, with front matter like a plan.
@@ -766,7 +768,7 @@ Each increment ships alone and is judged alone. No increment is started before t
 | 7 | **The planted documents and the lens gate,** on staged proposals. An agent drafts the documents, and the person approves each list of faults (decision 8) | Nothing, outside tests | The baseline numbers of each lens are on record. The gate fails a staged lesson of easy findings, a staged copy of another lens, and a staged lesson that misses the trap |
 | 8 | **The lens loops,** for the six lenses of the `spec` roster (decision 10): first in observe, then one lens that writes, the one with the most findings with a known outcome | Lessons of one lens, after approval | Probation of that lens, as 5.7 describes it |
 
-Increment 2 is useful with nothing after it: it puts numbers on the stages for the reading of the observe log.
+Increment 2 is useful with nothing after it: it puts numbers on the stages for the reading of the observe log. It is built: the ledger and `ad.ts score` (3.3).
 
 **Beside the increments: the merge switch (decision 9).** It is a change of its own, designed in 7.1.
 

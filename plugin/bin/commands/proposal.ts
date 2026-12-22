@@ -19,6 +19,7 @@ import {
   isOpen,
   isUnit,
   readProposal,
+  withNewLock,
   writeProposal,
 } from "./proposal-file.ts";
 import type { Proposal, Unit } from "./proposal-file.ts";
@@ -155,23 +156,9 @@ const retryOf = (id: string | undefined, d: Here): Proposal | string | null => {
     : `Proposal ${id} is ${p.status} after ${p.tries} tries: only a failed proposal gets its one rewrite. Nothing was written.`;
 };
 
-const create = async (ctx: CommandContext): Promise<number> => {
-  if (ctx.positionals.length > 0) {
-    throw new UsageError(USAGE);
-  }
-  const d = readDraft();
-  if (typeof d === "string") {
-    return refuse(d);
-  }
-  const blocked = notWriting(ctx, d);
-  if (blocked !== null) {
-    return blocked;
-  }
-  const here: Here = { ...d, worktree: ctx.worktree };
-  const named = targetProblem(here);
-  if (named) {
-    return refuse(`Not a target: ${named}. Nothing was written.`);
-  }
+// What proposal new reads and writes under the lock: the retry, the limits, the target, the file.
+const writeNew = async (ctx: CommandContext, here: Here): Promise<number> => {
+  const d: Draft = here;
   const retry = retryOf(textAt(ctx.values, "retry"), here);
   if (typeof retry === "string") {
     return refuse(retry);
@@ -214,6 +201,32 @@ const create = async (ctx: CommandContext): Promise<number> => {
     `Proposal written: ${p.id} (try ${p.tries} of ${MAX_TRIES}). Next: ad.ts proposal gate ${p.id}`
   );
   return EXIT.ok;
+};
+
+const create = async (ctx: CommandContext): Promise<number> => {
+  if (ctx.positionals.length > 0) {
+    throw new UsageError(USAGE);
+  }
+  const d = readDraft();
+  if (typeof d === "string") {
+    return refuse(d);
+  }
+  const blocked = notWriting(ctx, d);
+  if (blocked !== null) {
+    return blocked;
+  }
+  const here: Here = { ...d, worktree: ctx.worktree };
+  const named = targetProblem(here);
+  if (named) {
+    return refuse(`Not a target: ${named}. Nothing was written.`);
+  }
+  const done = await withNewLock(() => writeNew(ctx, here));
+  return (
+    done ??
+    refuse(
+      "Another proposal new held the lock for 5 seconds. Nothing was written. Run it again."
+    )
+  );
 };
 
 // The one id after a subcommand.

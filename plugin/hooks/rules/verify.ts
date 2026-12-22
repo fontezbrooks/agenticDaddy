@@ -6,6 +6,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 
 import { isObserve } from "../lib/flags.ts";
+import { writeSignal } from "../lib/ledger.ts";
 import { maskCommand } from "../lib/mask.ts";
 import { at } from "../lib/read.ts";
 import { read, update, observe } from "../lib/state.ts";
@@ -34,6 +35,12 @@ const verify: RuleRun = (input, { env }) => {
         `${STOP_NOTE} (${s.changed.length} file(s)).`,
       ],
     }));
+    writeSignal(
+      session,
+      at(input, "cwd"),
+      { event: "turn-let-go", reason: "stopped-again" },
+      env
+    );
     return null;
   }
 
@@ -75,11 +82,18 @@ const verify: RuleRun = (input, { env }) => {
       reason,
       detail: `${state.changed.length} changed file(s)`,
     });
+    writeSignal(
+      session,
+      at(input, "cwd"),
+      { event: "turn-let-go", reason: "observe" },
+      env
+    );
     return null;
   }
   if (state.isCarriedOn) {
     update(session, (s) => ({ ...s, isCarriedOn: false }));
   }
+  writeSignal(session, at(input, "cwd"), { event: "turn-sent-back" }, env);
   return { decision: "block", reason };
 };
 

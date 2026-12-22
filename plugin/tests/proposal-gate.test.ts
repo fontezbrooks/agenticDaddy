@@ -549,3 +549,31 @@ test("gate: a kept, rejected or unknown proposal is refused, and a wrong call ex
   assert.equal(proposal(["gate"], at).status, 2);
   assert.equal(proposal(["gate", id, "x"], at).status, 2);
 });
+
+// Under sh as dash, `false &>/dev/null` is `false &` and then `>/dev/null`: it exits 0 although false
+// failed (Codex on PR 70, d928b60). Catches: a gate that reads &> as bash does and lets the check pass.
+test("gate check 4: a new check with &> fails, as dash reads it as & and a redirection", () => {
+  const evidence = ["s1", "s2", "s3"].map((session) => line({ session }));
+  for (const check of [
+    "false &>/dev/null",
+    "npm test &>> log",
+    "npm test&>/dev/null",
+  ]) {
+    const at = place();
+    const { id, r } = gated(at, {
+      unit: "facts",
+      target: "ad/facts/checks",
+      after: `- \`${check}\`\n`,
+      evidence,
+    });
+    failsAt(at, id, r, 4, "baseline", /&>/u);
+  }
+  const quoted = place();
+  const { id, r } = gated(quoted, {
+    unit: "facts",
+    target: "ad/facts/checks",
+    after: "- `npm test -- --test-name-pattern 'a &> b'` passed 3 times\n",
+    evidence,
+  });
+  passes(quoted, id, r);
+});
