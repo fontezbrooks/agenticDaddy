@@ -321,6 +321,32 @@ test("the last session is the newest other one: with a record it is ok, without 
   assert.match(line(doctor(first), "Last session"), /^note .*none yet/u);
 });
 
+// Catches: a file in the sessions folder (Finder's .DS_Store) read as a project folder, which fails the check.
+test("a file beside the project folders of the sessions folder is skipped, and the last session is still found", () => {
+  const home = tmp();
+  const sessions = nodePath.join(home, ".claude", "agenticdaddy", "sessions");
+  writeState(home, { kind: "attended", ended: true }, "older");
+  stop(home, "older");
+  write(nodePath.join(sessions, ".DS_Store"), "\0\0\0\u0001Bud1");
+  write(nodePath.join(sessions, "notes.txt"), "not a project\n");
+  const r = doctor(home);
+  assert.match(
+    line(r, "Last session"),
+    /^ok .*a record from \d{4}-\d\d-\d\d.*sessions/u
+  );
+  // Only a file there, and the last session wrote no record.
+  const bare = tmp();
+  writeState(bare, { kind: "attended", ended: true }, "older");
+  write(
+    nodePath.join(bare, ".claude", "agenticdaddy", "sessions", ".DS_Store"),
+    ""
+  );
+  assert.match(
+    line(doctor(bare), "Last session"),
+    /^FAIL .*older ended without a record/u
+  );
+});
+
 const log = (home: string, results: readonly Record<string, unknown>[]) =>
   write(
     nodePath.join(home, ".claude", "agenticdaddy", "learn.log"),
