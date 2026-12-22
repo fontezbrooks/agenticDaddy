@@ -225,6 +225,14 @@ const memoryStore = async (): Promise<Result> => {
 const list = (dir: string): string[] =>
   existsSync(dir) ? readdirSync(dir) : [];
 
+// The folders in `dir`, by name. A file there, such as the .DS_Store of Finder, is no project.
+const folders = (dir: string): string[] =>
+  existsSync(dir)
+    ? readdirSync(dir, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => entry.name)
+    : [];
+
 // The newest session before this one, by its state file, and the record the save rule made of it.
 const lastSession = (ctx: CommandContext): Result => {
   const dir = path.join(root(), "state");
@@ -239,7 +247,7 @@ const lastSession = (ctx: CommandContext): Result => {
     return note("none yet. A record is written at the end of each turn.");
   }
   const sessions = path.join(root(), "sessions");
-  const [record] = list(sessions).flatMap((project) =>
+  const [record] = folders(sessions).flatMap((project) =>
     list(path.join(sessions, project))
       .filter((name) => name.endsWith(`-${last.id}.md`))
       .map((name) => path.join(sessions, project, name))
