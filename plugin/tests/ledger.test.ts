@@ -113,8 +113,11 @@ test("a signal with a field out of its fixed form writes nothing", () => {
     ["s1", { event: "review-threads", commit: "abc1234", threads: -1 }],
   ];
   for (const [session, signal] of bad) {
-    // @ts-expect-error -- a caller with untyped input is what this test is about
-    assert.equal(writeSignal(session, h, signal, env), false);
+    // A caller with untyped input is what this test is about.
+    assert.equal(
+      Reflect.apply(writeSignal, undefined, [session, h, signal, env]),
+      false
+    );
   }
   assert.equal(existsSync(monthFile(h)), false);
 });
