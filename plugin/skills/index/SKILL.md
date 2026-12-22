@@ -1,7 +1,7 @@
 ---
 name: index
 description: Use when a git repo is new to you and the work needs its layout or commands. Reads a short map of it, or makes one when there is none or it is stale.
-allowed-tools: Read, Grep, Glob, Bash(ad.ts index:*), Bash(git ls-files:*), Bash(git rev-parse:*)
+allowed-tools: Read, Grep, Glob, Bash(ad.ts index:*), Bash(git ls-files:*), Bash(git rev-parse:*), Bash(git diff:*)
 ---
 
 # /ad:index
