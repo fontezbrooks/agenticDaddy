@@ -148,7 +148,8 @@ export const keptFacts = async (worktree: string): Promise<string[]> => {
 export const writeFacts = async (
   results: readonly Fired[],
   worktree: string,
-  now = Date.now()
+  now = Date.now(),
+  session?: unknown
 ): Promise<string | null> => {
   const place: Place = { unit: "facts", target: FACTS_TARGET, worktree };
   const own = allProposals(process.env, now).filter((p) =>
@@ -175,7 +176,11 @@ export const writeFacts = async (
         .slice(-MAX_EVIDENCE)
         .map(({ text }) => text);
       // oxlint-disable-next-line no-await-in-loop -- one proposal at most: the loop ends here
-      const p = await proposeDraft({ ...place, after, evidence });
+      const p = await proposeDraft(
+        { ...place, after, evidence },
+        undefined,
+        session
+      );
       if (typeof p === "string") {
         return null;
       }

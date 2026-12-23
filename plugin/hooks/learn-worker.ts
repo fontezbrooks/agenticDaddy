@@ -32,6 +32,7 @@ import {
   writeLearn,
   lockPath,
   logPath,
+  monthLimit,
   takeLock,
   releaseLock,
   RUN_USD,
@@ -51,6 +52,7 @@ import {
   ORIGIN,
 } from "./lib/learned.ts";
 import type { SaveContext, SaveResult } from "./lib/learned.ts";
+import { writeSignal } from "./lib/ledger.ts";
 import { overlap } from "./lib/overlap.ts";
 import { at, isRecord, textAt, textOf } from "./lib/read.ts";
 import type { UnknownRecord } from "./lib/read.ts";
@@ -502,6 +504,8 @@ const learn = async ({
 
   // The learn rule always sends one: the project's name is made from it.
   const cwd = textOf(at(raw, "cwd"), "cwd");
+  // What this paid run rests on, before it pays: the ledger counts runs and their signals.
+  writeSignal(session, cwd, { event: "learn-signal", reason: seen[0] }, env);
   const git = gitInfo(cwd);
   const projectName = project(cwd);
   const projectDir = git ? path.join(git.root, ".claude", "skills") : undefined;
@@ -627,6 +631,27 @@ const moveMarker = (session: string, outcome: Outcome): Outcome => {
     : outcome;
 };
 
+// A cost rounded as the log keeps it.
+const rounded = (cost: number | undefined): number =>
+  Math.round((cost ?? 0) * 10_000) / 10_000;
+
+// A run that paid, or could have: its cost and the month's limit go to the ledger as well, so the
+// month's spend against its limit can be read there (design 6, row 5).
+const ledgerRun = ({ raw, session }: WorkerEvent, outcome: Outcome): void => {
+  if (typeof outcome.cost === "number") {
+    writeSignal(
+      session,
+      at(raw, "cwd"),
+      {
+        event: "learn-run",
+        cost: rounded(outcome.cost),
+        limit: monthLimit(env),
+      },
+      env
+    );
+  }
+};
+
 const log = ({ raw }: WorkerEvent, outcome: Outcome): void => {
   const line = {
     at: new Date().toISOString(),
@@ -636,7 +661,7 @@ const log = ({ raw }: WorkerEvent, outcome: Outcome): void => {
     trigger: at(raw, "trigger") ?? at(raw, "reason") ?? "",
     result: outcome.result,
     name: outcome.name ?? "",
-    cost: Math.round((outcome.cost ?? 0) * 10_000) / 10_000,
+    cost: rounded(outcome.cost),
     seconds: Math.round((Date.now() - started) / 100) / 10,
     detail: outcome.detail ?? "",
     ...(outcome.signals ? { signals: outcome.signals } : {}),
@@ -704,6 +729,7 @@ const main = async (): Promise<void> => {
       detail: `worker error: ${String(errorName(error))}`,
     }));
     log(event, moveMarker(event.session, outcome));
+    ledgerRun(event, outcome);
     if (
       ["new", "updated"].includes(outcome.result) &&
       at(event.raw, "hook_event_name") === "SessionEnd"

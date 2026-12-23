@@ -54,14 +54,15 @@ const loggedKeys = (env: Env): Set<string> => {
 const writeFacts = async (
   results: readonly Fired[],
   worktree: string,
-  env: Env
+  env: Env,
+  session: unknown
 ): Promise<void> => {
   const facts = results.filter((r) => r.unit === "facts");
   if (facts.length === 0 || !mayWrite("facts", profile(env), env)) {
     return;
   }
   const loop = await import("../../bin/commands/proposal-facts.ts");
-  await loop.writeFacts(facts, worktree);
+  await loop.writeFacts(facts, worktree, Date.now(), session);
 };
 
 const triggers: RuleRun = async (input, { env }) => {
@@ -99,7 +100,7 @@ const triggers: RuleRun = async (input, { env }) => {
         );
       }
     }
-    await writeFacts(results, worktree, env);
+    await writeFacts(results, worktree, env, at(input, "session_id"));
   } catch {
     // a trigger never holds up a session
   }

@@ -2,6 +2,7 @@
 // and for a loop that a script runs, such as the check facts (proposal-facts.ts). Each returns
 // what happened, or the refusal as one text; the caller prints it. Nothing here checks the two
 // switches of design 3.8: the caller does, before it calls.
+import { writeSignal } from "../../hooks/lib/ledger.ts";
 import {
   MAX_OPEN,
   MAX_TRIES,
@@ -96,19 +97,28 @@ const writeNew = async (
 };
 
 // Writes one proposal: a new one, or the one rewrite of `retryId`. The proposal written, or why not.
+// A new one is a ledger line of `session`, for the count of proposals (design 6, row 5).
 export const proposeDraft = async (
   here: Here,
-  retryId?: string
+  retryId?: string,
+  session?: unknown
 ): Promise<Proposal | string> => {
   const named = targetProblem(here);
   if (named) {
     return `Not a target: ${named}. Nothing was written.`;
   }
   const done = await withNewLock(() => writeNew(here, retryId));
-  return (
-    done ??
-    "Another proposal new held the lock for 5 seconds. Nothing was written. Run it again."
-  );
+  if (done === null) {
+    return "Another proposal new held the lock for 5 seconds. Nothing was written. Run it again.";
+  }
+  if (typeof done !== "string" && retryId === undefined) {
+    writeSignal(session, done.worktree, {
+      event: "proposal-written",
+      unit: done.unit,
+      proposal: done.id,
+    });
+  }
+  return done;
 };
 
 export interface GateResult {
