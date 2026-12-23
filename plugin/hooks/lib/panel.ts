@@ -48,6 +48,7 @@ const LINE_BREAK = /\r?\n/u;
 const NOT_SLUG = /[^a-z0-9]+/gu;
 const EDGE_DASHES = /^-+|-+$/gu;
 const SPACES = /\s+/gu;
+const LINE_SEPARATORS = /[\u2028\u2029]/gu;
 
 export interface RunRow {
   readonly n: number;
@@ -154,9 +155,16 @@ export const splitLines = (text: string): string[] => text.split(LINE_BREAK);
 const stored = (text: string, limit: number): string =>
   mask(text).replaceAll(SPACES, " ").trim().slice(0, limit);
 
-// Input named in a reason: masked whole, then cut, so a refusal can't print a secret.
-const cut = (value: unknown): string =>
-  mask(String(value)).slice(0, LIMITS.name);
+// Text from outside (a path, a name) as it is shown: masked, then in JSON quotes, so a line break
+// or a quote in it can't start a line of its own. JSON leaves U+2028 and U+2029 as they are.
+export const shown = (value: unknown): string =>
+  JSON.stringify(mask(String(value))).replaceAll(
+    LINE_SEPARATORS,
+    (c) => `\\u${c.codePointAt(0)?.toString(16)}`
+  );
+
+// Input named in a reason: masked whole, shown on one line, then cut.
+const cut = (value: unknown): string => shown(value).slice(0, LIMITS.name);
 
 const textField = (value: unknown): string =>
   typeof value === "string" ? value.trim() : "";
@@ -173,7 +181,7 @@ const lensesOf = (raw: unknown): Checked<string[]> => {
     .filter((name) => lensOf(name) === undefined)
     .map(
       (name) =>
-        `lens "${cut(name)}" is not one of the rosters: ${Object.values(LENS_NAMES).join(", ")}.`
+        `lens ${cut(name)} is not one of the rosters: ${Object.values(LENS_NAMES).join(", ")}.`
     );
   if (problems.length) {
     return { problems };
@@ -197,11 +205,11 @@ const rowProblem = (raw: unknown, n: number, ctx: RowContext): string => {
   }
   const lens = lensOf(raw.lens);
   if (lens === undefined || !ctx.lenses.includes(lens)) {
-    return `row ${n}: its lens "${cut(raw.lens)}" is not one of this run's lenses.`;
+    return `row ${n}: its lens ${cut(raw.lens)} is not one of this run's lenses.`;
   }
   const quote = textField(raw.quote);
   if (!quote || LINE_BREAK.test(quote) || lineOf(ctx.lines, quote) === 0) {
-    return `row ${n}: the quote is not on one line of the document, word for word: "${cut(quote)}". Correct it or drop the row.`;
+    return `row ${n}: the quote is not on one line of the document, word for word: ${cut(quote)}. Correct it or drop the row.`;
   }
   if (ctx.mode === "socratic") {
     return textField(raw.question) ? "" : `row ${n}: no question.`;
@@ -290,7 +298,7 @@ const readDocument = (
     typeof raw === "string" && raw ? documentPath(raw, cwd) : undefined;
   return file
     ? { value: { file, text: readFileSync(file, "utf-8") } }
-    : { problems: [`document: no file at "${cut(raw)}".`] };
+    : { problems: [`document: no file at ${cut(raw)}.`] };
 };
 
 const problemsOf = (...checked: readonly Checked<unknown>[]): string[] =>
