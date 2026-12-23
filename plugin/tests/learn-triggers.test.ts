@@ -9,8 +9,14 @@ import path from "node:path";
 import test from "node:test";
 
 import { writeProposal } from "../bin/commands/proposal-file.ts";
-import { readLearn } from "../hooks/lib/learn-state.ts";
-import { dueTriggers, reasonNotToTrigger } from "../hooks/lib/learn-trigger.ts";
+import { logPath, readLearn } from "../hooks/lib/learn-state.ts";
+import {
+  LOOP,
+  dueTriggers,
+  pastShare,
+  reasonNotToTrigger,
+} from "../hooks/lib/learn-trigger.ts";
+import { startRun } from "../hooks/lib/learned.ts";
 import { writeSignal } from "../hooks/lib/ledger.ts";
 import { tmp, write } from "./helpers.ts";
 import type { Vars } from "./helpers.ts";
@@ -21,12 +27,13 @@ import {
   file,
   learnedNames,
   log,
+  reply,
   root,
   run,
   stub,
 } from "./learn-worker-run.ts";
 import { proposalFiles, proposalText } from "./proposal-run.ts";
-import { lines, says, user } from "./stretches.ts";
+import { bash, lines, says, user } from "./stretches.ts";
 
 const ON: Vars = {
   AGENTICDADDY_PROFILE: "standard",
@@ -63,6 +70,25 @@ const learnLines = (home: string) => {
         .filter((line) => String(line.event).startsWith("learn-"))
     : [];
 };
+
+// Catches: a triggered run whose stretch is too long to send whole paying for an empty digest: with
+// no signal there are no parts around a signal to keep (Codex on #79).
+test("a trigger with a stretch too long to send whole sends the cut stretch, not an empty one", () => {
+  const home = tmp();
+  doneRuns(home);
+  const s = stub({ stdout: reply({ skip: true, reason: "x" }) });
+  const long = Array.from({ length: 60 }, (_, i) => [
+    user(`LATERWORD ${i}`),
+    says("w ".repeat(1500)),
+    ...bash("ls", "w ".repeat(3000)),
+  ]).flat();
+  run(home, event("Stop", file(long)), { ...s.extra, ...ON });
+  const [call] = calls(s.calls);
+  assert.ok(call, "one paid call was made");
+  assert.match(String(call.stdin), /LATERWORD 5\d/u);
+  assert.ok(String(call.stdin).length < 60_000, `${String(call.stdin).length}`);
+  assert.notEqual(log(home)[0]?.left_out?.focused, true);
+});
 
 // Catches: a trigger that starts no run, or a draft from one saved with no approval.
 test("a trigger of stage 5 starts a run with no signal in the transcript, and its new skill waits as a proposal", () => {
@@ -196,4 +222,61 @@ test("dueTriggers gives the skill triggers of the session whose key was not used
   assert.equal(due?.trigger, "done-runs");
   assert.deepEqual(dueTriggers(SESSION, CWD, [String(due?.key)], env), []);
   assert.deepEqual(dueTriggers("another-session", CWD, [], env), []);
+});
+
+// Catches: triggered runs of different sessions that start at the same moment each passing the
+// $5 check while the others are still going, and together spending past it (Codex on #79).
+test("a triggered run that is still going holds its 50 cents of the $5, in the order of the log", () => {
+  const env = { HOME: tmp(), ...ON };
+  const at = new Date().toISOString();
+  const ended = (id: string, cost: number) =>
+    appendFileSync(
+      logPath(env),
+      `${JSON.stringify({ at, run: id, result: "proposed", cost, loop: LOOP })}\n`
+    );
+  write(logPath(env), "");
+  ended("before", 4.2);
+  assert.equal(startRun("run-a", "s-a", env, LOOP), "");
+  assert.equal(pastShare("run-a", env), "");
+  // 4.20 spent, 0.50 held by run-a, 0.50 for this one
+  assert.equal(startRun("run-b", "s-b", env, LOOP), "");
+  assert.equal(
+    pastShare("run-b", env),
+    "the next triggered run could pass its share of $5.00 a month"
+  );
+  // a run with no trigger holds nothing of the share
+  assert.equal(startRun("run-c", "s-c", env), "");
+  ended("run-b", 0);
+  // 4.30 spent, nothing held, 0.50 for this one
+  ended("run-a", 0.1);
+  assert.equal(startRun("run-d", "s-d", env, LOOP), "");
+  assert.equal(pastShare("run-d", env), "");
+  // a run that is not in the log can't be placed in it
+  assert.equal(pastShare("nowhere", env), "the log could not be read back");
+});
+
+// Catches: a worker that checks the $5 only against ended runs, and pays while a triggered run of
+// another session that started a moment before still holds its part (Codex on #79).
+test("a trigger whose run would pass the $5 with a triggered run still going waits, and keeps its evidence", () => {
+  const home = tmp();
+  doneRuns(home);
+  const at = new Date().toISOString();
+  write(
+    logPath({ HOME: home }),
+    [
+      { at, run: "earlier", result: "proposed", cost: 4.2, loop: LOOP },
+      { at, run: "other", session: "s-other", result: "started", loop: LOOP },
+    ]
+      .map((line) => `${JSON.stringify(line)}\n`)
+      .join("")
+  );
+  const s = stub();
+  run(home, event("Stop", plain()), { ...s.extra, ...ON });
+  assert.deepEqual(calls(s.calls), []);
+  const line = log(home).at(-1);
+  assert.deepEqual(
+    [line?.result, line?.detail],
+    ["limit", "the next triggered run could pass its share of $5.00 a month"]
+  );
+  assert.deepEqual(readLearn(SESSION, { HOME: home }).used ?? [], []);
 });

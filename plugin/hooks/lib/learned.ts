@@ -764,16 +764,18 @@ export const reasonNotToRun = (
 // Holds RUN_USD for this run before its first paid call. The run's last line in the log, with
 // the same `run`, gives back what it did not spend. Returns why the run may not go on, or ''.
 // Lines are only ever added, so the log is one queue for every session, and no lock is needed:
-// a run counts what is held above its own line, and the runs below it count this one.
+// a run counts what is held above its own line, and the runs below it count this one. `loop`
+// names the loop of a triggered run, whose share of the month is held the same way.
 export const startRun = (
   run: string,
   session: unknown,
-  env: Env = process.env
+  env: Env = process.env,
+  loop?: string
 ): string => {
   mkdirSync(root(env), { recursive: true });
   appendFileSync(
     logPath(env),
-    `${JSON.stringify({ at: new Date().toISOString(), session, run, result: STARTED })}\n`
+    `${JSON.stringify({ at: new Date().toISOString(), session, run, result: STARTED, ...(loop ? { loop } : {}) })}\n`
   );
   const lines = logLines(env);
   const own = lines.findIndex((entry) => entry.run === run);

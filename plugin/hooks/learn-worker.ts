@@ -42,6 +42,7 @@ import {
 import {
   LOOP,
   dueTriggers,
+  pastShare,
   reasonNotToTrigger,
   reasonOf,
 } from "./lib/learn-trigger.ts";
@@ -303,7 +304,8 @@ const read = (ran: Ran, budget: number): Called => {
 // What the first call reads: the whole stretch when it fits with no more than its long tool
 // output cut. Else the parts the signals are about: the newest part of a long session is often
 // about something else, and the fix that started the run was dropped as too old (live check).
-// `characters` counts what was left out of the whole stretch either way.
+// `characters` counts what was left out of the whole stretch either way. A run that a ledger
+// trigger started may have no signal in the stretch: then the whole stretch, cut to the size.
 // the last step that cuts tool output and edit texts only (transcript.ts)
 const MOST_CUT = 2;
 const digestOf = (
@@ -312,7 +314,7 @@ const digestOf = (
 ): Digest & { readonly leftOut: LeftOut } => {
   const total = digestSize();
   const whole = digest(records, { total });
-  if (whole.leftOut.step <= MOST_CUT) {
+  if (whole.leftOut.step <= MOST_CUT || spans.length === 0) {
     return whole;
   }
   const focused = digest(around(records, spans), { total });
@@ -471,26 +473,35 @@ const learn = async ({
   if ((seen.length === 0 || isOpen) && due.length === 0) {
     return { result: "quiet" };
   }
-  const why = reasonNotToRun(session) || startRun(RUN, session);
+  const why =
+    reasonNotToRun(session) ||
+    startRun(RUN, session, env, due.length > 0 ? LOOP : undefined);
   if (why) {
     return { result: "limit", detail: why };
   }
+  // Triggered runs of other sessions may start at the same moment: the $5 share is held in the
+  // order of the log as well. Past it, the triggers wait for a later run, and a signal still runs.
+  const share = due.length > 0 ? pastShare(RUN, env) : "";
+  if (share && (seen.length === 0 || isOpen)) {
+    return { result: "limit", detail: share };
+  }
+  const triggers = share ? [] : due;
   // One piece of evidence starts one paid run, however the run ends.
-  if (due.length > 0) {
+  if (triggers.length > 0) {
     writeLearn(session, {
       ...readLearn(session),
-      used: [...used, ...due.map((f) => f.key)],
+      used: [...used, ...triggers.map((f) => f.key)],
     });
   }
   // What this paid run rests on, before it pays: the ledger counts runs and their signals.
-  const reason = reasonOf(due, seen);
+  const reason = reasonOf(triggers, seen);
   writeSignal(
     session,
     cwd,
     { event: "learn-signal", ...(reason ? { reason } : {}) },
     env
   );
-  const isTriggered = due.length > 0;
+  const isTriggered = triggers.length > 0;
   const outcome = await paidRun({
     session,
     cwd,

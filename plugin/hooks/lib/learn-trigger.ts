@@ -11,7 +11,14 @@ import {
 } from "../../bin/commands/proposal-file.ts";
 import { mayWrite, profile } from "./flags.ts";
 import type { Env } from "./flags.ts";
-import { readLog, RUN_USD, spentThisMonth } from "./learn-state.ts";
+import {
+  held,
+  logLines,
+  readLog,
+  RUN_USD,
+  spentThisMonth,
+  STARTED,
+} from "./learn-state.ts";
 import { isReason, readLedgerSince } from "./ledger.ts";
 import type { Reason } from "./ledger.ts";
 import type { SignalName } from "./signals.ts";
@@ -25,6 +32,26 @@ export const LOOP_USD = 5;
 // what a triggered run's log line says, and what the share counts
 export const LOOP = "skill";
 
+const PAST_SHARE = `the next triggered run could pass its share of $${LOOP_USD.toFixed(2)} a month`;
+
+// The share in the order of the log, as startRun() holds the month: what the ended triggered runs
+// cost, what the triggered runs still going above this run's line hold, and this run. Read after
+// startRun(run, session, env, LOOP) wrote this run's line. Why the run may not go on, or "".
+export const pastShare = (run: string, env: Env = process.env): string => {
+  const lines = logLines(env);
+  const own = lines.findIndex((entry) => entry.run === run);
+  if (own === -1) {
+    return "the log could not be read back";
+  }
+  const ofLoop = lines.filter((entry) => entry.loop === LOOP);
+  const ahead = lines.slice(0, own).filter((entry) => entry.loop === LOOP);
+  const spent = spentThisMonth(
+    env,
+    ofLoop.filter((entry) => entry.result !== STARTED)
+  );
+  return spent + held(ahead, lines) + RUN_USD > LOOP_USD ? PAST_SHARE : "";
+};
+
 // Why no run may start for a trigger now, or "".
 export const reasonNotToTrigger = (env: Env = process.env): string => {
   if (!mayWrite(LOOP, profile(env), env)) {
@@ -37,9 +64,7 @@ export const reasonNotToTrigger = (env: Env = process.env): string => {
     env,
     readLog(env).filter((entry) => entry.loop === LOOP)
   );
-  return spent + RUN_USD > LOOP_USD
-    ? `the next triggered run could pass its share of $${LOOP_USD.toFixed(2)} a month`
-    : "";
+  return spent + RUN_USD > LOOP_USD ? PAST_SHARE : "";
 };
 
 // The skill triggers that fired on this session's ledger lines of the project of `cwd`, whose key

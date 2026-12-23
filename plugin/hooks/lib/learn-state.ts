@@ -239,7 +239,10 @@ export const readLog = (env: Env = process.env): LogEntry[] =>
 
 // What the runs among `lines` that are still going may spend. One that died says nothing more,
 // so a line counts for as long as a lock does: longer than a worker can live.
-const held = (lines: readonly LogEntry[], all: readonly LogEntry[]): number => {
+export const held = (
+  lines: readonly LogEntry[],
+  all: readonly LogEntry[]
+): number => {
   const ended = new Set(
     all.filter((entry) => entry.result !== STARTED).map((entry) => entry.run)
   );
