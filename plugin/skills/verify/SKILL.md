@@ -21,7 +21,7 @@ The plan for this worktree, read from disk just now:
 2. **Find the check,** in this order:
    - The plan above. Its first line names the plan file: read that file for every task's `Check:`.
    - `checks` in `.agenticdaddy.json` at the repo root.
-   - The check facts the person kept for this project: `ad.ts memory load ad/facts/checks`, each command in backticks.
+   - The check facts the person kept for this project: `ad.ts proposal facts`.
    - The project's own scripts: the test, typecheck and lint commands in `package.json`, a `Makefile`, `pytest`, and so on.
 
    Run the project's full check, not only one task's narrow one. If no check applies (only prose changed), say why in one line.

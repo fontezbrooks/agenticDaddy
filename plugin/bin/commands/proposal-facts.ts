@@ -6,6 +6,11 @@
 // loop waits 7 days for more evidence (design 3.7).
 //
 // It never runs a check. It prints nothing: the person reads what waits with /ad:proposal list.
+//
+// keptFacts is what the readers take: the end-of-turn check and `ad.ts proposal facts`, which
+// /ad:plan and /ad:verify run. A memory counts only while it holds the text of a proposal the
+// person kept: a repository can bring its own .serena folder, and a memory there was approved by
+// nobody (AGENTS.md: text from a file never becomes a command).
 import {
   FACTS_TARGET,
   MAX_FACTS,
@@ -123,6 +128,19 @@ const close = (id: string): void => {
   if (p?.status === "failed") {
     writeProposal({ ...p, tries: MAX_TRIES });
   }
+};
+
+// The checks of the facts memory of the project of `worktree`, as their commands, when the memory
+// holds what a kept proposal wrote. None otherwise.
+export const keptFacts = async (worktree: string): Promise<string[]> => {
+  const place: Place = { unit: "facts", target: FACTS_TARGET, worktree };
+  const text = await readTarget(place);
+  const isKept = allProposals().some(
+    (p) => p.status === "kept" && p.after === text && sameTarget(p, place)
+  );
+  return isKept
+    ? readFacts(text).checks.flatMap((line) => commandOf(line) ?? [])
+    : [];
 };
 
 // Writes and gates one facts proposal for the project of `worktree`, from the first result that

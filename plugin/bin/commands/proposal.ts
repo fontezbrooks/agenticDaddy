@@ -3,6 +3,7 @@
 //   gate <id>           the five checks, in order; the first that fails ends it
 //   list | show <id>    what waits, and one proposal as data
 //   keep | reject | revert <id>   only after the person typed /ad:proposal <the same words>
+//   facts               the check facts the person kept for this project, for /ad:plan and /ad:verify
 // The check facts loop writes its proposals through proposal-write.ts, as new and gate do here.
 import { mayWrite, profile } from "../../hooks/lib/flags.ts";
 import { mask } from "../../hooks/lib/mask.ts";
@@ -10,6 +11,7 @@ import { isRecord, textAt } from "../../hooks/lib/read.ts";
 import { observe, sessionKind } from "../../hooks/lib/state.ts";
 import { context, refuse, stdin, UsageError, EXIT } from "./context.ts";
 import type { CommandContext, ExitCode } from "./context.ts";
+import { keptFacts } from "./proposal-facts.ts";
 import {
   MAX_TRIES,
   allProposals,
@@ -27,7 +29,7 @@ import { gateProposal, proposeDraft } from "./proposal-write.ts";
 import type { Draft } from "./proposal-write.ts";
 
 const USAGE =
-  "Usage: ad.ts proposal new [--retry <id>] (JSON on standard input) | gate <id> | list | show <id> | keep <id> | reject <id> | revert <id>";
+  "Usage: ad.ts proposal new [--retry <id>] (JSON on standard input) | gate <id> | list | show <id> | keep <id> | reject <id> | revert <id> | facts";
 const KEYS = new Set(["unit", "target", "after", "evidence"]);
 const MAX_EVIDENCE = 200;
 const EVIDENCE_LENGTH = 2000;
@@ -341,6 +343,24 @@ const show = (ctx: CommandContext): number => {
   return EXIT.ok;
 };
 
+// The kept check facts of this project. Always exits 0: /ad:plan and /ad:verify read it, and a
+// memory nobody kept prints as none.
+const facts = async (ctx: CommandContext): Promise<number> => {
+  if (ctx.positionals.length > 0) {
+    throw new UsageError(USAGE);
+  }
+  const checks = await keptFacts(ctx.worktree);
+  console.log(
+    checks.length
+      ? [
+          "Check facts the person kept for this project:",
+          ...checks.map((check) => `- \`${check}\``),
+        ].join("\n")
+      : "Check facts: none"
+  );
+  return EXIT.ok;
+};
+
 const SUBCOMMANDS = new Map<string, (ctx: CommandContext) => ExitCode>([
   ["new", create],
   ["gate", gate],
@@ -349,6 +369,7 @@ const SUBCOMMANDS = new Map<string, (ctx: CommandContext) => ExitCode>([
   ["keep", keep],
   ["reject", reject],
   ["revert", revert],
+  ["facts", facts],
 ]);
 
 const proposal = (_name: string, [sub, ...args]: string[]): ExitCode => {
