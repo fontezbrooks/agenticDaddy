@@ -192,3 +192,26 @@ test("an escaped quote opens no quote, and the spaces after it fold", () => {
   ];
   assert.equal(facts(lines).length, 1);
 });
+
+// Catches: a newline folded into a space, so a check of two commands on two lines passes as one
+// command standing alone, and merges with its one-line spelling (Codex on PR 75).
+test("a check on two lines is two commands: no check-add, and not its one-line spelling", () => {
+  const twoLines = "npm test\nnpm run lint";
+  const lines = [
+    fail(10, "a", twoLines),
+    edit(10, "a"),
+    pass(10, "a", twoLines),
+    pass(5, "b", twoLines),
+    pass(2, "c", twoLines),
+  ];
+  assert.deepEqual(facts(lines), []);
+  const oneLine = "npm test npm run lint";
+  const mixed = [
+    fail(10, "a", oneLine),
+    edit(10, "a"),
+    pass(10, "a", oneLine),
+    pass(5, "b", twoLines),
+    pass(2, "c", twoLines),
+  ];
+  assert.deepEqual(facts(mixed), []);
+});

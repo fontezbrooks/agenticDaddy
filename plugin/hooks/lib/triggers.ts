@@ -61,6 +61,9 @@ const PLAN_ID = /^[0-9a-f]{12}$/u;
 const TASK_ID = /^T\d{1,4}$/u;
 const COMMIT_ID = /^[0-9a-f]{7,40}$/u;
 const ID_LENGTH = 12;
+// /ad:pr hands over a commit as 10 characters for threads and in full for checks: the triggers
+// compare and key it by the first 7, the shortest id the ledger takes.
+const COMMIT_KEY_LENGTH = 7;
 const RUN_EVENTS: ReadonlySet<string> = new Set([
   "check",
   "done",
@@ -74,10 +77,12 @@ const hashOf = (...parts: readonly string[]): string =>
     .digest("hex")
     .slice(0, ID_LENGTH);
 
-const SPACE = /\s/u;
+// A space or a tab. A newline is not one: it ends a command, as ; does.
+const SPACE = /[ \t]/u;
 
-// Runs of spaces outside quotes become one space; inside single or double quotes they stay, because
-// the shell passes them on. A backslash outside single quotes escapes the next character.
+// Runs of spaces and tabs outside quotes become one space; inside single or double quotes they stay,
+// because the shell passes them on. A newline stays as written. A backslash outside single quotes
+// escapes the next character.
 const foldSpaces = (command: string): string => {
   let out = "";
   let quote: string | null = null;
@@ -302,6 +307,9 @@ const fixes = (lines: readonly LedgerLine[]): Fired[] =>
     return out;
   });
 
+const commitOf = (l: LedgerLine): string =>
+  String(l.commit).slice(0, COMMIT_KEY_LENGTH);
+
 const isThreadsLine = (l: LedgerLine): boolean =>
   l.event === "review-threads" && COMMIT_ID.test(l.commit ?? "");
 
@@ -312,7 +320,7 @@ const threadsByCommit = (
 ): Map<string, Map<string, number>> => {
   const commits = new Map<string, Map<string, number>>();
   for (const l of lines.filter(isThreadsLine)) {
-    const commit = String(l.commit);
+    const commit = commitOf(l);
     const reviewers = commits.get(commit) ?? new Map<string, number>();
     const reviewer = l.reviewer ?? "";
     reviewers.set(
@@ -336,7 +344,7 @@ const redChecksByCommit = (
 ): Map<string, number> => {
   const commits = new Map<string, number>();
   for (const l of lines.filter(isRedChecksLine)) {
-    const commit = String(l.commit);
+    const commit = commitOf(l);
     commits.set(commit, Math.max(l.failed ?? 0, commits.get(commit) ?? 0));
   }
   return commits;
@@ -344,9 +352,9 @@ const redChecksByCommit = (
 
 // Was the commit caught: a line with review threads or with failed checks on it.
 const isCaught = (l: LedgerLine, commit: string): boolean =>
-  l.commit === commit &&
   ((isThreadsLine(l) && (l.threads ?? 0) > 0) ||
-    (isRedChecksLine(l) && (l.failed ?? 0) > 0));
+    (isRedChecksLine(l) && (l.failed ?? 0) > 0)) &&
+  commitOf(l) === commit;
 
 // Stage 6 B: an escape. A commit got review threads or a red CI check, after a check had passed in
 // the project.
@@ -391,7 +399,7 @@ const fixedAfter = (
     for (const l of own) {
       const count = caught(l);
       if (count > 0) {
-        const commit = String(l.commit);
+        const commit = commitOf(l);
         open.set(commit, Math.max(count, open.get(commit) ?? 0));
       } else if (l.event === "edit") {
         for (const commit of open.keys()) {

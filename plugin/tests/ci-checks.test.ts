@@ -123,3 +123,34 @@ test("a red check, then an edit and a passing check in the same session fire che
     assert.deepEqual(skills(lines, "checks-fixed"), []);
   }
 });
+
+// Catches: triggers that key a commit by its spelling, so the 10-character id /ad:pr gives the
+// threads and the full id it gives the checks count as two commits (Codex on PR 75).
+test("one commit spelled short and full is one commit for escape and checks-fixed", () => {
+  const full = "abc1234def5678901234567890abcdef12345678";
+  const caught = [
+    pass(2, "s"),
+    line(1, "t", "review-threads", {
+      commit: full.slice(0, 10),
+      reviewer: "aaaaaaaaaaaa",
+      threads: 2,
+    }),
+    red("t", 1, full),
+  ];
+  assert.deepEqual(
+    skills(caught, "escape").map((f) => f.counts),
+    [{ threads: 2, reviewers: 1, failedChecks: 1 }]
+  );
+  const fixed = [
+    red("s", 1, full.slice(0, 10)),
+    red("s", 2, full),
+    edit(1, "s"),
+    pass(1, "s"),
+  ];
+  assert.deepEqual(
+    skills(fixed, "checks-fixed").map((f) => f.counts),
+    [{ failedChecks: 2 }]
+  );
+  const two = [pass(2, "s"), red("t", 1, "abc1234"), red("t", 1, "abc1235")];
+  assert.equal(skills(two, "escape").length, 2);
+});
