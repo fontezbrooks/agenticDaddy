@@ -121,6 +121,14 @@ export const proposeDraft = async (
   return done;
 };
 
+// Closes a proposal the gate failed, with no rewrite: one a script or a learning run wrote.
+export const closeFailed = (id: string): void => {
+  const p = readProposal(id);
+  if (p?.status === "failed") {
+    writeProposal({ ...p, tries: MAX_TRIES });
+  }
+};
+
 export interface GateResult {
   readonly isPassed: boolean;
   readonly message: string;

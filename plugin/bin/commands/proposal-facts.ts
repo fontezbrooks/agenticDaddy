@@ -29,18 +29,12 @@ import {
   meetsRemoveRule,
 } from "../../hooks/lib/triggers.ts";
 import type { Fired } from "../../hooks/lib/triggers.ts";
-import {
-  MAX_TRIES,
-  allProposals,
-  isOpen,
-  readProposal,
-  writeProposal,
-} from "./proposal-file.ts";
+import { allProposals, isOpen } from "./proposal-file.ts";
 import type { Proposal } from "./proposal-file.ts";
 import { factsLedger } from "./proposal-gate.ts";
 import { readTarget, sameTarget } from "./proposal-target.ts";
 import type { Place } from "./proposal-target.ts";
-import { gateProposal, proposeDraft } from "./proposal-write.ts";
+import { closeFailed, gateProposal, proposeDraft } from "./proposal-write.ts";
 
 const DAY_MS = 86_400_000;
 // design 3.7: "after a fail the trigger waits 7 days for more evidence"
@@ -122,14 +116,6 @@ const afterFor = (
   ]);
 };
 
-// Closes a proposal the gate failed: a script gets no rewrite.
-const close = (id: string): void => {
-  const p = readProposal(id);
-  if (p?.status === "failed") {
-    writeProposal({ ...p, tries: MAX_TRIES });
-  }
-};
-
 // The checks of the facts memory of the project of `worktree`, as their commands, when the memory
 // holds what a kept proposal wrote. None otherwise.
 export const keptFacts = async (worktree: string): Promise<string[]> => {
@@ -187,7 +173,7 @@ export const writeFacts = async (
       // oxlint-disable-next-line no-await-in-loop -- the gate runs on the one proposal written
       const { isPassed } = await gateProposal(p.id);
       if (!isPassed) {
-        close(p.id);
+        closeFailed(p.id);
       }
       return p.id;
     }

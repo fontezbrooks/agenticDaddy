@@ -505,7 +505,8 @@ const learn = async ({
   // The learn rule always sends one: the project's name is made from it.
   const cwd = textOf(at(raw, "cwd"), "cwd");
   // What this paid run rests on, before it pays: the ledger counts runs and their signals.
-  writeSignal(session, cwd, { event: "learn-signal", reason: seen[0] }, env);
+  const [signal = "debugging"] = seen;
+  writeSignal(session, cwd, { event: "learn-signal", reason: signal }, env);
   const git = gitInfo(cwd);
   const projectName = project(cwd);
   const projectDir = git ? path.join(git.root, ".claude", "skills") : undefined;
