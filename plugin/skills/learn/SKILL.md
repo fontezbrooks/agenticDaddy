@@ -74,5 +74,6 @@ Request: $ARGUMENTS
 ## Stop
 
 - After a save: the skill's name, what it does in one line, and where it is. The message with the line to disable it comes by itself.
+- After `Proposal <id> waits`: the skill loop is on, so a better version of a learned skill, or an addition to one, waits for the person and nothing was changed. Say that, and give the line they type to keep it: `/ad:proposal keep <id>`. Never keep it yourself.
 - After `list`, `disable` or `enable`: what the command printed.
 - With nothing to learn: "nothing worth keeping".
