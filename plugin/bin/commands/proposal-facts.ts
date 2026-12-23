@@ -34,7 +34,7 @@ import type { Proposal } from "./proposal-file.ts";
 import { factsLedger } from "./proposal-gate.ts";
 import { readTarget, sameTarget } from "./proposal-target.ts";
 import type { Place } from "./proposal-target.ts";
-import { closeFailed, gateProposal, proposeDraft } from "./proposal-write.ts";
+import { gateProposal, proposeDraft } from "./proposal-write.ts";
 
 const DAY_MS = 86_400_000;
 // design 3.7: "after a fail the trigger waits 7 days for more evidence"
@@ -171,10 +171,7 @@ export const writeFacts = async (
         return null;
       }
       // oxlint-disable-next-line no-await-in-loop -- the gate runs on the one proposal written
-      const { isPassed } = await gateProposal(p.id);
-      if (!isPassed) {
-        closeFailed(p.id);
-      }
+      await gateProposal(p.id, true);
       return p.id;
     }
   }

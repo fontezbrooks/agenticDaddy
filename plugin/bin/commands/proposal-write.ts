@@ -121,21 +121,17 @@ export const proposeDraft = async (
   return done;
 };
 
-// Closes a proposal the gate failed, with no rewrite: one a script or a learning run wrote.
-export const closeFailed = (id: string): void => {
-  const p = readProposal(id);
-  if (p?.status === "failed") {
-    writeProposal({ ...p, tries: MAX_TRIES });
-  }
-};
-
 export interface GateResult {
   readonly isPassed: boolean;
   readonly message: string;
 }
 
-// Runs the five checks on proposal `id` and writes what they found into it.
-export const gateProposal = async (id: string): Promise<GateResult> => {
+// Runs the five checks on proposal `id` and writes what they found into it. With `isLastTry`, a fail
+// closes it with no rewrite: a proposal a script or a learning run wrote gets none.
+export const gateProposal = async (
+  id: string,
+  isLastTry = false
+): Promise<GateResult> => {
   const p = readProposal(id);
   if (!p) {
     return { isPassed: false, message: `No proposal ${id}.` };
@@ -148,13 +144,15 @@ export const gateProposal = async (id: string): Promise<GateResult> => {
   }
   const failed = await runChecks(p);
   if (failed) {
+    const tries = isLastTry ? MAX_TRIES : p.tries;
     writeProposal({
       ...p,
       status: "failed",
+      tries,
       gate: `${failed.check}: ${failed.reason}`,
     });
     const left =
-      p.tries < MAX_TRIES
+      tries < MAX_TRIES
         ? "One rewrite is left: ad.ts proposal new --retry."
         : "No try is left: it is closed.";
     return {

@@ -8,7 +8,7 @@
 // paid tries (learn-worker.ts), and a rewrite would be one more paid call.
 import { factsLedger } from "./proposal-gate.ts";
 import type { Place } from "./proposal-target.ts";
-import { closeFailed, gateProposal, proposeDraft } from "./proposal-write.ts";
+import { gateProposal, proposeDraft } from "./proposal-write.ts";
 
 // the most evidence lines `ad.ts proposal new` takes
 const MAX_EVIDENCE = 200;
@@ -52,9 +52,6 @@ export const proposeSkill = async (
   if (typeof p === "string") {
     return p;
   }
-  const gated = await gateProposal(p.id);
-  if (!gated.isPassed) {
-    closeFailed(p.id);
-  }
+  const gated = await gateProposal(p.id, true);
   return { id: p.id, ...gated };
 };

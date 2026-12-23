@@ -2,7 +2,8 @@
 // ledger lines of its session as evidence, and the gate runs on it. The skill on disk is not touched.
 // Every test runs with its own temporary HOME (AGENTS.md).
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import test from "node:test";
 
 import { writeProposal } from "../bin/commands/proposal-file.ts";
@@ -262,5 +263,32 @@ test("a draft is refused for what a save refuses", () => {
   assert.deepEqual(
     "name" in off && "result" in off ? [off.result, off.name] : [],
     ["disabled", TARGET]
+  );
+});
+
+// Catches: a draft that loops for ever, or takes a name a folder holds, when every name is taken.
+test("a draft of a new skill is refused when its 99 names are taken", () => {
+  const { home, cwd } = setUp();
+  for (let n = 1; n < 100; n += 1) {
+    mkdirSync(
+      path.join(
+        home,
+        ".claude",
+        "skills",
+        `learned-date-in-utc${n === 1 ? "" : `-${n}`}`
+      ),
+      {
+        recursive: true,
+      }
+    );
+  }
+  assert.match(
+    refusedFor(
+      draftLearned(
+        { ...FIELDS, name: "date-in-utc", updates: "" },
+        context(cwd)
+      )
+    ),
+    /too many skills of that name/u
   );
 });
