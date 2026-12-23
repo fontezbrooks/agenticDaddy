@@ -134,7 +134,7 @@ const UNITS: ReadonlySet<unknown> = new Set(["facts", "skill", "lens"]);
 const isEvent = (value: unknown): value is LedgerEvent =>
   typeof value === "string" && Object.hasOwn(EVENTS, value);
 
-const isReason = (value: unknown): value is Reason =>
+export const isReason = (value: unknown): value is Reason =>
   REASONS.some((reason) => reason === value);
 
 const isCount = (value: unknown): value is number =>
