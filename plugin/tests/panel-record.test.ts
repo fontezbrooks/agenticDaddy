@@ -284,3 +284,39 @@ test("a lens with a lessons file is recorded with a version taken from it", () =
     { lens: "failure", version: sha("# lessons\n- one\n").slice(0, 12) },
   ]);
 });
+
+// Catches: a lens named twice, in two spellings, writing each of its findings twice (PR 80 review).
+test("a lens named twice in a run is refused and nothing is written", () => {
+  const where = place();
+  const run = {
+    ...twoFindings(where.doc),
+    lenses: ["Requirements", "Failure", "failure"],
+  };
+  const r = record(run, where);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stderr, /twice/u);
+  assert.deepEqual(runFiles(where.home), []);
+  assert.deepEqual(lensesWithFindings(where.home), []);
+});
+
+// Catches: a secret in a refused quote printed in the reason (PR 80 review, SECURITY.md: secrets stay
+// out of error messages).
+test("a refused quote that holds a secret is masked in the reason", () => {
+  const secret = "ghp_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789";
+  const where = place();
+  const run = {
+    ...twoFindings(where.doc),
+    rows: [
+      row("Requirements", `push ${secret}`),
+      row("Failure", "Failures are retried."),
+    ],
+  };
+  const r = record(run, where);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stderr, /row 1/u);
+  assert.equal(
+    `${r.stdout}${r.stderr}`.includes("ghp_AbCdEf"),
+    false,
+    r.stderr
+  );
+});

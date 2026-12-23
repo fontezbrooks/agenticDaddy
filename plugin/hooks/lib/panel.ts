@@ -154,7 +154,9 @@ export const splitLines = (text: string): string[] => text.split(LINE_BREAK);
 const stored = (text: string, limit: number): string =>
   mask(text).replaceAll(SPACES, " ").trim().slice(0, limit);
 
-const cut = (value: unknown): string => String(value).slice(0, LIMITS.name);
+// Input named in a reason: masked whole, then cut, so a refusal can't print a secret.
+const cut = (value: unknown): string =>
+  mask(String(value)).slice(0, LIMITS.name);
 
 const textField = (value: unknown): string =>
   typeof value === "string" ? value.trim() : "";
@@ -173,9 +175,14 @@ const lensesOf = (raw: unknown): Checked<string[]> => {
       (name) =>
         `lens "${cut(name)}" is not one of the rosters: ${Object.values(LENS_NAMES).join(", ")}.`
     );
-  return problems.length
-    ? { problems }
-    : { value: raw.map((name) => lensOf(name) ?? "") };
+  if (problems.length) {
+    return { problems };
+  }
+  const lenses = raw.map((name) => lensOf(name) ?? "");
+  // A lens named twice would write each of its findings twice.
+  return new Set(lenses).size === lenses.length
+    ? { value: lenses }
+    : { problems: ["lenses: a lens is named twice."] };
 };
 
 interface RowContext {
