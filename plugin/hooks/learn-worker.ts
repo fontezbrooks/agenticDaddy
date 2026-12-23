@@ -17,7 +17,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { rulesFor } from "./lib/flags.ts";
+import { mayWrite, profile, rulesFor } from "./lib/flags.ts";
 import {
   brief,
   SCHEMA,
@@ -27,21 +27,29 @@ import {
   SECOND_SCHEMA,
 } from "./lib/learn-brief.ts";
 import type { FoundMemory, FoundSkill } from "./lib/learn-brief.ts";
+import { save } from "./lib/learn-save.ts";
+import type { Absorb } from "./lib/learn-save.ts";
 import {
   readLearn,
   writeLearn,
   lockPath,
   logPath,
+  monthLimit,
   takeLock,
   releaseLock,
   RUN_USD,
 } from "./lib/learn-state.ts";
+import {
+  LOOP,
+  dueTriggers,
+  pastShare,
+  reasonNotToTrigger,
+  reasonOf,
+} from "./lib/learn-trigger.ts";
 import { checkFields } from "./lib/learned-checks.ts";
 import type { CheckedFields } from "./lib/learned-checks.ts";
 import { retireDue, retireUnused } from "./lib/learned-retire.ts";
 import {
-  saveLearned,
-  addToLearned,
   replacedBy,
   switchedOff,
   listLearned,
@@ -50,7 +58,8 @@ import {
   startRun,
   ORIGIN,
 } from "./lib/learned.ts";
-import type { SaveContext, SaveResult } from "./lib/learned.ts";
+import type { SaveContext } from "./lib/learned.ts";
+import { writeSignal } from "./lib/ledger.ts";
 import { overlap } from "./lib/overlap.ts";
 import { at, isRecord, textAt, textOf } from "./lib/read.ts";
 import type { UnknownRecord } from "./lib/read.ts";
@@ -91,12 +100,6 @@ type Called =
       readonly isJson?: boolean;
     };
 
-// A skill the second look let through, and the learned skill it is added to, if any.
-interface Absorb {
-  readonly into: string;
-  readonly addition: unknown;
-}
-
 type Looked =
   | { readonly failed: unknown; readonly cost: number }
   | { readonly drop: string; readonly cost: number }
@@ -106,8 +109,6 @@ type Looked =
       readonly absorb?: Absorb | null;
       readonly cost: number;
     };
-
-type Saved = SaveResult & { readonly detail: string };
 
 // What the run came to. `moved` says where the marker goes; `end` is where the stretch ends.
 interface Outcome {
@@ -119,6 +120,8 @@ interface Outcome {
   readonly leftOut?: LeftOut | undefined;
   readonly moved?: number | undefined;
   readonly end?: number | undefined;
+  // the loop of a triggered run, whose cost counts against its share of the month
+  readonly loop?: string | undefined;
 }
 
 type LeftOut = Digest["leftOut"] & { readonly focused?: boolean };
@@ -301,7 +304,8 @@ const read = (ran: Ran, budget: number): Called => {
 // What the first call reads: the whole stretch when it fits with no more than its long tool
 // output cut. Else the parts the signals are about: the newest part of a long session is often
 // about something else, and the fix that started the run was dropped as too old (live check).
-// `characters` counts what was left out of the whole stretch either way.
+// `characters` counts what was left out of the whole stretch either way. A run that a ledger
+// trigger started may have no signal in the stretch: then the whole stretch, cut to the size.
 // the last step that cuts tool output and edit texts only (transcript.ts)
 const MOST_CUT = 2;
 const digestOf = (
@@ -310,7 +314,7 @@ const digestOf = (
 ): Digest & { readonly leftOut: LeftOut } => {
   const total = digestSize();
   const whole = digest(records, { total });
-  if (whole.leftOut.step <= MOST_CUT) {
+  if (whole.leftOut.step <= MOST_CUT || spans.length === 0) {
     return whole;
   }
   const focused = digest(around(records, spans), { total });
@@ -435,73 +439,91 @@ const secondLook = async (
   };
 };
 
-// Saves what the second look let through. An addition that can't be made, because the skill is
-// not ours to change or the text fails a check, becomes a skill of its own: dropping it would
-// lose what the other skill lacks, and a person can switch a separate skill off.
-const save = (
-  {
-    fields,
-    verdict,
-    absorb,
-  }: {
-    readonly fields: object;
-    readonly verdict: string;
-    readonly absorb?: Absorb | null;
-  },
-  context: SaveContext
-): Saved => {
-  const added = absorb
-    ? addToLearned(
-        absorb.into,
-        { title: at(fields, "title"), addition: absorb.addition },
-        context
-      )
-    : null;
-  if (added && "path" in added) {
-    return { ...added, detail: "verdict absorb" };
-  }
-  if (added?.result === "busy") {
-    return { ...added, detail: added.reason };
-  }
-  // Only what the second look judged is replaced: the skill in "updates", and none after an absorb.
-  const isAbsorb = verdict === "absorb";
-  const done = saveLearned(
-    { ...fields, updates: isAbsorb ? "" : at(fields, "updates") },
-    { ...context, exact: true }
-  );
-  if (!("path" in done)) {
-    return { ...done, detail: done.reason };
-  }
-  return {
-    ...done,
-    detail: `verdict ${verdict}${isAbsorb ? ": saved as a skill of its own" : ""}`,
-  };
-};
-
 // What the run came to: { result, name?, cost?, detail?, signals?, leftOut?, moved? }. `moved`
 // says where the marker goes: not set when a call itself failed, so the next run tries the
 // stretch again, and set on a skill, on "nothing worth keeping", on a drop and on a reply that
 // fails a check, so a bad stretch can't fail for ever.
+// What one run reads: the stretch of the transcript, and what started it.
+interface Stretch {
+  readonly session: string;
+  readonly cwd: string;
+  readonly records: readonly unknown[];
+  readonly offset: number;
+  readonly seen: readonly SignalName[];
+  readonly spans: readonly Span[];
+  // a trigger of stages 5 to 7 started it: what it drafts waits for the person
+  readonly isTriggered: boolean;
+}
+
 const learn = async ({
   raw,
   session,
   transcript,
 }: WorkerEvent): Promise<Outcome> => {
-  const stretch = readFrom(transcript, readLearn(session).offset);
+  const kept = readLearn(session);
+  const stretch = readFrom(transcript, kept.offset);
   const { seen, isOpen, spans } = signals(stretch.records, {
     ending: at(raw, "hook_event_name") !== "Stop",
   });
+  // The learn rule always sends one: the project's name is made from it.
+  const cwd = textOf(at(raw, "cwd"), "cwd");
+  const used = kept.used ?? [];
+  const due = reasonNotToTrigger(env) ? [] : dueTriggers(session, cwd, used);
   // Nothing to pay for yet. The marker stays: a fix or an answer that comes later belongs to this stretch.
-  if (seen.length === 0 || isOpen) {
+  if ((seen.length === 0 || isOpen) && due.length === 0) {
     return { result: "quiet" };
   }
-  const why = reasonNotToRun(session) || startRun(RUN, session);
+  const why =
+    reasonNotToRun(session) ||
+    startRun(RUN, session, env, due.length > 0 ? LOOP : undefined);
   if (why) {
     return { result: "limit", detail: why };
   }
+  // Triggered runs of other sessions may start at the same moment: the $5 share is held in the
+  // order of the log as well. Past it, the triggers wait for a later run, and a signal still runs.
+  const share = due.length > 0 ? pastShare(RUN, env) : "";
+  if (share && (seen.length === 0 || isOpen)) {
+    return { result: "limit", detail: share };
+  }
+  const triggers = share ? [] : due;
+  // One piece of evidence starts one paid run, however the run ends.
+  if (triggers.length > 0) {
+    writeLearn(session, {
+      ...readLearn(session),
+      used: [...used, ...triggers.map((f) => f.key)],
+    });
+  }
+  // What this paid run rests on, before it pays: the ledger counts runs and their signals.
+  const reason = reasonOf(triggers, seen);
+  writeSignal(
+    session,
+    cwd,
+    { event: "learn-signal", ...(reason ? { reason } : {}) },
+    env
+  );
+  const isTriggered = triggers.length > 0;
+  const outcome = await paidRun({
+    session,
+    cwd,
+    records: stretch.records,
+    offset: stretch.offset,
+    seen,
+    spans,
+    isTriggered,
+  });
+  return isTriggered ? { ...outcome, loop: LOOP } : outcome;
+};
 
-  // The learn rule always sends one: the project's name is made from it.
-  const cwd = textOf(at(raw, "cwd"), "cwd");
+// The paid part of a run: the first call, the checks, the second look and the save.
+const paidRun = async ({
+  session,
+  cwd,
+  records,
+  offset,
+  seen,
+  spans,
+  isTriggered,
+}: Stretch): Promise<Outcome> => {
   const git = gitInfo(cwd);
   const projectName = project(cwd);
   const projectDir = git ? path.join(git.root, ".claude", "skills") : undefined;
@@ -516,7 +538,7 @@ const learn = async ({
     listLearned(env, projectDir, states).filter(
       (skill) => skill.origin === ORIGIN && isVisibleFrom(skill, projectName)
     );
-  const digested = digestOf(stretch.records, spans);
+  const digested = digestOf(records, spans);
   mkdirSync(root(), { recursive: true });
   const name = tag("session-digest");
   const system = brief({
@@ -536,9 +558,9 @@ const learn = async ({
   const about = {
     signals: seen,
     leftOut: digested.leftOut,
-    end: stretch.offset,
+    end: offset,
   };
-  const done = { ...about, moved: stretch.offset, cost: first.cost };
+  const done = { ...about, moved: offset, cost: first.cost };
   if (first.answer === undefined) {
     return first.isJson === false
       ? { result: "refused", detail: first.failed, ...done }
@@ -586,7 +608,11 @@ const learn = async ({
       cost,
     };
   }
-  const saved = save(looked, context);
+  const saved = await save(looked, context, {
+    isOn: isTriggered || mayWrite("skill", profile(env), env),
+    isTriggered,
+    worktree: git?.root ?? cwd,
+  });
   // Another session held the skill's lock: the pattern is good, so the stretch is tried again.
   return saved.result === "busy"
     ? { result: "failed", detail: saved.detail, ...about, cost }
@@ -627,6 +653,28 @@ const moveMarker = (session: string, outcome: Outcome): Outcome => {
     : outcome;
 };
 
+// A cost rounded as the log keeps it.
+const rounded = (cost: number | undefined): number =>
+  Math.round((cost ?? 0) * 10_000) / 10_000;
+
+// A run that paid, or could have: its cost and the month's limit go to the ledger as well, so the
+// month's spend against its limit can be read there (design 6, row 5).
+const ledgerRun = ({ raw, session }: WorkerEvent, outcome: Outcome): void => {
+  if (typeof outcome.cost === "number") {
+    writeSignal(
+      session,
+      at(raw, "cwd"),
+      {
+        event: "learn-run",
+        cost: rounded(outcome.cost),
+        limit: monthLimit(env),
+        ...(outcome.loop === LOOP ? { unit: LOOP } : {}),
+      },
+      env
+    );
+  }
+};
+
 const log = ({ raw }: WorkerEvent, outcome: Outcome): void => {
   const line = {
     at: new Date().toISOString(),
@@ -636,9 +684,10 @@ const log = ({ raw }: WorkerEvent, outcome: Outcome): void => {
     trigger: at(raw, "trigger") ?? at(raw, "reason") ?? "",
     result: outcome.result,
     name: outcome.name ?? "",
-    cost: Math.round((outcome.cost ?? 0) * 10_000) / 10_000,
+    cost: rounded(outcome.cost),
     seconds: Math.round((Date.now() - started) / 100) / 10,
     detail: outcome.detail ?? "",
+    ...(outcome.loop ? { loop: outcome.loop } : {}),
     ...(outcome.signals ? { signals: outcome.signals } : {}),
     // What of the stretch did not go into the digest. Never left out without this line.
     ...(outcome.leftOut ? { left_out: outcome.leftOut } : {}),
@@ -704,6 +753,7 @@ const main = async (): Promise<void> => {
       detail: `worker error: ${String(errorName(error))}`,
     }));
     log(event, moveMarker(event.session, outcome));
+    ledgerRun(event, outcome);
     if (
       ["new", "updated"].includes(outcome.result) &&
       at(event.raw, "hook_event_name") === "SessionEnd"

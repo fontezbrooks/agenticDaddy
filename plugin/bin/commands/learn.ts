@@ -31,6 +31,7 @@ import type { UnknownRecord } from "../../hooks/lib/read.ts";
 import { sessionKind } from "../../hooks/lib/state.ts";
 import { context, refuse, stdin, UsageError, EXIT } from "./context.ts";
 import type { CommandContext } from "./context.ts";
+import { proposeInstead } from "./learn-propose.ts";
 import { readRecords } from "./records.ts";
 
 const USAGE = [
@@ -176,7 +177,7 @@ const overlap = async (ctx: CommandContext): Promise<number> => {
   return EXIT.ok;
 };
 
-const save = (ctx: CommandContext): number => {
+const save = async (ctx: CommandContext): Promise<number> => {
   only(ctx, 1);
   const refusal = notTyped(ctx, "/ad:learn --project");
   if (refusal !== null) {
@@ -200,6 +201,15 @@ const save = (ctx: CommandContext): number => {
       projectDir: projectDirOf(ctx),
       toProject: Boolean(ctx.values.project),
     };
+    const waits = await proposeInstead(fields, {
+      session: ctx.session,
+      worktree: ctx.worktree,
+      isToProject: options.toProject,
+      options,
+    });
+    if (waits !== undefined) {
+      return waits;
+    }
     const into = fields.absorb_into;
     // A name that is no text names no learned skill: addToLearned refuses it, as before.
     const done = into

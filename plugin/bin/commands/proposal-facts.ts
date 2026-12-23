@@ -29,13 +29,7 @@ import {
   meetsRemoveRule,
 } from "../../hooks/lib/triggers.ts";
 import type { Fired } from "../../hooks/lib/triggers.ts";
-import {
-  MAX_TRIES,
-  allProposals,
-  isOpen,
-  readProposal,
-  writeProposal,
-} from "./proposal-file.ts";
+import { allProposals, isOpen } from "./proposal-file.ts";
 import type { Proposal } from "./proposal-file.ts";
 import { factsLedger } from "./proposal-gate.ts";
 import { readTarget, sameTarget } from "./proposal-target.ts";
@@ -122,14 +116,6 @@ const afterFor = (
   ]);
 };
 
-// Closes a proposal the gate failed: a script gets no rewrite.
-const close = (id: string): void => {
-  const p = readProposal(id);
-  if (p?.status === "failed") {
-    writeProposal({ ...p, tries: MAX_TRIES });
-  }
-};
-
 // The checks of the facts memory of the project of `worktree`, as their commands, when the memory
 // holds what a kept proposal wrote. None otherwise.
 export const keptFacts = async (worktree: string): Promise<string[]> => {
@@ -148,7 +134,8 @@ export const keptFacts = async (worktree: string): Promise<string[]> => {
 export const writeFacts = async (
   results: readonly Fired[],
   worktree: string,
-  now = Date.now()
+  now = Date.now(),
+  session?: unknown
 ): Promise<string | null> => {
   const place: Place = { unit: "facts", target: FACTS_TARGET, worktree };
   const own = allProposals(process.env, now).filter((p) =>
@@ -175,15 +162,16 @@ export const writeFacts = async (
         .slice(-MAX_EVIDENCE)
         .map(({ text }) => text);
       // oxlint-disable-next-line no-await-in-loop -- one proposal at most: the loop ends here
-      const p = await proposeDraft({ ...place, after, evidence });
+      const p = await proposeDraft(
+        { ...place, after, evidence },
+        undefined,
+        session
+      );
       if (typeof p === "string") {
         return null;
       }
       // oxlint-disable-next-line no-await-in-loop -- the gate runs on the one proposal written
-      const { isPassed } = await gateProposal(p.id);
-      if (!isPassed) {
-        close(p.id);
-      }
+      await gateProposal(p.id, true);
       return p.id;
     }
   }

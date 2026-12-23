@@ -6,6 +6,7 @@
 //   facts               the check facts the person kept for this project, for /ad:plan and /ad:verify
 // The check facts loop writes its proposals through proposal-write.ts, as new and gate do here.
 import { mayWrite, profile } from "../../hooks/lib/flags.ts";
+import { writeSignal } from "../../hooks/lib/ledger.ts";
 import { mask } from "../../hooks/lib/mask.ts";
 import { isRecord, textAt } from "../../hooks/lib/read.ts";
 import { observe, sessionKind } from "../../hooks/lib/state.ts";
@@ -119,7 +120,8 @@ const create = async (ctx: CommandContext): Promise<number> => {
   }
   const p = await proposeDraft(
     { ...d, worktree: ctx.worktree },
-    textAt(ctx.values, "retry")
+    textAt(ctx.values, "retry"),
+    ctx.session
   );
   if (typeof p === "string") {
     return refuse(p);
@@ -145,6 +147,20 @@ const gate = async (ctx: CommandContext): Promise<number> => {
   }
   console.log(message);
   return EXIT.ok;
+};
+
+// One ledger line for what the person did with a proposal: the approvals and the days to one are
+// read from these (design 6, row 5).
+const logged = (
+  ctx: CommandContext,
+  event: "proposal-kept" | "proposal-rejected" | "proposal-reverted",
+  p: Proposal
+): void => {
+  writeSignal(ctx.session, ctx.worktree, {
+    event,
+    unit: p.unit,
+    proposal: p.id,
+  });
 };
 
 // The newest typed command of the session must be /ad:proposal <action> <id>, in a session a
@@ -223,6 +239,7 @@ const keep = async (ctx: CommandContext): Promise<number> => {
     kept: new Date().toISOString(),
     version,
   });
+  logged(ctx, "proposal-kept", p);
   console.log(
     `Kept: ${id}. ${p.target} is now version ${version}. To undo it, the person types /ad:proposal revert ${id}`
   );
@@ -247,6 +264,7 @@ const reject = async (ctx: CommandContext): Promise<number> => {
     );
   }
   writeProposal({ ...p, status: "rejected" });
+  logged(ctx, "proposal-rejected", p);
   console.log(`Rejected: ${id}. Its signals stay in the ledger.`);
   return EXIT.ok;
 };
@@ -292,6 +310,7 @@ const revert = async (ctx: CommandContext): Promise<number> => {
     status: "reverted",
     reverted: new Date().toISOString(),
   });
+  logged(ctx, "proposal-reverted", p);
   console.log(
     `Reverted: ${id}. ${p.target} holds again what it held before${p.before === null ? ": nothing, so it is gone" : ""}.`
   );

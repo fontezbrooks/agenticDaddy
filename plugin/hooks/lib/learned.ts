@@ -137,7 +137,7 @@ const fail = (why: string): never => {
 // HOME is not set, as the path joined from nothing did.
 export const skillsDir = (env: Env = process.env): string =>
   path.join(path.dirname(root(env)), "skills");
-const refused = (
+export const refused = (
   reason: string
 ): { readonly result: "refused"; readonly reason: string } => ({
   result: "refused",
@@ -342,7 +342,7 @@ export const changeable = ({
 
 // The skill's front matter, read again just before a write. A file changed in the meantime so
 // that it has none can't be rewritten.
-const frontOf = (text: string): ParsedSkill =>
+export const frontOf = (text: string): ParsedSkill =>
   parseSkill(text) ?? fail("the skill's front matter can't be read");
 
 // Replaces a learned skill's file with what `change` makes of the old text, and keeps the old
@@ -375,21 +375,46 @@ const rewrite = (
   }
 };
 
-// A replacement keeps the skill's name, scope and first date.
+// A replacement keeps the skill's name, scope and first date, with one more revision dated today.
+export const replacementText = (
+  name: string,
+  old: ParsedSkill,
+  f: CheckedFields,
+  session: unknown
+): string =>
+  skillText(name, f, {
+    scope: old.scope,
+    learned: old.learned,
+    session,
+    revised: old.revised + 1,
+    revisedOn: today(),
+  });
+
 const update = (
   skill: LearnedSkill,
   f: CheckedFields,
   { session }: SaveContext
 ): SaveResult =>
   rewrite(skill, (_, old) => ({
-    text: skillText(skill.name, f, {
-      scope: old.scope,
-      learned: old.learned,
-      session,
-      revised: old.revised + 1,
-      revisedOn: today(),
-    }),
+    text: replacementText(skill.name, old, f, session),
   }));
+
+// The text of a new skill. A skill kept in a repo belongs to that project, whatever the fields said.
+export const newText = (
+  name: string,
+  f: CheckedFields,
+  context: SaveContext
+): string =>
+  skillText(name, f, {
+    scope:
+      (f.scope === "project" || context.toProject) && context.project
+        ? `project:${context.project}`
+        : "global",
+    learned: today(),
+    session: context.session,
+    revised: 0,
+    revisedOn: "",
+  });
 
 // A new skill claims its name by making its folder: two sessions can't both get one name.
 // A name that is taken gets the next suffix.
@@ -414,22 +439,8 @@ const create = (f: CheckedFields, context: SaveContext): SaveResult => {
       continue;
     }
     const file = path.join(folder, FILES.on);
-    // A skill kept in a repo belongs to that project, whatever the fields said.
-    const scope =
-      (f.scope === "project" || context.toProject) && context.project
-        ? `project:${context.project}`
-        : "global";
     try {
-      replaceFile(
-        file,
-        skillText(name, f, {
-          scope,
-          learned: today(),
-          session: context.session,
-          revised: 0,
-          revisedOn: "",
-        })
-      );
+      replaceFile(file, newText(name, f, context));
     } catch (error) {
       // the folder this call made a moment ago, and nothing else
       rmSync(folder, { recursive: true, force: true });
@@ -452,7 +463,7 @@ export const switchLine = (
 
 // --- saving ---
 
-const usable = (
+export const usable = (
   session: unknown,
   { toProject, projectDir }: SaveContext
 ): string => {
@@ -479,6 +490,42 @@ export const replacedBy = (
   );
 };
 
+export type NotSaved =
+  | { readonly result: "refused"; readonly reason: string }
+  | {
+      readonly result: "disabled";
+      readonly name: string;
+      readonly reason: string;
+    };
+
+// The checked fields and the learned skill a save of them would replace, or why nothing is saved.
+// A name in `updates` that can't be changed from here is no reason to lose the pattern: it becomes a
+// skill of its own.
+export const prepare = (
+  fields: unknown,
+  context: SaveContext & { readonly exact: boolean }
+):
+  | { readonly f: CheckedFields; readonly same: LearnedSkill | undefined }
+  | NotSaved => {
+  const why = usable(context.session, context);
+  if (why) {
+    return refused(why);
+  }
+  const { fields: f, reason } = checkFields(fields);
+  if (!f) {
+    return refused(reason);
+  }
+  const off = switchedOff(f, context);
+  if (off) {
+    return {
+      result: "disabled",
+      name: off.name,
+      reason: `the person switched ${off.name} off, and this says the same`,
+    };
+  }
+  return { f, same: replacedBy(f, context) };
+};
+
 // Checks the ten fields and writes the skill, or a better version of the one that says the
 // same. Returns what it did: { result: 'new' | 'updated', name, path }, { result: 'disabled',
 // name, reason } for a pattern the person switched off, or { result: 'refused' | 'busy',
@@ -497,24 +544,11 @@ export const saveLearned = (
   }: SaveContext & { readonly exact?: boolean } = {}
 ): SaveResult => {
   const context = { session, project, env, projectDir, toProject };
-  const why = usable(session, context);
-  if (why) {
-    return refused(why);
+  const ready = prepare(fields, { ...context, exact });
+  if ("result" in ready) {
+    return ready;
   }
-  const { fields: f, reason } = checkFields(fields);
-  if (!f) {
-    return refused(reason);
-  }
-  const off = switchedOff(f, context);
-  if (off) {
-    return {
-      result: "disabled",
-      name: off.name,
-      reason: `the person switched ${off.name} off, and this says the same`,
-    };
-  }
-  // A name in `updates` that can't be changed from here is no reason to lose the pattern: it becomes a skill of its own.
-  const same = replacedBy(f, { ...context, exact });
+  const { f, same } = ready;
   const done = same ? update(same, f, context) : create(f, context);
   if (done.result === "new" || done.result === "updated") {
     noteWritten(session, done, toProject ? "project" : "personal", env);
@@ -533,6 +567,64 @@ const revised = (text: string, skill: ParsedSkill): string => {
   );
 };
 
+export interface Addition {
+  readonly added: string;
+  readonly heads: string;
+}
+
+// The addition and its title as they are written, or why they are refused.
+const additionOf = ({
+  title,
+  addition,
+}: {
+  readonly title?: unknown;
+  readonly addition?: unknown;
+}): Addition | { readonly reason: string } => {
+  if (typeof addition !== "string" || addition.trim() === "") {
+    return { reason: "the addition is empty" };
+  }
+  const added = addition.replace(INVISIBLE, "").trim();
+  if (added.length > LIMITS.addition) {
+    return { reason: `the addition is over ${LIMITS.addition} characters` };
+  }
+  const heads = String(title ?? "").replace(INVISIBLE, "");
+  const bad = forbidden(added) || forbidden(heads);
+  return bad ? { reason: `the addition holds ${bad}` } : { added, heads };
+};
+
+// The text of a skill with the addition at its end, under a heading of its own.
+export const withAddition = (
+  name: string,
+  text: string,
+  old: ParsedSkill,
+  { added, heads }: Addition
+): { readonly text: string } | { readonly reason: string } => {
+  const next = `${revised(text, old).trimEnd()}\n\n## Addition: ${heading(heads, LIMITS.title) || "more"} (${today()})\n${mask(added)}\n`;
+  return Buffer.byteLength(next) > LIMITS.file
+    ? { reason: `${name} would be over ${LIMITS.file} bytes` }
+    : { text: next };
+};
+
+// The learned skill an addition goes into and the addition as checked, or why there is none.
+export const addable = (
+  name: string,
+  parts: { readonly title?: unknown; readonly addition?: unknown },
+  context: SaveContext
+): { readonly skill: LearnedSkill; readonly checked: Addition } | NotSaved => {
+  const why = usable(context.session, context);
+  if (why) {
+    return refused(why);
+  }
+  const skill = changeable(context).find((entry) => entry.name === name);
+  if (!skill) {
+    return refused(
+      "the skill to add to is not a learned skill that may be changed from here"
+    );
+  }
+  const checked = additionOf(parts);
+  return "reason" in checked ? refused(checked.reason) : { skill, checked };
+};
+
 // Adds a text to the end of a learned skill, under a heading of its own. The same limits as
 // saveLearned(): never a skill a person or a plugin wrote.
 export const addToLearned = (
@@ -549,35 +641,24 @@ export const addToLearned = (
     toProject = false,
   }: SaveContext = {}
 ): SaveResult => {
-  const context = { session, project, env, projectDir, toProject };
-  const why = usable(session, context);
-  if (why) {
-    return refused(why);
+  const ready = addable(
+    name,
+    { title, addition },
+    {
+      session,
+      project,
+      env,
+      projectDir,
+      toProject,
+    }
+  );
+  if ("result" in ready) {
+    return ready;
   }
-  const skill = changeable(context).find((entry) => entry.name === name);
-  if (!skill) {
-    return refused(
-      "the skill to add to is not a learned skill that may be changed from here"
-    );
-  }
-  if (typeof addition !== "string" || addition.trim() === "") {
-    return refused("the addition is empty");
-  }
-  const added = addition.replace(INVISIBLE, "").trim();
-  if (added.length > LIMITS.addition) {
-    return refused(`the addition is over ${LIMITS.addition} characters`);
-  }
-  const heads = String(title ?? "").replace(INVISIBLE, "");
-  const bad = forbidden(added) || forbidden(heads);
-  if (bad) {
-    return refused(`the addition holds ${bad}`);
-  }
-  const done = rewrite(skill, (text, old) => {
-    const next = `${revised(text, old).trimEnd()}\n\n## Addition: ${heading(heads, LIMITS.title) || "more"} (${today()})\n${mask(added)}\n`;
-    return Buffer.byteLength(next) > LIMITS.file
-      ? { reason: `${name} would be over ${LIMITS.file} bytes` }
-      : { text: next };
-  });
+  const { skill, checked } = ready;
+  const done = rewrite(skill, (text, old) =>
+    withAddition(name, text, old, checked)
+  );
   if (done.result === "new" || done.result === "updated") {
     noteWritten(session, done, skill.place, env);
   }
@@ -683,16 +764,18 @@ export const reasonNotToRun = (
 // Holds RUN_USD for this run before its first paid call. The run's last line in the log, with
 // the same `run`, gives back what it did not spend. Returns why the run may not go on, or ''.
 // Lines are only ever added, so the log is one queue for every session, and no lock is needed:
-// a run counts what is held above its own line, and the runs below it count this one.
+// a run counts what is held above its own line, and the runs below it count this one. `loop`
+// names the loop of a triggered run, whose share of the month is held the same way.
 export const startRun = (
   run: string,
   session: unknown,
-  env: Env = process.env
+  env: Env = process.env,
+  loop?: string
 ): string => {
   mkdirSync(root(env), { recursive: true });
   appendFileSync(
     logPath(env),
-    `${JSON.stringify({ at: new Date().toISOString(), session, run, result: STARTED })}\n`
+    `${JSON.stringify({ at: new Date().toISOString(), session, run, result: STARTED, ...(loop ? { loop } : {}) })}\n`
   );
   const lines = logLines(env);
   const own = lines.findIndex((entry) => entry.run === run);

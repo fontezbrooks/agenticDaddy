@@ -2,7 +2,8 @@
 // stretch of the session, and return (plugin spec 10.3, hooks spec 5.6). At a Stop it starts
 // one only when the stretch holds a signal that has settled: a session can stay open for
 // days, so its end may never come. A compaction and an end are the catch-all, and there the
-// worker looks for the signal itself.
+// worker looks for the signal itself. Behind both switches of RSI design 3.8, a trigger of stages 5
+// to 7 on this session's ledger lines is a reason to start one too (lib/learn-trigger.ts).
 // It can't block and it prints nothing: Claude Code uses a PreCompact hook's standard output
 // as instructions for the compaction summary, so one character would change the summary.
 // The Stop registration is async, so nobody waits while the transcript is read.
@@ -18,6 +19,7 @@ import {
   releaseLock,
   readLearn,
 } from "../lib/learn-state.ts";
+import { dueTriggers, reasonNotToTrigger } from "../lib/learn-trigger.ts";
 import { reasonNotToRun } from "../lib/learned.ts";
 import { at } from "../lib/read.ts";
 import { signals } from "../lib/signals.ts";
@@ -27,18 +29,26 @@ import type { RuleRun } from "../lib/types.ts";
 
 const WORKER = path.join(import.meta.dirname, "..", "learn-worker.ts");
 
-const hasSettled = (
-  session: unknown,
+// A run is due at a Stop: the stretch holds a signal that has settled, or, behind both switches, a
+// trigger of stages 5 to 7 fired on this session's ledger lines (RSI increment 5).
+const isDue = (
+  session: string,
   transcript: string,
+  cwd: string,
   env: Env
 ): boolean => {
   if (reasonNotToRun(session, env)) {
     return false;
   }
-  const { seen, isOpen } = signals(
-    readFrom(transcript, readLearn(session, env).offset).records
+  const kept = readLearn(session, env);
+  const { seen, isOpen } = signals(readFrom(transcript, kept.offset).records);
+  if (seen.length > 0 && !isOpen) {
+    return true;
+  }
+  return (
+    reasonNotToTrigger(env) === "" &&
+    dueTriggers(session, cwd, kept.used ?? [], env).length > 0
   );
-  return seen.length > 0 && !isOpen;
 };
 
 const learn: RuleRun = (input, { event, env }) => {
@@ -67,7 +77,7 @@ const learn: RuleRun = (input, { event, env }) => {
     if (event === "SessionEnd") {
       update(session, (s) => ({ ...s, ended: true }));
     }
-    if (event === "Stop" && !hasSettled(session, transcript, env)) {
+    if (event === "Stop" && !isDue(String(session), transcript, cwd, env)) {
       return null;
     }
     // A run for this session is still going: this stretch waits for the next event.

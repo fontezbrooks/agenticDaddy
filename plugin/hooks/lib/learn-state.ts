@@ -36,6 +36,8 @@ export interface LearnState {
   readonly offset: number;
   readonly written: readonly Written[];
   readonly tries: number;
+  // the keys of the triggers that started a run of this session (lib/learn-trigger.ts)
+  readonly used?: readonly string[];
 }
 
 // One JSON line a learning run: time, session, event, result, skill name, cost, seconds. No transcript text.
@@ -115,10 +117,14 @@ export const readLearn = (
     const offset = at(kept, "offset");
     const written = at(kept, "written");
     const tries = at(kept, "tries");
+    const used = at(kept, "used");
     return {
       offset: isCount(offset) ? offset : 0,
       written: Array.isArray(written) ? written.flatMap(writtenEntry) : [],
       tries: isCount(tries) ? tries : 0,
+      ...(Array.isArray(used)
+        ? { used: used.filter((key) => typeof key === "string") }
+        : {}),
     };
   } catch {
     return { offset: 0, written: [], tries: 0 };
@@ -233,7 +239,10 @@ export const readLog = (env: Env = process.env): LogEntry[] =>
 
 // What the runs among `lines` that are still going may spend. One that died says nothing more,
 // so a line counts for as long as a lock does: longer than a worker can live.
-const held = (lines: readonly LogEntry[], all: readonly LogEntry[]): number => {
+export const held = (
+  lines: readonly LogEntry[],
+  all: readonly LogEntry[]
+): number => {
   const ended = new Set(
     all.filter((entry) => entry.result !== STARTED).map((entry) => entry.run)
   );

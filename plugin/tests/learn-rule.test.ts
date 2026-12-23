@@ -13,6 +13,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 import { writeLearn } from "../hooks/lib/learn-state.ts";
+import { writeSignal } from "../hooks/lib/ledger.ts";
 import {
   tmp,
   write,
@@ -602,4 +603,73 @@ test("the rule and the worker leave the session's state file as it was", async (
   );
   await finished(home, workerPid(home));
   assert.equal(JSON.stringify(readState(home)), before);
+});
+
+// --- the triggers of stages 5 to 7 (RSI increment 5) ---
+
+const LOOP_ON = {
+  AGENTICDADDY_PROFILE: "standard",
+  AGENTICDADDY_LOOPS: "skill",
+};
+
+// A task that needed three done runs in this session: the trigger of stage 5.
+const doneRuns = (home: string): void => {
+  for (const exit of [1, 1, 0]) {
+    writeSignal(
+      SESSION,
+      "/Users/dev/proj",
+      { event: "done", plan: "/plans/p.md", task: "T1", exit },
+      { HOME: home }
+    );
+  }
+};
+
+// Catches: a trigger that never reaches the worker at the end of a turn, so the loop never runs.
+test("a Stop with no signal starts the worker when a skill trigger fired in the session and both switches are on", async () => {
+  const home = tmp();
+  writeState(home, { kind: "attended" });
+  doneRuns(home);
+  const r = dispatch(
+    ["Stop", "save", "learn"],
+    stop(transcript(plain())),
+    home,
+    { ...stub({ sleep: 200 }).extra, ...LOOP_ON }
+  );
+  assert.deepEqual([r.status, r.stdout, r.stderr], [0, "", ""]);
+  await finished(home, workerPid(home));
+  assert.deepEqual(
+    log(home).map((line) => [line.result, line.loop]),
+    [["proposed", "skill"]]
+  );
+});
+
+// Catches: a trigger that pays while a switch is off, or for evidence a run used already.
+test("a Stop with no signal starts no process for a trigger with a switch off, or one already used", () => {
+  for (const extra of [
+    { AGENTICDADDY_PROFILE: "observe", AGENTICDADDY_LOOPS: "skill" },
+    { AGENTICDADDY_PROFILE: "standard" },
+  ]) {
+    const home = tmp();
+    writeState(home, { kind: "attended" });
+    doneRuns(home);
+    nothing(home, ["Stop", "save", "learn"], stop(transcript(plain())), extra);
+  }
+  const home = tmp();
+  writeState(home, { kind: "attended" });
+  doneRuns(home);
+  const ledger = readFileSync(
+    nodePath.join(
+      root(home),
+      "outcomes",
+      `${new Date().toISOString().slice(0, 7)}.jsonl`
+    ),
+    "utf-8"
+  );
+  const plan = String(JSON.parse(ledger.split("\n")[0] ?? "{}").plan);
+  writeLearn(
+    SESSION,
+    { offset: 0, written: [], tries: 0, used: [`done-runs:${plan}:T1`] },
+    { HOME: home }
+  );
+  nothing(home, ["Stop", "save", "learn"], stop(transcript(plain())), LOOP_ON);
 });

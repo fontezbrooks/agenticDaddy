@@ -2,6 +2,7 @@
 // and for a loop that a script runs, such as the check facts (proposal-facts.ts). Each returns
 // what happened, or the refusal as one text; the caller prints it. Nothing here checks the two
 // switches of design 3.8: the caller does, before it calls.
+import { writeSignal } from "../../hooks/lib/ledger.ts";
 import {
   MAX_OPEN,
   MAX_TRIES,
@@ -22,6 +23,8 @@ export interface Draft {
   readonly target: string;
   readonly after: string;
   readonly evidence: readonly string[];
+  // the target's text that `after` was made from, when a script made it from the target
+  readonly source?: string | null;
 }
 
 // A draft and the worktree it was written in: a fact belongs to that project.
@@ -67,6 +70,9 @@ const writeNew = async (
   }
   const worktree = retry?.worktree ?? here.worktree;
   const before = await readTarget({ ...here, worktree });
+  if (here.source !== undefined && before !== here.source) {
+    return "The target changed since the draft was made: kept, the proposal would take that change away. Nothing was written.";
+  }
   if (before === here.after) {
     return "The text after equals the target now: the proposal changes nothing. Nothing was written.";
   }
@@ -96,19 +102,28 @@ const writeNew = async (
 };
 
 // Writes one proposal: a new one, or the one rewrite of `retryId`. The proposal written, or why not.
+// A new one is a ledger line of `session`, for the count of proposals (design 6, row 5).
 export const proposeDraft = async (
   here: Here,
-  retryId?: string
+  retryId?: string,
+  session?: unknown
 ): Promise<Proposal | string> => {
   const named = targetProblem(here);
   if (named) {
     return `Not a target: ${named}. Nothing was written.`;
   }
   const done = await withNewLock(() => writeNew(here, retryId));
-  return (
-    done ??
-    "Another proposal new held the lock for 5 seconds. Nothing was written. Run it again."
-  );
+  if (done === null) {
+    return "Another proposal new held the lock for 5 seconds. Nothing was written. Run it again.";
+  }
+  if (typeof done !== "string" && retryId === undefined) {
+    writeSignal(session, done.worktree, {
+      event: "proposal-written",
+      unit: done.unit,
+      proposal: done.id,
+    });
+  }
+  return done;
 };
 
 export interface GateResult {
@@ -116,8 +131,12 @@ export interface GateResult {
   readonly message: string;
 }
 
-// Runs the five checks on proposal `id` and writes what they found into it.
-export const gateProposal = async (id: string): Promise<GateResult> => {
+// Runs the five checks on proposal `id` and writes what they found into it. With `isLastTry`, a fail
+// closes it with no rewrite: a proposal a script or a learning run wrote gets none.
+export const gateProposal = async (
+  id: string,
+  isLastTry = false
+): Promise<GateResult> => {
   const p = readProposal(id);
   if (!p) {
     return { isPassed: false, message: `No proposal ${id}.` };
@@ -130,13 +149,15 @@ export const gateProposal = async (id: string): Promise<GateResult> => {
   }
   const failed = await runChecks(p);
   if (failed) {
+    const tries = isLastTry ? MAX_TRIES : p.tries;
     writeProposal({
       ...p,
       status: "failed",
+      tries,
       gate: `${failed.check}: ${failed.reason}`,
     });
     const left =
-      p.tries < MAX_TRIES
+      tries < MAX_TRIES
         ? "One rewrite is left: ad.ts proposal new --retry."
         : "No try is left: it is closed.";
     return {
