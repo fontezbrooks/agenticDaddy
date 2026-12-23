@@ -220,6 +220,27 @@ test("an escaped quote opens no quote, and the spaces after it fold", () => {
   assert.equal(facts(lines).length, 1);
 });
 
+// Catches: the separator after an escaped space folded away, so `a\  b` (two arguments) and `a\ b`
+// (one argument) count as one check (Codex on PR 75).
+test("an escaped space keeps the separator after it: two checks, not one", () => {
+  const lines = [
+    fail(10, "a", "npm test -- a\\  b"),
+    edit(10, "a"),
+    pass(10, "a", "npm test -- a\\  b"),
+    pass(5, "b", "npm test -- a\\ b"),
+    pass(2, "c", "npm test -- a\\ b"),
+  ];
+  assert.deepEqual(facts(lines), []);
+  const spacedAfter = [
+    fail(10, "a", "npm test -- a\\  b"),
+    edit(10, "a"),
+    pass(10, "a", "npm test -- a\\  b"),
+    pass(5, "b", "npm test -- a\\    b"),
+    pass(2, "c", "npm test -- a\\ \tb"),
+  ];
+  assert.equal(facts(spacedAfter).length, 1);
+});
+
 // Catches: a newline folded into a space, so a check of two commands on two lines passes as one
 // command standing alone, and merges with its one-line spelling (Codex on PR 75).
 test("a check on two lines is two commands: no check-add, and not its one-line spelling", () => {

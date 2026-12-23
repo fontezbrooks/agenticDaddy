@@ -83,10 +83,12 @@ const SPACE = /[ \t]/u;
 
 // Runs of spaces and tabs outside quotes become one space; inside single or double quotes they stay,
 // because the shell passes them on. A newline stays as written. A backslash outside single quotes
-// escapes the next character.
+// escapes the next character, so an escaped space is part of a word and folds nothing after it.
 const foldSpaces = (command: string): string => {
   let out = "";
   let quote: string | null = null;
+  // Where the last separator space ends in `out`: only a space right after it folds.
+  let separatorEnd = -1;
   for (let i = 0; i < command.length; i += 1) {
     const ch = command.charAt(i);
     if (ch === "\\" && quote !== "'") {
@@ -98,8 +100,11 @@ const foldSpaces = (command: string): string => {
     } else if (ch === "'" || ch === '"') {
       quote = ch;
       out += ch;
-    } else if (!SPACE.test(ch) || !out.endsWith(" ")) {
-      out += SPACE.test(ch) ? " " : ch;
+    } else if (!SPACE.test(ch)) {
+      out += ch;
+    } else if (separatorEnd !== out.length) {
+      out += " ";
+      separatorEnd = out.length;
     }
   }
   return out.trim();
