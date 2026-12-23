@@ -3,10 +3,14 @@
 // note is left for the record. It is true as well when the enhancer carried the turn on, and that
 // was no block of this rule: isCarriedOn says so. It runs no checks itself; that is the model's job.
 // In minimal it never blocks: it only writes the ledger line of a turn it would have sent back.
+// The checks it names: the person's in .agenticdaddy.json, then the check facts the person kept for
+// the project (RSI increment 4), then the session's.
 import { existsSync } from "node:fs";
 import path from "node:path";
 
+import { FACTS_TARGET, commandOf, readFacts } from "../lib/facts.ts";
 import { isMinimal, isObserve } from "../lib/flags.ts";
+import type { Env } from "../lib/flags.ts";
 import { writeSignal } from "../lib/ledger.ts";
 import { maskCommand } from "../lib/mask.ts";
 import { at } from "../lib/read.ts";
@@ -18,7 +22,23 @@ const MAX_FILES = 20;
 const STOP_NOTE = "verify: the turn stopped with unchecked edits";
 const DEFAULT_HINT = "the project's test, typecheck or lint command";
 
-const verify: RuleRun = (input, { env }) => {
+// The commands of the kept check facts of the project. A memory that is not there or can't be read
+// names none: the other checks are named all the same.
+const factChecks = async (cwd: unknown, env: Env): Promise<string[]> => {
+  if (typeof cwd !== "string" || cwd === "") {
+    return [];
+  }
+  try {
+    const { memory } = await import("../../memory/index.ts");
+    const store = await memory({ cwd, env });
+    const text = await store.load({ scope: "project", key: FACTS_TARGET });
+    return readFacts(text).checks.flatMap((line) => commandOf(line) ?? []);
+  } catch {
+    return [];
+  }
+};
+
+const verify: RuleRun = async (input, { env }) => {
   const session = at(input, "session_id");
   const state = read(session);
   const last = state.lastCheck;
@@ -63,6 +83,7 @@ const verify: RuleRun = (input, { env }) => {
     ...new Set(
       [
         ...projectChecks(at(input, "cwd")),
+        ...(await factChecks(at(input, "cwd"), env)),
         ...state.checks.map((c) => c.command),
       ].map(maskCommand)
     ),
