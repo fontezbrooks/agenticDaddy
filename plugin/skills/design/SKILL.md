@@ -12,7 +12,7 @@ Request: $ARGUMENTS
 
 ## Rules
 
-1. **Docs only.** The only file this skill writes or changes is the design doc. No code, no tests, no config. The edit tools stay on because the doc is written and revised with them: use them for nothing else.
+1. **Docs only.** The only file this skill writes or changes is the design doc. The panel's record outside the repo gets a line from `ad.ts panel pick` (rule 8). No code, no tests, no config. The edit tools stay on because the doc is written and revised with them: use them for nothing else.
 
 2. **The subject.** The words after the command. With no words, it is what this conversation decided, or the "Landed" block in the last session record, which is in the session-start text. If neither holds a decision, say so and name `/ad:brainstorm`.
 
@@ -33,6 +33,8 @@ Request: $ARGUMENTS
 6. **Unattended** (the session rules say nobody is here to answer): ask nothing. Every choice is a recommendation, and every open question has a recommended answer.
 
 7. **Never commit,** push or open a PR. Do not stage the doc.
+
+8. **Changes picked from a panel run.** Typed as `/ad:design <path> with changes 1 and 3`, or `with changes none`, the pick is recorded already. When the person named them in other words, pass the numbers on before you revise: `ad.ts panel pick '<path>' 1 3`, or `ad.ts panel pick '<path>' none`.
 
 ## Stop
 

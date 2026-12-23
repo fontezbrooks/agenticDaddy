@@ -12,6 +12,7 @@
 // and a person who has moved on is never stopped.
 import { readFileSync } from "node:fs";
 
+import type { Env } from "../lib/flags.ts";
 import { writeSignal } from "../lib/ledger.ts";
 import { mask } from "../lib/mask.ts";
 import { plansFor, isStale, setFront } from "../lib/plans.ts";
@@ -163,6 +164,16 @@ const onPrompt = (input: HookInput, event: HookEvent): RuleOutput => {
   return null;
 };
 
+const recordDesignPick = async (
+  args: string,
+  cwd: unknown,
+  env: Env
+): Promise<null> => {
+  const { recordTypedPick } = await import("../lib/panel-outcome.ts");
+  recordTypedPick(args, textOf(cwd, "cwd"), env);
+  return null;
+};
+
 const verb: RuleRun = (input, { event, env }) => {
   if (event !== "UserPromptExpansion") {
     endOldGrant(input, event);
@@ -236,7 +247,8 @@ const verb: RuleRun = (input, { event, env }) => {
     taskTurn: turnOf(input),
     isBrainstorming: entry.verb === BRAINSTORM,
   }));
-  return null;
+  // The pick of a panel run (RSI design 5.2, decision 5): loaded only for a typed /ad:design.
+  return entry.verb === "design" ? recordDesignPick(args, cwd, env) : null;
 };
 
 export default verb;

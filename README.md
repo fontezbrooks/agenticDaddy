@@ -108,7 +108,7 @@ The parts are `load`, `guard`, `edits`, `verify`, `save`, `verb`, `learn`, `tell
 - in a process substitution `<( … )`, or after a `case` label (`case x in x) gh pr merge 70;; esac`)
 - through an MCP tool, another API client, or the GitHub website
 
-After removing it, your files are still there: `~/.claude/agenticdaddy/` (records, plans, repo maps, briefs, logs), the learned skills in `~/.claude/skills/learned-*`, and the memories in `.serena/memories/ad/` or `~/.serena/memories/global/ad/`.
+After removing it, your files are still there: `~/.claude/agenticdaddy/` (records, plans, repo maps, briefs, logs, the panel's record), the learned skills in `~/.claude/skills/learned-*`, and the memories in `.serena/memories/ad/` or `~/.serena/memories/global/ad/`.
 
 ### When something is wrong
 
@@ -126,7 +126,7 @@ It changes nothing and calls no model.
 | --- | --- | --- |
 | `/ad:brainstorm <question>` | Thinks with you. Ends with what was decided, what is open and what to type next | No |
 | `/ad:design <topic>` | Writes a design doc for large work, in `docs/design/` | Only the doc |
-| `/ad:panel [path]` | Reviews a doc through four or five expert lenses | No |
+| `/ad:panel [path]` | Reviews a doc through four or five expert lenses, and keeps a record of its findings outside the repo | No |
 | `/ad:plan <change>` | Writes a plan with tasks, tests and checks | No |
 | `/ad:implement` | Approves the waiting plan and runs it, task by task | Yes |
 | `/ad:implement <job>` | Does this job now. A waiting plan is left alone | Yes |
@@ -163,6 +163,7 @@ Only you can start `git`, `save`, `rules` and `proposal`. Claude may start the o
 | **Who is there** | Asks you questions when you are there, and decides by itself when nobody is ([more](docs/who-is-there.md)). |
 | **Outcome ledger** | Writes one line for each outcome, in every profile: a plan written, refused, approved, abandoned or grown stale, each `ad.ts red` and `ad.ts done`, each check run through Bash, the first edit after a check, each turn the end-of-turn check sent back or let go, a ruling, a failed fix, and the review threads and the failing CI checks `/ad:pr` counted on each commit. The lines are in `~/.claude/agenticdaddy/outcomes/<year>-<month>.jsonl` and hold ids, counts, exit codes and a check's command after the masker, never what you typed, Claude said or a tool printed. `ad.ts score` prints the scores of the plan, build, proof and pull request stages from it, for this project or with `--all` for every one. A failing check is kept as a count, never its name. It costs nothing. |
 | **Triggers, in observe** | At the end of each turn, in every profile, the `triggers` part counts the last 30 days of the ledger for the project. When it shows what a self-improvement loop would propose (a check worth keeping as a fact of the project, or one that never runs; a task that needed three or more `ad.ts done` runs; a root cause found after two failed fixes; review threads or a failing CI check on a commit, and a fix for them), it writes one line to `~/.claude/agenticdaddy/observe.jsonl`: the loop, the trigger and the counts, once for each piece of evidence. When the option `loops` names `facts` and the profile is not `observe`, the check facts loop then turns a check worth keeping, or one that never runs, into one proposal for the project's memory `ad/facts/checks` and runs the gate on it, with no model; it waits for `/ad:proposal keep`, and once kept `/ad:plan`, `/ad:verify` and the end-of-turn check read it after `.agenticdaddy.json`. Otherwise it writes no proposal. It never calls a model. When the option `loops` names `skill` and the profile is not `observe`, the other triggers start a learning run at the end of the turn, at most $5 a month of learning's $20, and the skill it drafts waits for `/ad:proposal keep` ([more](docs/learning.md#the-skill-loop)). `ad.ts score --triggers` counts those lines for each loop and trigger, for this project or with `--all` for every one. |
+| **Panel record** | Each `/ad:panel` run hands its findings to `ad.ts panel record`, which refuses a quote that is not in the document word for word and writes the run and one line for each finding, in the file of its lens, to `~/.claude/agenticdaddy/panel/`. What became of each finding (picked, passed on, applied, left, open) is added later, and a review of the same document starts with what was found there before ([more](docs/expert-panel.md)). No model and no cost. |
 
 **Plans and approval:**
 
@@ -266,7 +267,7 @@ Two parts of the hooks are not Ultracite's own: `--no-error-on-unmatched-pattern
 
 - [Memory files in a repo](docs/memory-files.md): where handoffs and notes are kept, and how to keep them out of git.
 - [Who is there](docs/who-is-there.md): when the plugin asks you and when it decides alone, and the sentence for Orca automations.
-- [Expert panel](docs/expert-panel.md): what `/ad:panel` reviews, its lenses and modes, and what a run costs.
+- [Expert panel](docs/expert-panel.md): what `/ad:panel` reviews, its lenses and modes, what it keeps, and what a run costs.
 - [Learning](docs/learning.md): what starts a run, what keeps a bad skill out, your commands, the costs and the limits.
 - [Prompt enhancer](docs/prompt-enhancer.md): when a request is rewritten, what you see, and how to turn it off.
 - [Plans](docs/plans): the plan of each phase, with its decisions and open questions.

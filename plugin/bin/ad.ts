@@ -96,6 +96,11 @@ const COMMANDS: Readonly<Record<string, Command>> = {
       "[--triggers] [--all]. Print the scores of stages 4 to 7 from the ledger of this project, or of every project, or with --triggers how many proposals the triggers would have made.",
     file: "score.ts",
   },
+  panel: {
+    summary:
+      "record | pick <path> <n>... | none | earlier <path>. Record a panel run from standard input after its quotes are checked, pass on the changes a person picked in other words, or print what each lens found on a document before. earlier always exits 0.",
+    file: "panel.ts",
+  },
   threads: {
     summary:
       'Read the "found on <commit> by <login>: <n>" lines of /ad:pr on standard input and write each to the ledger.',
