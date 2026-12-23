@@ -8,6 +8,7 @@ import test from "node:test";
 import { write } from "./helpers.ts";
 import {
   LINE,
+  addRuns,
   draft,
   factsFile,
   learnedSkill,
@@ -31,6 +32,19 @@ const statusOf = (home: string, id: string): string =>
 
 const gateOf = (home: string, id: string): string =>
   proposalText(home, id).match(/^gate: (?<g>.*)$/mu)?.groups?.g ?? "";
+
+// Stages a facts proposal whose added check has runs in the ledger that meet the add rule of
+// stage 4, and runs the gate on it.
+const gatedFact = (at: Place, after: string, check: string) => {
+  const evidence = addRuns(at, check);
+  const id = staged(at, {
+    unit: "facts",
+    target: "ad/facts/checks",
+    after,
+    evidence,
+  });
+  return { id, r: proposal(["gate", id], at) };
+};
 
 // Stages a proposal with its evidence in the ledger, and runs the gate on it.
 const gated = (at: Place, o: Partial<Draft> = {}) => {
@@ -94,13 +108,7 @@ test("gate: a proposal that changes an existing learned skill passes", () => {
 // Catches: a check that fails a good check-fact proposal.
 test("gate: a good check-fact proposal passes all five checks", () => {
   const at = place();
-  const evidence = ["s1", "s2", "s3"].map((session) => line({ session }));
-  const { id, r } = gated(at, {
-    unit: "facts",
-    target: "ad/facts/checks",
-    after: "- `npm test` passed 3 times\n",
-    evidence,
-  });
+  const { id, r } = gatedFact(at, "- `npm test` passed 3 times\n", "npm test");
   passes(at, id, r);
 });
 
@@ -194,16 +202,14 @@ for (const [what, text, reason] of FORMS) {
 
 // Catches: a text over the size limit learned skills have (12,000 bytes), or a limit cut short.
 test("gate check 2: 12,000 bytes pass and 12,001 fail", () => {
-  const evidence = ["s1", "s2", "s3"].map((session) => line({ session }));
   const head = "- `npm test` ";
   const fill = (bytes: number): string =>
     `${head}${"a".repeat(bytes - Buffer.byteLength(head) - 1)}\n`;
-  const fact = { unit: "facts", target: "ad/facts/checks", evidence };
   const at = place();
-  const ok = gated(at, { ...fact, after: fill(12_000) });
+  const ok = gatedFact(at, fill(12_000), "npm test");
   passes(at, ok.id, ok.r);
   const other = place();
-  const big = gated(other, { ...fact, after: fill(12_001) });
+  const big = gatedFact(other, fill(12_001), "npm test");
   failsAt(other, big.id, big.r, 2, "form", /12001 bytes/u);
 });
 
@@ -411,7 +417,6 @@ test("gate check 4: a learned skill a person switched off that says the same win
 
 // Catches: a fact that changes a check the person named, or adds one guard refuses.
 test("gate check 4: a fact that drops a named check, or adds one that is piped or refused, fails", () => {
-  const evidence = ["s1", "s2", "s3"].map((session) => line({ session }));
   const cases: [string, string, RegExp][] = [
     [
       "- `npm run verify-all`\n",
@@ -428,7 +433,7 @@ test("gate check 4: a fact that drops a named check, or adds one that is piped o
       /named in \.agenticdaddy\.json/u,
     ],
     ["", "- `git push --force origin main`\n", /guard refuses/u],
-    ["", "- npm test\n", /no check in backticks/u],
+    ["", "- `npm test` passed 3 times\n- npm test\n", /no check in backticks/u],
   ];
   for (const [before, after, reason] of cases) {
     const at = place();
@@ -439,12 +444,8 @@ test("gate check 4: a fact that drops a named check, or adds one that is piped o
     if (before) {
       write(factsFile(at), before);
     }
-    const { id, r } = gated(at, {
-      unit: "facts",
-      target: "ad/facts/checks",
-      after,
-      evidence,
-    });
+    const added = String(after.match(/`(?<c>[^`]+)`/u)?.groups?.c);
+    const { id, r } = gatedFact(at, after, added);
     failsAt(at, id, r, 4, "baseline", reason);
   }
 });
@@ -452,7 +453,6 @@ test("gate check 4: a fact that drops a named check, or adds one that is piped o
 // Catches: a gate that lets a grouped check through, whose exit hides the check inside it:
 // `(! false)` exits 0 although false failed.
 test("gate check 4: a new check that uses shell grouping fails, and the reason names grouping", () => {
-  const evidence = ["s1", "s2", "s3"].map((session) => line({ session }));
   for (const check of [
     "(! false)",
     "(! npm test)",
@@ -461,30 +461,19 @@ test("gate check 4: a new check that uses shell grouping fails, and the reason n
     "f() ( false )",
   ]) {
     const at = place();
-    const { id, r } = gated(at, {
-      unit: "facts",
-      target: "ad/facts/checks",
-      after: `- \`${check}\`\n`,
-      evidence,
-    });
+    const { id, r } = gatedFact(at, `- \`${check}\`\n`, check);
     failsAt(at, id, r, 4, "baseline", /shell grouping/u);
   }
 });
 
 // Catches: a grouping test that counts a ( or { inside quotes, which the shell reads as text.
 test("gate check 4: a ( or { inside quotes is not grouping, and the check passes", () => {
-  const evidence = ["s1", "s2", "s3"].map((session) => line({ session }));
   for (const check of [
     "npm test -- --test-name-pattern '(! false)'",
     'npm test -- --test-name-pattern "{ a }"',
   ]) {
     const at = place();
-    const { id, r } = gated(at, {
-      unit: "facts",
-      target: "ad/facts/checks",
-      after: `- \`${check}\` passed 3 times\n`,
-      evidence,
-    });
+    const { id, r } = gatedFact(at, `- \`${check}\` passed 3 times\n`, check);
     passes(at, id, r);
   }
 });
@@ -553,27 +542,17 @@ test("gate: a kept, rejected or unknown proposal is refused, and a wrong call ex
 // Under sh as dash, `false &>/dev/null` is `false &` and then `>/dev/null`: it exits 0 although false
 // failed (Codex on PR 70, d928b60). Catches: a gate that reads &> as bash does and lets the check pass.
 test("gate check 4: a new check with &> fails, as dash reads it as & and a redirection", () => {
-  const evidence = ["s1", "s2", "s3"].map((session) => line({ session }));
   for (const check of [
     "false &>/dev/null",
     "npm test &>> log",
     "npm test&>/dev/null",
   ]) {
     const at = place();
-    const { id, r } = gated(at, {
-      unit: "facts",
-      target: "ad/facts/checks",
-      after: `- \`${check}\`\n`,
-      evidence,
-    });
+    const { id, r } = gatedFact(at, `- \`${check}\`\n`, check);
     failsAt(at, id, r, 4, "baseline", /&>/u);
   }
   const quoted = place();
-  const { id, r } = gated(quoted, {
-    unit: "facts",
-    target: "ad/facts/checks",
-    after: "- `npm test -- --test-name-pattern 'a &> b'` passed 3 times\n",
-    evidence,
-  });
+  const check = "npm test -- --test-name-pattern 'a &> b'";
+  const { id, r } = gatedFact(quoted, `- \`${check}\` passed 3 times\n`, check);
   passes(quoted, id, r);
 });

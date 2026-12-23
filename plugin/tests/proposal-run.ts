@@ -3,6 +3,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { project as projectOf } from "../hooks/lib/state.ts";
 import { ad, gitRepo, tmp, write } from "./helpers.ts";
 import type { Run, Vars } from "./helpers.ts";
 
@@ -153,4 +154,66 @@ export const ledger = (home: string, lines: readonly string[]): void => {
     const old = existsSync(file) ? readFileSync(file, "utf-8") : "";
     write(file, `${old}${line}\n`);
   }
+};
+
+// --- ledger runs of a check, for the check facts (RSI design 4, stage 4) ---
+
+const MINUTE = 60_000;
+let runTick = 0;
+
+// One ledger line of a check in the project of `cwd`, `days` days before now. Lines made one
+// after the other keep their order in time.
+export const runLine = (
+  cwd: string,
+  session: string,
+  fields: Readonly<Record<string, unknown>>,
+  days = 1
+): string => {
+  runTick += 1;
+  return JSON.stringify({
+    at: new Date(
+      Date.now() - days * 86_400_000 - 10 * MINUTE + runTick
+    ).toISOString(),
+    session,
+    project: projectOf(cwd),
+    person: true,
+    stage: 6,
+    event: "check",
+    ...fields,
+  });
+};
+
+// Runs that meet the add rule for `check`: a fail, an edit and a pass in s1, a pass in s2 and s3.
+// Written to the ledger; the check lines are returned as evidence.
+export const addRuns = (
+  { home, cwd }: Place,
+  check = "npm test",
+  days = 1
+): string[] => {
+  const failed = runLine(cwd, "s1", { exit: 1, check }, days);
+  const edit = runLine(cwd, "s1", { event: "edit", stage: 6 }, days);
+  const passed = ["s1", "s2", "s3"].map((session) =>
+    runLine(cwd, session, { exit: 0, check }, days)
+  );
+  ledger(home, [failed, edit, ...passed]);
+  const runs = [failed, ...passed];
+  return runs;
+};
+
+// Two runs in a row of `check` that never ran its test. Written to the ledger and returned.
+export const neverRanRuns = (
+  { home, cwd }: Place,
+  check = "npm run e2e",
+  days = 1
+): string[] => {
+  const runs = ["s1", "s2"].map((session) =>
+    runLine(
+      cwd,
+      session,
+      { event: "done", stage: 5, exit: 1, reason: "never-ran", check },
+      days
+    )
+  );
+  ledger(home, runs);
+  return runs;
 };

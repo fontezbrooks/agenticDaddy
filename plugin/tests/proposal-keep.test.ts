@@ -10,6 +10,7 @@ import { gitRepo, write, writeState } from "./helpers.ts";
 import type { Vars } from "./helpers.ts";
 import {
   LINE,
+  addRuns,
   factsFile,
   learnedSkill,
   ledger,
@@ -49,6 +50,14 @@ const typed = (
 // A proposal that passed the gate.
 const passed = (at: Place, o: Partial<Draft> = {}): string => {
   ledger(at.home, o.evidence ?? [LINE]);
+  const id = staged(at, o);
+  const r = proposal(["gate", id], at);
+  assert.equal(r.status, 0, r.stderr);
+  return id;
+};
+
+// A proposal that passed the gate, whose evidence is in the ledger already.
+const passedAsIs = (at: Place, o: Partial<Draft>): string => {
   const id = staged(at, o);
   const r = proposal(["gate", id], at);
   assert.equal(r.status, 0, r.stderr);
@@ -435,10 +444,8 @@ test("a revert stopped before its target write is finished by revert; a hand cha
 test("a check fact is kept into the project's memory and reverted out of it, byte for byte", () => {
   const at = place();
   write(factsFile(at), "- `npm test` passed 3 times\n");
-  const evidence = ["s1", "s2", "s3"].map((session) =>
-    JSON.stringify({ at: "2026-12-20T10:00:00.000Z", session })
-  );
-  const id = passed(at, {
+  const evidence = addRuns(at, "npm run lint");
+  const id = passedAsIs(at, {
     unit: "facts",
     target: "ad/facts/checks",
     after: "- `npm test` passed 3 times\n- `npm run lint` passed 3 times\n",
@@ -546,19 +553,15 @@ test("new --retry refuses a proposal that did not fail, or names another target"
 test("a kept fact in one repository does not date the evidence of the same fact in another", () => {
   const a = place();
   const b = { home: a.home, cwd: gitRepo() };
-  const evidence = ["s1", "s2", "s3"].map((session) =>
-    JSON.stringify({ at: "2026-12-20T10:00:00.000Z", session })
-  );
   const fact = {
     unit: "facts",
     target: "ad/facts/checks",
     after: "- `npm test`\n",
-    evidence,
   };
-  const kept = passed(a, fact);
+  const kept = passedAsIs(a, { ...fact, evidence: addRuns(a) });
   typed(a.home, [["proposal", `keep ${kept}`]]);
   assert.equal(proposal(["keep", kept], a).status, 0);
-  const id = staged(b, fact);
+  const id = staged(b, { ...fact, evidence: addRuns(b) });
   const r = proposal(["gate", id], b);
   assert.equal(r.status, 0, r.stderr);
 });

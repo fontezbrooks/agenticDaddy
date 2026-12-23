@@ -23,6 +23,8 @@ export interface Fired {
   readonly stage: number;
   readonly key: string;
   readonly counts: Readonly<Record<string, number>>;
+  // a facts result only: the check, as checkName spells it. The observe log never holds it.
+  readonly check?: string;
 }
 
 export interface TriggerContext {
@@ -111,7 +113,7 @@ const foldSpaces = (command: string): string => {
 };
 
 // One spelling for one check: masked as the ledger keeps it, and spaces folded outside quotes.
-const checkName = (command: string): string =>
+export const checkName = (command: string): string =>
   foldSpaces(maskCommand(command).trim());
 
 const isPass = (l: LedgerLine): boolean => l.exit === 0;
@@ -129,6 +131,10 @@ const runName = (l: LedgerLine): string | null =>
   l.check.length < CHECK_LENGTH
     ? checkName(l.check)
     : null;
+
+// Is the line a run of the check with this name.
+export const isRunOf = (l: LedgerLine, name: string): boolean =>
+  runName(l) === name;
 
 // The runs of each check, in the order they were written.
 const runsByCheck = (
@@ -166,6 +172,28 @@ const failedThenPassed = (
   return found;
 };
 
+// The add rule of stage 4, on its counts: passed in at least three sessions, and in one session a
+// failed run, then an edit, then a passed run. The writer and the gate count it the same way.
+export const meetsAddRule = (
+  lines: readonly LedgerLine[],
+  name: string
+): boolean =>
+  new Set(
+    lines.filter((l) => isRunOf(l, name) && isPass(l)).map((l) => l.session)
+  ).size >= ADD_SESSIONS && failedThenPassed(lines, name).size > 0;
+
+// The remove rule of stage 4 for a kept fact: its last two runs ended as never ran. An older streak
+// that a later run broke does not count.
+export const meetsRemoveRule = (
+  lines: readonly LedgerLine[],
+  name: string
+): boolean => {
+  const last = lines.filter((l) => isRunOf(l, name)).slice(-REMOVE_RUNS);
+  return (
+    last.length === REMOVE_RUNS && last.every((l) => l.reason === "never-ran")
+  );
+};
+
 // Check 4 of the gate for a check fact: guard accepts it as a plan's check, and it stands alone.
 const isProvingForm = (name: string, ctx: TriggerContext): boolean =>
   !isGrouped(name) &&
@@ -199,6 +227,7 @@ const checkAdd = (
         passes: passes.length,
         failsThenPassed: proven.size,
       },
+      check: name,
     },
   ];
 };
@@ -220,6 +249,7 @@ const checkRemove = (
         stage: 4,
         key: `check-remove:${hashOf(ctx.project, name)}:${hashOf(first.session, first.at)}`,
         counts: { neverRan: count },
+        check: name,
       });
     }
     first = null;

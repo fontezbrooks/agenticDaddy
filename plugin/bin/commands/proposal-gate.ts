@@ -13,6 +13,12 @@ import {
   isGrouped,
   standsAlone,
 } from "../../hooks/lib/check-form.ts";
+import {
+  MAX_FACTS,
+  commandOf,
+  isVersionLine,
+  readFacts,
+} from "../../hooks/lib/facts.ts";
 import type { Env } from "../../hooks/lib/flags.ts";
 import {
   INVISIBLE,
@@ -21,14 +27,23 @@ import {
   samePattern,
 } from "../../hooks/lib/learned-checks.ts";
 import { ORIGIN, parseSkill } from "../../hooks/lib/learned.ts";
+import { readLedgerSince } from "../../hooks/lib/ledger.ts";
+import type { LedgerLine } from "../../hooks/lib/ledger.ts";
 import { mask } from "../../hooks/lib/mask.ts";
 import { skillCandidates } from "../../hooks/lib/overlap.ts";
 import { isRecord } from "../../hooks/lib/read.ts";
-import { root } from "../../hooks/lib/state.ts";
+import { project, root } from "../../hooks/lib/state.ts";
+import {
+  WINDOW_DAYS,
+  checkName,
+  meetsAddRule,
+  meetsRemoveRule,
+} from "../../hooks/lib/triggers.ts";
 import { projectChecks } from "../../hooks/rules/edits.ts";
 import { reasonToRefuseCheck } from "../../hooks/rules/guard.ts";
 import { allProposals } from "./proposal-file.ts";
 import type { Proposal, Unit } from "./proposal-file.ts";
+import type { Place } from "./proposal-target.ts";
 import {
   projectSkillsDir,
   readTarget,
@@ -93,6 +108,14 @@ const skillFormProblem = (p: Proposal): string => {
     : "";
 };
 
+// A facts memory holds at most ten checks (design 4, stage 4).
+const factsFormProblem = (p: Proposal): string => {
+  const { length } = readFacts(p.after).checks;
+  return length > MAX_FACTS
+    ? `the memory holds ${length} checks, over the limit of ${MAX_FACTS}`
+    : "";
+};
+
 const formProblem = (p: Proposal): string => {
   const bytes = Buffer.byteLength(p.after);
   if (bytes > LIMITS.file) {
@@ -109,10 +132,10 @@ const formProblem = (p: Proposal): string => {
   if (why) {
     return `the text holds ${why}`;
   }
-  if (p.unit !== "skill") {
-    return "";
+  if (p.unit === "facts") {
+    return factsFormProblem(p);
   }
-  return skillFormProblem(p);
+  return p.unit === "skill" ? skillFormProblem(p) : "";
 };
 
 // --- evidence: counted from the ledger, never from the proposal's own numbers ---
@@ -161,17 +184,14 @@ const lineOf = (text: string): Line | null => {
 const count = (lines: readonly Line[], key: keyof Line): number =>
   new Set(lines.map((line) => line[key]).filter((value) => value !== "")).size;
 
-// How many sessions each unit needs (design 3.5 check 3, stage 4, stages 5 to 8, 5.7).
+// How many sessions a learned skill or a lens needs (design 3.5 check 3, stages 5 to 8, 5.7). A
+// check fact has the rule of stage 4, counted from the ledger: factsRuleProblem.
 const RULES: Readonly<
   Record<
-    Unit,
+    Exclude<Unit, "facts">,
     { readonly text: string; readonly met: (l: readonly Line[]) => boolean }
   >
 > = {
-  facts: {
-    text: "a check fact needs lines from at least three sessions",
-    met: (lines) => count(lines, "session") >= 3,
-  },
   skill: {
     text: "a learned skill is drawn from one session",
     met: (lines) => count(lines, "session") === 1,
@@ -183,17 +203,64 @@ const RULES: Readonly<
 };
 
 // When the target last changed through a proposal: a keep or a revert. 0 when it never did.
-const versionTime = (p: Proposal, env: Env): number =>
+// `id` is the proposal asking, whose own keep does not count.
+export const versionTime = (place: Place, env: Env, id = ""): number =>
   Math.max(
     0,
     ...allProposals(env)
       .flatMap((o) =>
-        sameTarget(o, p) && o.id !== p.id
+        sameTarget(o, place) && o.id !== id
           ? [Date.parse(o.kept), Date.parse(o.reverted)]
           : []
       )
       .filter((time) => !Number.isNaN(time))
   );
+
+const DAY_MS = 86_400_000;
+
+// The ledger lines of the target's project that a check fact may rest on: from the last 30 days,
+// and newer than the target's version. Read by the gate and by the writer, never from a proposal.
+export const factsLedger = (place: Place, env: Env, id = ""): LedgerLine[] => {
+  const since = Math.max(
+    Date.now() - WINDOW_DAYS * DAY_MS,
+    versionTime(place, env, id) + 1
+  );
+  const name = project(place.worktree);
+  return readLedgerSince(since, env).filter(
+    (l) => l.project === name && Date.parse(l.at) >= since
+  );
+};
+
+// The checks a facts text names, as the ledger spells them.
+const namesOf = (text: string | null): Set<string> =>
+  new Set(
+    readFacts(text).checks.flatMap((line) => {
+      const command = commandOf(line);
+      return command ? [checkName(command)] : [];
+    })
+  );
+
+// Stage 4: each check the proposal adds meets the add rule, and each it removes the remove rule,
+// in the ledger as the gate reads it. A check the person named is left to check 4.
+const factsRuleProblem = (p: Proposal, env: Env): string => {
+  const before = namesOf(p.before);
+  const after = namesOf(p.after);
+  const added = [...after].filter((name) => !before.has(name));
+  const removed = [...before].filter((name) => !after.has(name));
+  if (added.length + removed.length === 0) {
+    return "the proposal adds or removes no check";
+  }
+  const named = new Set(projectChecks(p.worktree).map(checkName));
+  const lines = factsLedger(p, env, p.id);
+  if (added.some((name) => !named.has(name) && !meetsAddRule(lines, name))) {
+    return "a new check does not meet the add rule in the ledger: passed in three sessions of the project within 30 days, and passed after a fail and an edit";
+  }
+  return removed.some(
+    (name) => !named.has(name) && !meetsRemoveRule(lines, name)
+  )
+    ? "a removed check does not meet the remove rule in the ledger: its last two runs never ran"
+    : "";
+};
 
 const evidenceProblem = (p: Proposal, env: Env): string => {
   if (p.evidence.length === 0) {
@@ -211,9 +278,12 @@ const evidenceProblem = (p: Proposal, env: Env): string => {
     }
     lines.push(line);
   }
-  const since = versionTime(p, env);
+  const since = versionTime(p, env, p.id);
   if (lines.some((line) => line.at <= since)) {
     return "a line of the evidence is older than the current version of the target";
+  }
+  if (p.unit === "facts") {
+    return factsRuleProblem(p, env);
   }
   const rule = RULES[p.unit];
   return rule.met(lines) ? "" : `the evidence falls short: ${rule.text}`;
@@ -221,14 +291,13 @@ const evidenceProblem = (p: Proposal, env: Env): string => {
 
 // --- baseline: what a person wrote wins ---
 
-const BACKTICKS = /`(?<command>[^`\n]+)`/u;
-
+// The lines of a facts text but its version line, which changes with every proposal.
 const linesOf = (text: string | null): Set<string> =>
   new Set(
     (text ?? "")
       .split("\n")
       .map((line) => line.trim())
-      .filter(Boolean)
+      .filter((line) => line !== "" && !isVersionLine(line))
   );
 
 // A check fact: the checks a person named in .agenticdaddy.json stay as they are, and each new
@@ -237,7 +306,7 @@ const linesOf = (text: string | null): Set<string> =>
 const commandsOf = (text: string | null): Set<string> =>
   new Set(
     [...linesOf(text)].flatMap((line) => {
-      const command = line.match(BACKTICKS)?.groups?.command?.trim();
+      const command = commandOf(line);
       return command ? [command] : [];
     })
   );
@@ -254,7 +323,7 @@ const factsProblem = (p: Proposal, env: Env): string => {
     if (old.has(line)) {
       continue;
     }
-    const command = line.match(BACKTICKS)?.groups?.command?.trim() ?? "";
+    const command = commandOf(line) ?? "";
     if (command === "") {
       return "a new line names no check in backticks";
     }
