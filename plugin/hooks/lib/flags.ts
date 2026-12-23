@@ -82,6 +82,20 @@ export const isObserve = (env: Env = process.env): boolean =>
 export const isMinimal = (env: Env = process.env): boolean =>
   profile(env) === "minimal";
 
+// The loops a person let write proposals (RSI design 3.8): a comma-separated list, empty by default.
+export const loops = (env: Env = process.env): string[] =>
+  String(setting(env, "AGENTICDADDY_LOOPS", "CLAUDE_PLUGIN_OPTION_LOOPS") ?? "")
+    .split(",")
+    .map((name) => name.trim().toLowerCase())
+    .filter(Boolean);
+
+// Both switches of design 3.8: the profile `now` is not observe, and the option loops names the loop.
+export const mayWrite = (
+  loop: string,
+  now: Profile,
+  env: Env = process.env
+): boolean => now !== "observe" && loops(env).includes(loop);
+
 export type MergeMode = "log" | "deny";
 
 // The merge rule of guard (design 7.1, decision 9). It denies only when a person set deny where

@@ -1,36 +1,30 @@
-import { profile } from "../../hooks/lib/flags.ts";
 // ad.ts proposal: RSI increment 1, the gate (docs/design/2026-12-20-rsi-design.md, 3.4 to 3.8).
 //   new [--retry <id>]  the one command that writes a proposal, from JSON on standard input
 //   gate <id>           the five checks, in order; the first that fails ends it
 //   list | show <id>    what waits, and one proposal as data
 //   keep | reject | revert <id>   only after the person typed /ad:proposal <the same words>
-// No trigger calls new in this increment, and no hook calls any of it.
+// The check facts loop writes its proposals through proposal-write.ts, as new and gate do here.
+import { mayWrite, profile } from "../../hooks/lib/flags.ts";
 import { mask } from "../../hooks/lib/mask.ts";
 import { isRecord, textAt } from "../../hooks/lib/read.ts";
 import { observe, sessionKind } from "../../hooks/lib/state.ts";
 import { context, refuse, stdin, UsageError, EXIT } from "./context.ts";
 import type { CommandContext, ExitCode } from "./context.ts";
 import {
-  MAX_OPEN,
   MAX_TRIES,
   allProposals,
-  createProposal,
   digest,
   isOpen,
   isUnit,
   readProposal,
-  withNewLock,
   writeProposal,
 } from "./proposal-file.ts";
-import type { Proposal, Unit } from "./proposal-file.ts";
-import { CHECKS, runChecks } from "./proposal-gate.ts";
+import type { Proposal } from "./proposal-file.ts";
+import { runChecks } from "./proposal-gate.ts";
 import type { CheckName } from "./proposal-gate.ts";
-import {
-  readTarget,
-  sameTarget,
-  targetProblem,
-  writeTarget,
-} from "./proposal-target.ts";
+import { readTarget, sameTarget, writeTarget } from "./proposal-target.ts";
+import { gateProposal, proposeDraft } from "./proposal-write.ts";
+import type { Draft } from "./proposal-write.ts";
 
 const USAGE =
   "Usage: ad.ts proposal new [--retry <id>] (JSON on standard input) | gate <id> | list | show <id> | keep <id> | reject <id> | revert <id>";
@@ -41,16 +35,6 @@ const SPACES = /\s+/u;
 const BLOCK_TAG = /<(?=[\s\p{Cf}/]*proposal[\s\p{Cf}_-]*data)/giu;
 // Keep re-runs these: time passed since the gate ran (design 3.7).
 const AT_KEEP: readonly CheckName[] = ["target", "form", "version"];
-
-interface Draft {
-  readonly unit: Unit;
-  readonly target: string;
-  readonly after: string;
-  readonly evidence: readonly string[];
-}
-
-// A draft and the worktree it was written in: a fact belongs to that project.
-type Here = Draft & { readonly worktree: string };
 
 const isText = (value: unknown): value is string => typeof value === "string";
 
@@ -96,22 +80,10 @@ const readDraft = (): Draft | string => {
   return { unit, target, after, evidence };
 };
 
-// The loops the person let write (design 3.8): a list, empty by default.
-const loopsOn = (): string[] =>
-  String(
-    process.env.AGENTICDADDY_LOOPS ??
-      process.env.CLAUDE_PLUGIN_OPTION_LOOPS ??
-      ""
-  )
-    .split(",")
-    .map((name) => name.trim().toLowerCase())
-    .filter(Boolean);
-
 // Null when this loop may write, else the refusal after its one observe line.
 const notWriting = (ctx: CommandContext, d: Draft): number | null => {
   const now = ctx.state?.setup?.profile ?? profile(process.env);
-  const isListed = loopsOn().includes(d.unit);
-  if (now !== "observe" && isListed) {
+  if (mayWrite(d.unit, now)) {
     return null;
   }
   observe({
@@ -131,78 +103,6 @@ const notWriting = (ctx: CommandContext, d: Draft): number | null => {
   );
 };
 
-// What stops a new proposal, or "": the limits of design 3.4.
-const limitProblem = (d: Here, retry: Proposal | null): string => {
-  const open = allProposals().filter((p) => isOpen(p) && p.id !== retry?.id);
-  if (open.some((p) => sameTarget(d, p))) {
-    return `A proposal for ${d.target} already waits. One open proposal for a target. Nothing was written.`;
-  }
-  return open.length >= MAX_OPEN
-    ? "Five proposals wait for the person, the most that may wait. No more until one is kept, rejected or lapses. Nothing was written."
-    : "";
-};
-
-// The proposal named by --retry: a failed one that has its one rewrite left.
-const retryOf = (id: string | undefined, d: Here): Proposal | string | null => {
-  if (id === undefined) {
-    return null;
-  }
-  const p = readProposal(id);
-  if (!p || !sameTarget(d, p)) {
-    return `No proposal ${id} for ${d.target} to try again. Nothing was written.`;
-  }
-  return p.status === "failed" && p.tries < MAX_TRIES
-    ? p
-    : `Proposal ${id} is ${p.status} after ${p.tries} tries: only a failed proposal gets its one rewrite. Nothing was written.`;
-};
-
-// What proposal new reads and writes under the lock: the retry, the limits, the target, the file.
-const writeNew = async (ctx: CommandContext, here: Here): Promise<number> => {
-  const d: Draft = here;
-  const retry = retryOf(textAt(ctx.values, "retry"), here);
-  if (typeof retry === "string") {
-    return refuse(retry);
-  }
-  const limit = limitProblem(here, retry);
-  if (limit) {
-    return refuse(limit);
-  }
-  const worktree = retry?.worktree ?? ctx.worktree;
-  const before = await readTarget({ ...d, worktree });
-  if (before === d.after) {
-    return refuse(
-      "The text after equals the target now: the proposal changes nothing. Nothing was written."
-    );
-  }
-  const created = new Date().toISOString();
-  const next: Proposal = {
-    // a first try gets its id from createProposal, which takes the first one no file holds
-    id: retry?.id ?? "",
-    unit: d.unit,
-    target: d.target,
-    status: "proposed",
-    tries: (retry?.tries ?? 0) + 1,
-    created: retry?.created ?? created,
-    worktree,
-    gate: "none",
-    approved: "",
-    kept: "",
-    reverted: "",
-    version: 0,
-    before,
-    after: d.after,
-    evidence: d.evidence.map((line) => line.trim()),
-  };
-  const p = retry ? next : createProposal(next);
-  if (retry) {
-    writeProposal(p);
-  }
-  console.log(
-    `Proposal written: ${p.id} (try ${p.tries} of ${MAX_TRIES}). Next: ad.ts proposal gate ${p.id}`
-  );
-  return EXIT.ok;
-};
-
 const create = async (ctx: CommandContext): Promise<number> => {
   if (ctx.positionals.length > 0) {
     throw new UsageError(USAGE);
@@ -215,18 +115,17 @@ const create = async (ctx: CommandContext): Promise<number> => {
   if (blocked !== null) {
     return blocked;
   }
-  const here: Here = { ...d, worktree: ctx.worktree };
-  const named = targetProblem(here);
-  if (named) {
-    return refuse(`Not a target: ${named}. Nothing was written.`);
-  }
-  const done = await withNewLock(() => writeNew(ctx, here));
-  return (
-    done ??
-    refuse(
-      "Another proposal new held the lock for 5 seconds. Nothing was written. Run it again."
-    )
+  const p = await proposeDraft(
+    { ...d, worktree: ctx.worktree },
+    textAt(ctx.values, "retry")
   );
+  if (typeof p === "string") {
+    return refuse(p);
+  }
+  console.log(
+    `Proposal written: ${p.id} (try ${p.tries} of ${MAX_TRIES}). Next: ad.ts proposal gate ${p.id}`
+  );
+  return EXIT.ok;
 };
 
 // The one id after a subcommand.
@@ -238,35 +137,11 @@ const idOf = (ctx: CommandContext): string => {
 };
 
 const gate = async (ctx: CommandContext): Promise<number> => {
-  const id = idOf(ctx);
-  const p = readProposal(id);
-  if (!p) {
-    return refuse(`No proposal ${id}.`);
+  const { isPassed, message } = await gateProposal(idOf(ctx));
+  if (!isPassed) {
+    return refuse(message);
   }
-  if (p.status !== "proposed" && p.status !== "passed") {
-    return refuse(
-      `Proposal ${id} is ${p.status}: the gate runs on a proposed or passed one.`
-    );
-  }
-  const failed = await runChecks(p);
-  if (failed) {
-    writeProposal({
-      ...p,
-      status: "failed",
-      gate: `${failed.check}: ${failed.reason}`,
-    });
-    const left =
-      p.tries < MAX_TRIES
-        ? "One rewrite is left: ad.ts proposal new --retry."
-        : "No try is left: it is closed.";
-    return refuse(
-      `Gate failed at check ${CHECKS.indexOf(failed.check) + 1}, ${failed.check}: ${failed.reason}. ${left}`
-    );
-  }
-  writeProposal({ ...p, status: "passed", gate: `pass ${digest(p)}` });
-  console.log(
-    `Gate passed: ${id}. It waits for the person, who types /ad:proposal keep ${id} or /ad:proposal reject ${id}.`
-  );
+  console.log(message);
   return EXIT.ok;
 };
 

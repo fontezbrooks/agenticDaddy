@@ -15,6 +15,7 @@ import {
 } from "../../hooks/lib/check-form.ts";
 import {
   MAX_FACTS,
+  checkNames,
   commandOf,
   isVersionLine,
   readFacts,
@@ -27,8 +28,8 @@ import {
   samePattern,
 } from "../../hooks/lib/learned-checks.ts";
 import { ORIGIN, parseSkill } from "../../hooks/lib/learned.ts";
-import { readLedgerSince } from "../../hooks/lib/ledger.ts";
-import type { LedgerLine } from "../../hooks/lib/ledger.ts";
+import { readEntriesSince } from "../../hooks/lib/ledger.ts";
+import type { LedgerEntry } from "../../hooks/lib/ledger.ts";
 import { mask } from "../../hooks/lib/mask.ts";
 import { skillCandidates } from "../../hooks/lib/overlap.ts";
 import { isRecord } from "../../hooks/lib/read.ts";
@@ -220,38 +221,29 @@ const DAY_MS = 86_400_000;
 
 // The ledger lines of the target's project that a check fact may rest on: from the last 30 days,
 // and newer than the target's version. Read by the gate and by the writer, never from a proposal.
-export const factsLedger = (place: Place, env: Env, id = ""): LedgerLine[] => {
+export const factsLedger = (place: Place, env: Env, id = ""): LedgerEntry[] => {
   const since = Math.max(
     Date.now() - WINDOW_DAYS * DAY_MS,
     versionTime(place, env, id) + 1
   );
   const name = project(place.worktree);
-  return readLedgerSince(since, env).filter(
-    (l) => l.project === name && Date.parse(l.at) >= since
+  return readEntriesSince(since, env).filter(
+    ({ line }) => line.project === name && Date.parse(line.at) >= since
   );
 };
-
-// The checks a facts text names, as the ledger spells them.
-const namesOf = (text: string | null): Set<string> =>
-  new Set(
-    readFacts(text).checks.flatMap((line) => {
-      const command = commandOf(line);
-      return command ? [checkName(command)] : [];
-    })
-  );
 
 // Stage 4: each check the proposal adds meets the add rule, and each it removes the remove rule,
 // in the ledger as the gate reads it. A check the person named is left to check 4.
 const factsRuleProblem = (p: Proposal, env: Env): string => {
-  const before = namesOf(p.before);
-  const after = namesOf(p.after);
+  const before = checkNames(p.before);
+  const after = checkNames(p.after);
   const added = [...after].filter((name) => !before.has(name));
   const removed = [...before].filter((name) => !after.has(name));
   if (added.length + removed.length === 0) {
     return "the proposal adds or removes no check";
   }
   const named = new Set(projectChecks(p.worktree).map(checkName));
-  const lines = factsLedger(p, env, p.id);
+  const lines = factsLedger(p, env, p.id).map((entry) => entry.line);
   if (added.some((name) => !named.has(name) && !meetsAddRule(lines, name))) {
     return "a new check does not meet the add rule in the ledger: passed in three sessions of the project within 30 days, and passed after a fail and an edit";
   }

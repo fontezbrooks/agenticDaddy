@@ -5,6 +5,7 @@
 //   - `npm test` passed 4 times, first run 2026-12-01, last run 2026-12-20
 // A script writes it as a proposal, and only a kept proposal changes it (design 3.6, 3.7).
 import type { LedgerLine } from "./ledger.ts";
+import { checkName } from "./triggers.ts";
 
 export const FACTS_TARGET = "ad/facts/checks";
 export const MAX_FACTS = 10;
@@ -41,6 +42,15 @@ export const readFacts = (text: string | null): Facts => {
     checks: lines.filter((line) => commandOf(line) !== null),
   };
 };
+
+// The checks a facts text names, as the ledger spells them.
+export const checkNames = (text: string | null): Set<string> =>
+  new Set(
+    readFacts(text).checks.flatMap((line) => {
+      const command = commandOf(line);
+      return command ? [checkName(command)] : [];
+    })
+  );
 
 // The memory as text: the version line, then one line for each check.
 export const factsText = (version: number, checks: readonly string[]): string =>
