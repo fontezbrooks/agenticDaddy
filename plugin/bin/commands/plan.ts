@@ -8,6 +8,8 @@ import path from "node:path";
 
 import { writeSignal } from "../../hooks/lib/ledger.ts";
 import type { Reason } from "../../hooks/lib/ledger.ts";
+import { judgeDocument } from "../../hooks/lib/panel-outcome.ts";
+import { documentPath } from "../../hooks/lib/panel.ts";
 import {
   parsePlan,
   validatePlan,
@@ -110,6 +112,20 @@ const lastDone = (file: string): number =>
     )
   );
 
+// A design named for a plan is looked at again for the panel's record (RSI design 5.2, Applied).
+// The plan is written already: a store that can't be written to is not its failure.
+const judgeDesign = (design: string | undefined): void => {
+  const document = design ? documentPath(design, process.cwd()) : undefined;
+  if (document === undefined) {
+    return;
+  }
+  try {
+    judgeDocument(document);
+  } catch (error) {
+    console.error(`The panel's record was not updated: ${String(error)}`);
+  }
+};
+
 const create = (args: string[]): number => {
   const ctx = context(args, {
     size: { type: "string" },
@@ -187,6 +203,7 @@ const create = (args: string[]): number => {
     plan: file,
     reason: by ?? "draft",
   });
+  judgeDesign(design);
   console.log(
     `Plan written: ${file}\nStatus: ${by ? `approved, by: ${by}.` : `draft. ${isAttended ? WAITING : NOBODY}`}`
   );

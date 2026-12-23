@@ -23,6 +23,7 @@ import {
   parseSkill,
   skillsDir,
 } from "../../hooks/lib/learned.ts";
+import { LENSES } from "../../hooks/lib/panel.ts";
 import { at } from "../../hooks/lib/read.ts";
 import { project, root, writeAtomic } from "../../hooks/lib/state.ts";
 import { memory } from "../../memory/index.ts";
@@ -30,21 +31,6 @@ import type { Unit } from "./proposal-file.ts";
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const FACTS = "ad/facts/";
-// The twelve lenses of the two rosters (plugin/skills/panel/rosters.md).
-export const LENSES: readonly string[] = [
-  "requirements",
-  "examples",
-  "testing",
-  "architecture",
-  "failure",
-  "simplicity",
-  "disruption",
-  "competition",
-  "customer",
-  "risk",
-  "systems",
-  "plain-message",
-];
 
 export interface Place {
   readonly unit: Unit;
