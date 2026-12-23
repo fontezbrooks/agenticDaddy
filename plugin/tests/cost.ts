@@ -162,8 +162,8 @@ const CASES = [
     false,
   ],
   [
-    "Stop save, learn",
-    "Stop save learn",
+    "Stop save, learn, triggers",
+    "Stop save learn triggers",
     { ...fixture("Stop/stop.json"), ...at },
     false,
   ],

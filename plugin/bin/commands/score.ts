@@ -6,15 +6,19 @@
 //   5 build   a ticked task that passed at its first done, and tasks that needed three or more runs.
 //   6 prove   checks that passed, turns the end-of-turn check sent back or let go, failed fixes.
 //   7 commit  commits that got review threads, each commit and reviewer counted once, at its highest.
-import { readdirSync } from "node:fs";
+// With --triggers it prints instead the count of would-propose lines in the observe log (design 6,
+// row 3): for each unit and trigger, the distinct pieces of evidence the triggers rule logged.
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { planId, readLedger } from "../../hooks/lib/ledger.ts";
 import type { LedgerLine } from "../../hooks/lib/ledger.ts";
-import { root } from "../../hooks/lib/state.ts";
+import { isRecord } from "../../hooks/lib/read.ts";
+import { observePath, root } from "../../hooks/lib/state.ts";
+import { TRIGGERS } from "../../hooks/lib/triggers.ts";
 import { context, UsageError, EXIT } from "./context.ts";
 
-const USAGE = "Usage: ad.ts score [--all]";
+const USAGE = "Usage: ad.ts score [--triggers] [--all]";
 
 const share = (part: number, whole: number): string => `${part} of ${whole}`;
 
@@ -142,12 +146,61 @@ const stage7 = (lines: readonly LedgerLine[]): string => {
   return `Stage 7 commit and pull request: ${share(hit, perCommit.size)} reported commits got review threads (${percent(hit, perCommit.size)}), ${total} threads in all.`;
 };
 
+// The lines of the observe log, or none when there is no log. A line that is no JSON object is skipped.
+const observeLines = (): Record<string, unknown>[] => {
+  let text: string;
+  try {
+    text = readFileSync(observePath(), "utf-8");
+  } catch {
+    return [];
+  }
+  return text.split("\n").flatMap((line) => {
+    try {
+      const value: unknown = JSON.parse(line);
+      return isRecord(value) ? [value] : [];
+    } catch {
+      return [];
+    }
+  });
+};
+
+// The distinct keys of would-propose lines for each "unit trigger". Two sessions that end at once
+// may both log one piece of evidence: its key counts once.
+const triggerCounts = (project: string | null): string[] => {
+  const keys = new Map<string, Set<string>>();
+  for (const l of observeLines()) {
+    if (
+      l.rule === "triggers" &&
+      typeof l.key === "string" &&
+      (project === null || l.project === project)
+    ) {
+      const name = `${String(l.unit)} ${String(l.trigger)}`;
+      keys.set(name, new Set([...(keys.get(name) ?? []), l.key]));
+    }
+  }
+  const total = [...keys.values()].reduce((sum, set) => sum + set.size, 0);
+  return [
+    `Would-propose lines in the observe log: ${total}, ${project === null ? "every project" : `project ${project}`}.`,
+    ...TRIGGERS.map(
+      ([unit, trigger, stage]) =>
+        `- ${unit} ${trigger} (stage ${stage}): ${keys.get(`${unit} ${trigger}`)?.size ?? 0}`
+    ),
+  ];
+};
+
 const score = (_name: string, args: string[]): number => {
-  const ctx = context(args, { all: { type: "boolean" } });
+  const ctx = context(args, {
+    all: { type: "boolean" },
+    triggers: { type: "boolean" },
+  });
   if (ctx.positionals.length > 0) {
     throw new UsageError(USAGE);
   }
   const isAll = ctx.values.all === true;
+  if (ctx.values.triggers === true) {
+    console.log(triggerCounts(isAll ? null : ctx.project).join("\n"));
+    return EXIT.ok;
+  }
   const lines = readLedger().filter(
     (line) => isAll || line.project === ctx.project
   );

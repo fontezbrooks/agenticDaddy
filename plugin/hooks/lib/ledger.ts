@@ -32,6 +32,8 @@ const EVENTS = {
   "turn-sent-back": 6,
   "turn-let-go": 6,
   "fix-failed": 6,
+  // the first edit after a recorded check: one line for each stretch of edits
+  edit: 6,
   "review-threads": 7,
 } as const;
 export type LedgerEvent = keyof typeof EVENTS;
@@ -243,22 +245,43 @@ const ledgerLineOf = (text: string): LedgerLine | null => {
   };
 };
 
-// Every line of every month file, oldest month first. A line that is no ledger line is skipped.
-export const readLedger = (env: Env = process.env): LedgerLine[] => {
+const linesOf = (file: string): LedgerLine[] =>
+  readFileSync(file, "utf-8")
+    .split("\n")
+    .flatMap((text) => {
+      const line = ledgerLineOf(text);
+      return line ? [line] : [];
+    });
+
+// The lines of the month files whose name passes `isWanted`, oldest month first. A line that is no
+// ledger line is skipped.
+const readMonths = (
+  env: Env,
+  isWanted: (name: string) => boolean
+): LedgerLine[] => {
   let dir: string;
   let names: string[];
   try {
     dir = outcomesDir(env);
-    names = readdirSync(dir).filter((name) => MONTH_FILE.test(name));
+    names = readdirSync(dir).filter(
+      (name) => MONTH_FILE.test(name) && isWanted(name)
+    );
   } catch {
     return [];
   }
-  return names.toSorted().flatMap((name) =>
-    readFileSync(path.join(dir, name), "utf-8")
-      .split("\n")
-      .flatMap((text) => {
-        const line = ledgerLineOf(text);
-        return line ? [line] : [];
-      })
-  );
+  return names.toSorted().flatMap((name) => linesOf(path.join(dir, name)));
+};
+
+// Every line of every month file, oldest month first.
+export const readLedger = (env: Env = process.env): LedgerLine[] =>
+  readMonths(env, () => true);
+
+// The lines of the month files from the month of `since` on: the triggers look back 30 days, and
+// a month file older than that is not opened.
+export const readLedgerSince = (
+  since: number,
+  env: Env = process.env
+): LedgerLine[] => {
+  const first = `${new Date(since).toISOString().slice(0, 7)}.jsonl`;
+  return readMonths(env, (name) => name >= first);
 };

@@ -93,7 +93,7 @@ const COMMANDS: Readonly<Record<string, Command>> = {
   },
   score: {
     summary:
-      "[--all]. Print the scores of stages 4 to 7 from the ledger of this project, or of every project.",
+      "[--triggers] [--all]. Print the scores of stages 4 to 7 from the ledger of this project, or of every project, or with --triggers how many proposals the triggers would have made.",
     file: "score.ts",
   },
   threads: {

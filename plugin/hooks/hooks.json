@@ -32,7 +32,7 @@
       {
         "hooks": [
           { "type": "command", "command": "NODE_COMPILE_CACHE=\"${CLAUDE_PLUGIN_DATA}/node-compile-cache\" node \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.ts\" Stop enhance verify tell || true", "timeout": 5 },
-          { "type": "command", "command": "NODE_COMPILE_CACHE=\"${CLAUDE_PLUGIN_DATA}/node-compile-cache\" node \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.ts\" Stop save learn || true", "async": true, "timeout": 10 }
+          { "type": "command", "command": "NODE_COMPILE_CACHE=\"${CLAUDE_PLUGIN_DATA}/node-compile-cache\" node \"${CLAUDE_PLUGIN_ROOT}/hooks/dispatch.ts\" Stop save learn triggers || true", "async": true, "timeout": 10 }
         ]
       }
     ],

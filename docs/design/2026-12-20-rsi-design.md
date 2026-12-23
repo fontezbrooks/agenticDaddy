@@ -234,6 +234,8 @@ Otherwise a trigger that fires writes one line to the observe log with the funct
 
 **The ledger is not a loop.** It measures, and it writes in every profile, as the session state does.
 
+**Built in increment 3.** The triggers of stages 4 to 7 are `fired` in `plugin/hooks/lib/triggers.ts`: check-add and check-remove for the check facts (stage 4), done-runs (stage 5), fixes and escape (stage 6, triggers A and B), and threads-fixed (stage 7, review threads only: a red check in CI is not a signal yet). The hook rule `triggers` runs them in the async registration of Stop, in every profile, over the ledger of the last 30 days of the project, and writes one line to the observe log for each result: `rule: triggers`, `would: propose`, the unit, the trigger, the stage, the project, a key and the counts. The key names the evidence by ids and hashes only (a check by a hash of its command, a plan task, a session and time, a commit), and a key that the log holds already is not written again, so the same evidence is logged once. It writes no proposal and calls no model, whatever the option `loops` says: no trigger has a writer yet. Two signals the ledger did not have were added for it: an `edit` line for the first edit after a recorded check, and the check on the lines of `ad.ts red`. `ad.ts score --triggers` counts the lines for each unit and trigger, each key once.
+
 ### 3.9 What no loop writes
 
 - **Code.** No loop writes a patch, a file in a repository, a commit or a pull request. The loop for code exists already and is run by people and agents on the normal route: a failing test first (`plugin/bin/commands/run.ts:215-219`), the checks in CI, which are the checks GitHub runs on every push and pull request (`.github/workflows/check.yml:39-40`, `.github/workflows/check.yml:67`, `.github/workflows/check.yml:96`), a pull request, and a merge by the person. Git is the version, and `git revert` is the undo.
@@ -768,7 +770,7 @@ Each increment ships alone and is judged alone. No increment is started before t
 | 7 | **The planted documents and the lens gate,** on staged proposals. An agent drafts the documents, and the person approves each list of faults (decision 8) | Nothing, outside tests | The baseline numbers of each lens are on record. The gate fails a staged lesson of easy findings, a staged copy of another lens, and a staged lesson that misses the trap |
 | 8 | **The lens loops,** for the six lenses of the `spec` roster (decision 10): first in observe, then one lens that writes, the one with the most findings with a known outcome | Lessons of one lens, after approval | Probation of that lens, as 5.7 describes it |
 
-Increment 2 is useful with nothing after it: it puts numbers on the stages for the reading of the observe log. It is built: the ledger and `ad.ts score` (3.3).
+Increment 2 is useful with nothing after it: it puts numbers on the stages for the reading of the observe log. It is built: the ledger and `ad.ts score` (3.3). Increment 3 is built: the triggers and `ad.ts score --triggers` (3.8).
 
 **Beside the increments: the merge switch (decision 9).** It is a change of its own, designed in 7.1.
 

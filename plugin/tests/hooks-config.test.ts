@@ -131,7 +131,7 @@ test("Bash is registered for PreToolUse, PostToolUse and PostToolUseFailure", ()
 
 // Catches: verify and save sharing one Stop process, so a slow save delays the block decision. And a
 // notice in the async one: Claude Code never shows an async hook's output to a person.
-test("Stop has one blocking registration for enhance, verify and tell, and one async registration for save and learn", () => {
+test("Stop has one blocking registration for enhance, verify and tell, and one async registration for save, learn and triggers", () => {
   const hooks = must(config.Stop, "the Stop registrations").flatMap(
     (reg) => reg.hooks
   );
@@ -139,7 +139,8 @@ test("Stop has one blocking registration for enhance, verify and tell, and one a
   assert.equal(
     hooks.filter(
       (h) =>
-        h.async === true && dispatcherOf(h.command).endsWith("Stop save learn")
+        h.async === true &&
+        dispatcherOf(h.command).endsWith("Stop save learn triggers")
     ).length,
     1
   );

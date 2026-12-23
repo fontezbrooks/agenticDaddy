@@ -118,7 +118,8 @@ test("red writes red-recorded, or red-refused with why", () => {
       task(1, {
         test: "new",
         catches: "x",
-        check: "echo 'not ok 1 - slug'; exit 1",
+        // the output says slug, and the command does not: only the command may reach the ledger
+        check: "echo 'not ok 1 - sl'ug; exit 1",
       }),
       task(2, { test: "new", catches: "x", check: "true" }),
       task(3, { test: "new", catches: "x", check: "exit 127" }),
@@ -140,6 +141,7 @@ test("red writes red-recorded, or red-refused with why", () => {
         event: "red-recorded",
         plan: p,
         task: "T1",
+        check: "echo 'not ok 1 - sl'ug; exit 1",
         exit: 1,
       },
       {
@@ -148,6 +150,7 @@ test("red writes red-recorded, or red-refused with why", () => {
         event: "red-refused",
         plan: p,
         task: "T2",
+        check: "true",
         exit: 0,
         reason: "passes",
       },
@@ -157,6 +160,7 @@ test("red writes red-recorded, or red-refused with why", () => {
         event: "red-refused",
         plan: p,
         task: "T3",
+        check: "exit 127",
         exit: 127,
         reason: "never-ran",
       },
@@ -166,6 +170,7 @@ test("red writes red-recorded, or red-refused with why", () => {
         event: "red-refused",
         plan: p,
         task: "T4",
+        check: "kill -9 $$",
         exit: null,
         reason: "did-not-finish",
       },

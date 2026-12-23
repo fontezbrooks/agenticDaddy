@@ -18,7 +18,8 @@ export type Rule =
   | "enhance"
   | "who"
   | "fresh"
-  | "onboard";
+  | "onboard"
+  | "triggers";
 export type Profile = "minimal" | "standard" | "observe";
 
 const EVENT_RULES: Readonly<Record<string, readonly Rule[]>> = {
@@ -29,7 +30,8 @@ const EVENT_RULES: Readonly<Record<string, readonly Rule[]>> = {
   // one registration each: enhance runs only for an answered question
   PostToolUse: ["edits", "enhance"],
   PostToolUseFailure: ["edits"],
-  Stop: ["enhance", "verify", "tell", "save", "learn"],
+  // triggers only writes the observe log, in every profile (RSI design 3.8)
+  Stop: ["enhance", "verify", "tell", "save", "learn", "triggers"],
   SessionEnd: ["save", "learn"],
   PreCompact: ["learn"],
   UserPromptExpansion: ["verb"],
@@ -45,6 +47,7 @@ const MINIMAL: ReadonlySet<Rule> = new Set<Rule>([
   "learn",
   "tell",
   "who",
+  "triggers",
 ]);
 const PROFILES: readonly Profile[] = ["minimal", "standard", "observe"];
 const OFF_VALUES: ReadonlySet<string> = new Set(["off", "false", "0", "no"]);

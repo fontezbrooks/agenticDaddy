@@ -278,7 +278,9 @@ const run = (name: string, args: string[]): number => {
       task: id,
     });
   return name === "red"
-    ? red(plan, id, result, task.catches, say)
+    ? red(plan, id, result, task.catches, (signal) =>
+        say({ ...signal, check: task.check })
+      )
     : done(plan, id, result, ctx, task.check, say);
 };
 

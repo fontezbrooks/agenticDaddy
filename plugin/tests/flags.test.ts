@@ -34,6 +34,7 @@ test("DISABLED=guard,verify turns off exactly those two", () => {
     "onboard",
     "save",
     "tell",
+    "triggers",
     "verb",
     "who",
   ]);
@@ -46,25 +47,27 @@ test("DISABLED=guard,verify turns off exactly those two", () => {
     "onboard",
     "save",
     "tell",
+    "triggers",
     "verb",
     "who",
   ]);
 });
 
 // Catches: minimal still blocking at Stop, or dropping a safety rule.
-test("minimal turns off edits, enhance and verify and keeps load, guard, save, verb, learn, tell and who", () => {
+test("minimal turns off edits, enhance and verify and keeps load, guard, save, verb, learn, tell, who and triggers", () => {
   assert.deepEqual(on({ AGENTICDADDY_PROFILE: "minimal" }), [
     "guard",
     "learn",
     "load",
     "save",
     "tell",
+    "triggers",
     "verb",
     "who",
   ]);
 });
 
-test("the default profile runs all twelve rules", () => {
+test("the default profile runs all thirteen rules", () => {
   assert.deepEqual(on({}), [
     "edits",
     "enhance",
@@ -75,6 +78,7 @@ test("the default profile runs all twelve rules", () => {
     "onboard",
     "save",
     "tell",
+    "triggers",
     "verb",
     "verify",
     "who",
@@ -93,6 +97,7 @@ test("an unknown profile falls back to standard", () => {
     "onboard",
     "save",
     "tell",
+    "triggers",
     "verb",
     "verify",
     "who",
@@ -107,6 +112,7 @@ test("plugin options are used when the environment variable is absent", () => {
     "load",
     "save",
     "tell",
+    "triggers",
     "verb",
     "who",
   ]);
@@ -115,7 +121,7 @@ test("plugin options are used when the environment variable is absent", () => {
       CLAUDE_PLUGIN_OPTION_PROFILE: "minimal",
       AGENTICDADDY_PROFILE: "standard",
     }).length,
-    12
+    13
   );
   assert.deepEqual(on({ CLAUDE_PLUGIN_OPTION_ENABLED: "false" }), []);
   assert.deepEqual(on({ CLAUDE_PLUGIN_OPTION_DISABLED: "load" }), [
@@ -127,6 +133,7 @@ test("plugin options are used when the environment variable is absent", () => {
     "onboard",
     "save",
     "tell",
+    "triggers",
     "verb",
     "verify",
     "who",
@@ -145,6 +152,7 @@ test("observe runs the standard rules and reports observe mode", () => {
     "onboard",
     "save",
     "tell",
+    "triggers",
     "verb",
     "verify",
     "who",
@@ -156,6 +164,11 @@ test("observe runs the standard rules and reports observe mode", () => {
 // Catches: the async Stop registration also running verify, which would block twice.
 test("a Stop registration limited to some rules runs only those, in order", () => {
   assert.deepEqual(rulesFor("Stop", {}, ["save", "learn"]), ["save", "learn"]);
+  assert.deepEqual(rulesFor("Stop", {}, ["save", "learn", "triggers"]), [
+    "save",
+    "learn",
+    "triggers",
+  ]);
   assert.deepEqual(rulesFor("Stop", {}, ["verify", "tell"]), [
     "verify",
     "tell",
