@@ -1,6 +1,6 @@
 # Learning
 
-The plugin turns what a session found into a skill, and saves it by itself. You type nothing and approve nothing. You get a message with each new skill, and one line switches it off.
+The plugin turns what a session found into a skill, and saves it by itself. You type nothing and approve nothing. You get a message with each new skill, and one line switches it off. A new version of a learned skill is the exception when the option `loops` names `skill` and the profile is not `observe`: it waits for `/ad:proposal keep` (see [The skill loop](#the-skill-loop)).
 
 ```
 agenticDaddy learned from this session.
@@ -43,6 +43,17 @@ A disabled skill keeps its file, renamed to `SKILL.md.disabled`, and a pattern l
 
 **What is left out.** At most 50,000 characters go to the first call. Of a longer stretch, long tool output is cut first. When that is not enough, only the parts around the signals are sent. `learn.log` says how much was left out each time. Never included: the model's thinking, images, hook output, attachments and what a sub-agent did. The option `learn_digest` (20,000 to 180,000) changes the size, and `learn_model` the model.
 
-**Limits.** One pattern a run, two skills a session in 24 hours. A better version of a learned skill replaces it, and the old one stays beside it as `SKILL.md.prev`. A skill not used for 90 days is switched off (`SKILL.md.unused`), and `enable` brings it back for at least 90 more. Nothing is deleted. If a secret ever reaches a learned skill, delete its folder by hand.
+**Limits.** One pattern a run, two skills a session in 24 hours. A better version of a learned skill replaces it, and the old one stays beside it as `SKILL.md.prev`; with the skill loop on, it waits as a proposal instead. A skill not used for 90 days is switched off (`SKILL.md.unused`), and `enable` brings it back for at least 90 more. Nothing is deleted. If a secret ever reaches a learned skill, delete its folder by hand.
 
 **To turn it off.** Set `AGENTICDADDY_DISABLED=learn` for one run, or add `learn` to the plugin option `disabled`. Then no run starts and nothing is spent. Each run writes one line to `~/.claude/agenticdaddy/learn.log`: the time, the signal, the result, the skill's name, the cost and what was left out. A run that will cost something writes a `started` line first. It never holds text from the session.
+
+## The skill loop
+
+It is off until the option `loops` (or `AGENTICDADDY_LOOPS`) names `skill`, and it stays off in the profile `observe`. Then:
+
+- A new skill from debugging, research or a correction saves by itself, as above.
+- A new version of a learned skill, and an addition to one (**absorb**), does not replace it. It becomes a proposal in `~/.claude/agenticdaddy/proposals/`, and its gate checks it: the guardrails above, the form of a skill, and a line of the ledger from that session as its evidence. A proposal that fails the gate is closed, and nothing is spent on a rewrite.
+- A trigger of the skill loop starts a run too: a plan task that needed three or more `ad.ts done` runs, a root cause found after two failed fixes, review threads or a failing CI check and the commit that fixed them. Each piece of evidence starts one run at most, and its draft always waits as a proposal, also when it is a new skill. These runs share at most $5 a month of the $20.
+- You are told once, at your next prompt or the end of a turn: `Proposal <id> waits`, with the lines to see, keep and reject it. `/ad:proposal keep <id>` writes it only when you typed it, and `/ad:proposal revert <id>` puts back the exact bytes it replaced.
+
+The ledger in `~/.claude/agenticdaddy/outcomes/` counts each proposal written, kept, rejected and reverted, and each paid run with its cost and the month's limit.
