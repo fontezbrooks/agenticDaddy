@@ -6,9 +6,23 @@
 // Which session tells: the one that learned it, while it is open and a person reads it. Else
 // any session a person types in. Not a session's start: most sessions Orca starts are
 // automations, and a notice printed there would be used up with nobody to read it.
-import { readdirSync, readFileSync, rmSync } from "node:fs";
+// It also says once, in the first such session, that a proposal waits for the person (RSI design
+// 3.2 step 6): its id, unit and target, and the lines that show, keep and reject it. Never its text.
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 
+import {
+  isId,
+  proposalsDir,
+  readProposal,
+} from "../../bin/commands/proposal-file.ts";
 import type { Env } from "../lib/flags.ts";
 import { noticesDir } from "../lib/learn-state.ts";
 import { listLearned, switchLine } from "../lib/learned.ts";
@@ -71,6 +85,66 @@ const isFromHere = (notice: Notice, cwd: unknown): boolean =>
   path.dirname(textAt(notice, "path") ?? "") ===
     path.join(gitInfo(cwd)?.root ?? "", ".claude", "skills");
 
+// True when this call made the marker of `id`: the session that makes it tells, once.
+const isFirstToTell = (dir: string, id: string): boolean => {
+  try {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, id), "", { flag: "wx" });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+// The lines for each proposal that passed the gate and waits for the person, not told before. Only
+// a file whose id has no marker is read. The target of a passed proposal passed check 1 of the gate.
+const waiting = (env: Env): string[] => {
+  const dir = proposalsDir(env);
+  const told = path.join(dir, ".told");
+  let names: string[];
+  try {
+    names = readdirSync(dir).toSorted();
+  } catch {
+    return [];
+  }
+  return names.flatMap((name) => {
+    const id = name.slice(0, -".md".length);
+    if (!name.endsWith(".md") || !isId(id) || existsSync(path.join(told, id))) {
+      return [];
+    }
+    const p = readProposal(id, env);
+    if (p?.status !== "passed" || !isFirstToTell(told, id)) {
+      return [];
+    }
+    return [
+      `Proposal ${id} waits: ${p.unit} ${p.target}.`,
+      `  See it: /ad:proposal show ${id}   Keep it: /ad:proposal keep ${id}   Reject it: /ad:proposal reject ${id}`,
+    ];
+  });
+};
+
+// One message for the skills told and the proposals that wait, or null when there is nothing.
+const messageOf = (
+  told: readonly string[],
+  isOwn: boolean,
+  proposals: readonly string[]
+): { readonly systemMessage: string } | null => {
+  const skills =
+    told.length === 0
+      ? []
+      : [
+          `agenticDaddy learned from ${isOwn ? "this" : "an earlier"} session.`,
+          ...told,
+        ];
+  const waits =
+    proposals.length === 0
+      ? []
+      : ["agenticDaddy: a proposal waits for you.", ...proposals];
+  return skills.length + waits.length === 0
+    ? null
+    : { systemMessage: [...skills, ...waits].join("\n") };
+};
+
 const tell: RuleRun = (input, { event, env }) => {
   const session = at(input, "session_id");
   // throws on a bad session id, and the dispatcher prints nothing
@@ -114,15 +188,7 @@ const tell: RuleRun = (input, { event, env }) => {
       `${at(notice, "result") === "updated" ? "Changed" : "New"} skill ${skill.name}: ${skill.description}\n  To switch it off: ${switchLine("disable", skill)}`
     );
   }
-  if (told.length === 0) {
-    return null;
-  }
-  return {
-    systemMessage: [
-      `agenticDaddy learned from ${isOwn ? "this" : "an earlier"} session.`,
-      ...told,
-    ].join("\n"),
-  };
+  return messageOf(told, isOwn, waiting(env));
 };
 
 export default tell;
