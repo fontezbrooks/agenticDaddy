@@ -122,12 +122,12 @@ export const readLearn = (
       offset: isCount(offset) ? offset : 0,
       written: Array.isArray(written) ? written.flatMap(writtenEntry) : [],
       tries: isCount(tries) ? tries : 0,
-      used: Array.isArray(used)
-        ? used.filter((key) => typeof key === "string")
-        : [],
+      ...(Array.isArray(used)
+        ? { used: used.filter((key) => typeof key === "string") }
+        : {}),
     };
   } catch {
-    return { offset: 0, written: [], tries: 0, used: [] };
+    return { offset: 0, written: [], tries: 0 };
   }
 };
 
