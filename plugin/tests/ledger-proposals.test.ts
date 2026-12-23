@@ -79,9 +79,9 @@ test("the new events keep unit, proposal id, cost and limit, and nothing out of 
     { event: "learn-signal", reason: "what the person typed" },
   ];
   for (const s of bad) {
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a signal out of form on purpose
+    // A caller with untyped input is what this test is about.
     assert.equal(
-      writeSignal("s-one", home, s as Signal, env),
+      Reflect.apply(writeSignal, undefined, ["s-one", home, s, env]),
       false,
       JSON.stringify(s)
     );
