@@ -90,6 +90,8 @@ export interface SessionState {
   readonly isFreshOffered: boolean;
   // the onboard rule's text was given: make the map of this repository (rules/onboard.ts)
   readonly isIndexOffered: boolean;
+  // the ledger holds an edit line for the edits since the last recorded check (rules/edits.ts, lib/checks.ts)
+  readonly isEditLogged: boolean;
   // origin's commit at the start of the last Bash call that merges, by its tool_use_id (rules/edits.ts)
   readonly mergeBase: MergeBase | null;
 }
@@ -126,6 +128,7 @@ const DEFAULTS: SessionState = Object.freeze({
   isCarriedOn: false,
   isFreshOffered: false,
   isIndexOffered: false,
+  isEditLogged: false,
   mergeBase: null,
 });
 
@@ -224,6 +227,7 @@ const fromFile = (raw: UnknownRecord): SessionState => ({
   isCarriedOn: field(raw, "isCarriedOn", isFlag, DEFAULTS.isCarriedOn),
   isFreshOffered: field(raw, "isFreshOffered", isFlag, DEFAULTS.isFreshOffered),
   isIndexOffered: field(raw, "isIndexOffered", isFlag, DEFAULTS.isIndexOffered),
+  isEditLogged: field(raw, "isEditLogged", isFlag, DEFAULTS.isEditLogged),
   mergeBase: field(raw, "mergeBase", isMergeBase, DEFAULTS.mergeBase),
 });
 
@@ -273,9 +277,13 @@ export const update = (
   return next;
 };
 
-// One JSON line per would-deny or would-block, for the observe profile (hooks spec 7).
-export const observe = (entry: UnknownRecord): void => {
-  const file = path.join(root(), "observe.jsonl");
+export const observePath = (env: Env = process.env): string =>
+  path.join(root(env), "observe.jsonl");
+
+// One JSON line per would-deny or would-block, for the observe profile (hooks spec 7), and per
+// would-propose of a trigger (RSI design 3.8).
+export const observe = (entry: UnknownRecord, env: Env = process.env): void => {
+  const file = observePath(env);
   mkdirSync(path.dirname(file), { recursive: true });
   appendFileSync(
     file,

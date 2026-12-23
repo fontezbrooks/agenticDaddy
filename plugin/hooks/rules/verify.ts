@@ -2,10 +2,11 @@
 // It blocks once per turn: when stop_hook_active is true the stop goes through and one
 // note is left for the record. It is true as well when the enhancer carried the turn on, and that
 // was no block of this rule: isCarriedOn says so. It runs no checks itself; that is the model's job.
+// In minimal it never blocks: it only writes the ledger line of a turn it would have sent back.
 import { existsSync } from "node:fs";
 import path from "node:path";
 
-import { isObserve } from "../lib/flags.ts";
+import { isMinimal, isObserve } from "../lib/flags.ts";
 import { writeSignal } from "../lib/ledger.ts";
 import { maskCommand } from "../lib/mask.ts";
 import { at } from "../lib/read.ts";
@@ -23,6 +24,17 @@ const verify: RuleRun = (input, { env }) => {
   const last = state.lastCheck;
   const failed = last !== null && last.exit !== 0;
   if (state.changed.length === 0 || !(state.unverified || failed)) {
+    return null;
+  }
+
+  // In minimal only the ledger part runs: the turn goes on, and the line says it would have been sent back.
+  if (isMinimal(env)) {
+    writeSignal(
+      session,
+      at(input, "cwd"),
+      { event: "turn-let-go", reason: "minimal" },
+      env
+    );
     return null;
   }
 

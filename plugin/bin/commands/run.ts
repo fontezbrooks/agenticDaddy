@@ -6,7 +6,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-import { recordCheck } from "../../hooks/lib/checks.ts";
+import { endEditStretch, recordCheck } from "../../hooks/lib/checks.ts";
 import {
   defaultBranch,
   dueLine,
@@ -277,8 +277,13 @@ const run = (name: string, args: string[]): number => {
       plan: plan.file,
       task: id,
     });
+  if (name === "red") {
+    endEditStretch(ctx.session);
+  }
   return name === "red"
-    ? red(plan, id, result, task.catches, say)
+    ? red(plan, id, result, task.catches, (signal) =>
+        say({ ...signal, check: task.check })
+      )
     : done(plan, id, result, ctx, task.check, say);
 };
 

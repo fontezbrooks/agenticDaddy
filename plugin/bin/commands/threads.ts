@@ -5,8 +5,12 @@
 //   "<time> comment by <login>: <url> "<!-- codex-review-receipt:v1 -->...**Reviewed commit:** `<commit>`...":
 //   Codex reviewed the commit, also when it found nothing.
 // The counts of a commit and login add up over the pages, and a reviewed commit with no thread counts 0.
-// Each pair becomes one review-threads line. Any other line is skipped: only the commit, a hash of the
-// login and the count reach the ledger, never the text of a review. A script never calls GitHub.
+//   "checks on <commit>: <n> failed": n CI checks of the pushed commit failed (the highest count of a
+//   commit in one run is kept).
+// Each pair becomes one review-threads line, and each commit of a checks line one ci-checks line. Any
+// other line is skipped: only the commit, a hash of the login and the counts reach the ledger, never
+// the text of a review or the name of a check. A script never calls GitHub.
+import { endEditStretch } from "../../hooks/lib/checks.ts";
 import { writeSignal } from "../../hooks/lib/ledger.ts";
 import { context, stdin, UsageError, EXIT } from "./context.ts";
 
@@ -21,6 +25,11 @@ const REVIEW = new RegExp(
 );
 const RECEIPT = new RegExp(
   `^\\S+ comment by (?<login>\\S+): \\S+ "<!-- codex-review-receipt:v1 -->.*?\\*\\*Reviewed commit:\\*\\* \`${COMMIT}\``,
+  "u"
+);
+
+const CHECKS_ON = new RegExp(
+  `^checks on ${COMMIT}: (?<failed>\\d{1,4}) failed$`,
   "u"
 );
 
@@ -62,6 +71,28 @@ const pairsOf = (lines: readonly string[]): Pair[] => {
   return [...pairs.values()];
 };
 
+interface Checks {
+  failed: number;
+  lines: number;
+}
+
+// The failed CI checks of each commit: the highest count, and how many lines named it.
+const checksOf = (lines: readonly string[]): Map<string, Checks> => {
+  const commits = new Map<string, Checks>();
+  for (const line of lines) {
+    const found = line.match(CHECKS_ON)?.groups;
+    if (found !== undefined) {
+      const commit = String(found.commit);
+      const before = commits.get(commit);
+      commits.set(commit, {
+        failed: Math.max(Number(found.failed), before?.failed ?? 0),
+        lines: (before?.lines ?? 0) + 1,
+      });
+    }
+  }
+  return commits;
+};
+
 const threads = (_name: string, args: string[]): number => {
   const ctx = context(args);
   if (ctx.positionals.length > 0) {
@@ -81,9 +112,22 @@ const threads = (_name: string, args: string[]): number => {
       threads: pair.threads,
     })
   );
-  const used = written.reduce((sum, pair) => sum + pair.lines, 0);
+  const checks = [...checksOf(lines)].filter(([commit, { failed }]) =>
+    writeSignal(ctx.session, ctx.worktree, {
+      event: "ci-checks",
+      commit,
+      failed,
+    })
+  );
+  // Feedback recorded: the fix after it starts a new stretch of edits (stage 7).
+  if (written.length + checks.length > 0) {
+    endEditStretch(ctx.session);
+  }
+  const used =
+    written.reduce((sum, pair) => sum + pair.lines, 0) +
+    checks.reduce((sum, [, one]) => sum + one.lines, 0);
   console.log(
-    `Ledger: ${written.length} line(s) written, ${lines.length - used} skipped.`
+    `Ledger: ${written.length + checks.length} line(s) written, ${lines.length - used} skipped.`
   );
   return EXIT.ok;
 };

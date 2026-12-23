@@ -8,6 +8,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import {
+  hasAmpersandRedirect,
+  isGrouped,
+  standsAlone,
+} from "../../hooks/lib/check-form.ts";
 import type { Env } from "../../hooks/lib/flags.ts";
 import {
   INVISIBLE,
@@ -19,7 +24,6 @@ import { ORIGIN, parseSkill } from "../../hooks/lib/learned.ts";
 import { mask } from "../../hooks/lib/mask.ts";
 import { skillCandidates } from "../../hooks/lib/overlap.ts";
 import { isRecord } from "../../hooks/lib/read.ts";
-import { parts } from "../../hooks/lib/shell.ts";
 import { root } from "../../hooks/lib/state.ts";
 import { projectChecks } from "../../hooks/rules/edits.ts";
 import { reasonToRefuseCheck } from "../../hooks/rules/guard.ts";
@@ -237,28 +241,6 @@ const commandsOf = (text: string | null): Set<string> =>
       return command ? [command] : [];
     })
   );
-
-// A quoted part, closed or running to the end, as parts() reads it.
-const QUOTED = /'[^']*'?|"[^"]*"?/gu;
-// Outside quotes: a ( or ), or a { or } that stands as a word.
-const GROUPING = /[()]|(?:^|[\s;&|])[{}](?=[\s;&|]|$)/u;
-
-// Shell grouping: the gate can't read inside a group, and `(! false)` exits 0 although false failed.
-const isGrouped = (command: string): boolean =>
-  GROUPING.test(command.replaceAll(QUOTED, "''"));
-
-// &> outside quotes. bash reads it as a redirection of both outputs. sh as dash reads `false &>/dev/null`
-// as `false &` and then `>/dev/null`, which exits 0 although false failed.
-const hasAmpersandRedirect = (command: string): boolean =>
-  command.replaceAll(QUOTED, "''").includes("&>");
-
-// One command with nothing after it: a trailing & sends it to the background, and its exit proves nothing.
-const standsAlone = (command: string): boolean => {
-  const all = parts(command);
-  return (
-    all.length === 1 && all[0]?.separator === "" && !command.startsWith("!")
-  );
-};
 
 const factsProblem = (p: Proposal, env: Env): string => {
   const named = projectChecks(p.worktree);

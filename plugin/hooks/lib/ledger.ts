@@ -32,7 +32,11 @@ const EVENTS = {
   "turn-sent-back": 6,
   "turn-let-go": 6,
   "fix-failed": 6,
+  // the first edit after a recorded check: one line for each stretch of edits
+  edit: 6,
   "review-threads": 7,
+  // how many CI checks of a pushed commit failed, as /ad:pr counted them
+  "ci-checks": 7,
 } as const;
 export type LedgerEvent = keyof typeof EVENTS;
 
@@ -53,6 +57,7 @@ const REASONS = [
   // why a turn went on with unchecked edits
   "stopped-again",
   "observe",
+  "minimal",
 ] as const;
 export type Reason = (typeof REASONS)[number];
 
@@ -67,6 +72,7 @@ export interface Signal {
   readonly commit?: string;
   readonly reviewer?: string;
   readonly threads?: number;
+  readonly failed?: number;
 }
 
 export interface LedgerLine {
@@ -84,9 +90,10 @@ export interface LedgerLine {
   readonly commit?: string | undefined;
   readonly reviewer?: string | undefined;
   readonly threads?: number | undefined;
+  readonly failed?: number | undefined;
 }
 
-const CHECK_LENGTH = 300;
+export const CHECK_LENGTH = 300;
 const ID_LENGTH = 12;
 const TASK = /^T\d{1,4}$/u;
 const COMMIT = /^[0-9a-f]{7,40}$/u;
@@ -123,6 +130,7 @@ const FORMS: Readonly<Record<string, (value: unknown) => boolean>> = {
   commit: (value) => isText(value) && COMMIT.test(value),
   reviewer: (value) => isText(value) && LOGIN.test(value),
   threads: isCount,
+  failed: isCount,
 };
 
 const isInForm = (s: Signal): boolean =>
@@ -149,6 +157,7 @@ const fieldsOf = (s: Signal): Record<string, unknown> | null => {
     // A login is a name a tool returned: it tells reviewers apart, and is kept as a hash.
     reviewer: s.reviewer === undefined ? undefined : shortHash(s.reviewer),
     threads: s.threads,
+    failed: s.failed,
   };
 };
 
@@ -240,25 +249,47 @@ const ledgerLineOf = (text: string): LedgerLine | null => {
     commit: textOf(value.commit),
     reviewer: textOf(value.reviewer),
     threads: numberOf(value.threads),
+    failed: numberOf(value.failed),
   };
 };
 
-// Every line of every month file, oldest month first. A line that is no ledger line is skipped.
-export const readLedger = (env: Env = process.env): LedgerLine[] => {
+const linesOf = (file: string): LedgerLine[] =>
+  readFileSync(file, "utf-8")
+    .split("\n")
+    .flatMap((text) => {
+      const line = ledgerLineOf(text);
+      return line ? [line] : [];
+    });
+
+// The lines of the month files whose name passes `isWanted`, oldest month first. A line that is no
+// ledger line is skipped.
+const readMonths = (
+  env: Env,
+  isWanted: (name: string) => boolean
+): LedgerLine[] => {
   let dir: string;
   let names: string[];
   try {
     dir = outcomesDir(env);
-    names = readdirSync(dir).filter((name) => MONTH_FILE.test(name));
+    names = readdirSync(dir).filter(
+      (name) => MONTH_FILE.test(name) && isWanted(name)
+    );
   } catch {
     return [];
   }
-  return names.toSorted().flatMap((name) =>
-    readFileSync(path.join(dir, name), "utf-8")
-      .split("\n")
-      .flatMap((text) => {
-        const line = ledgerLineOf(text);
-        return line ? [line] : [];
-      })
-  );
+  return names.toSorted().flatMap((name) => linesOf(path.join(dir, name)));
+};
+
+// Every line of every month file, oldest month first.
+export const readLedger = (env: Env = process.env): LedgerLine[] =>
+  readMonths(env, () => true);
+
+// The lines of the month files from the month of `since` on: the triggers look back 30 days, and
+// a month file older than that is not opened.
+export const readLedgerSince = (
+  since: number,
+  env: Env = process.env
+): LedgerLine[] => {
+  const first = `${new Date(since).toISOString().slice(0, 7)}.jsonl`;
+  return readMonths(env, (name) => name >= first);
 };

@@ -18,7 +18,8 @@ export type Rule =
   | "enhance"
   | "who"
   | "fresh"
-  | "onboard";
+  | "onboard"
+  | "triggers";
 export type Profile = "minimal" | "standard" | "observe";
 
 const EVENT_RULES: Readonly<Record<string, readonly Rule[]>> = {
@@ -29,7 +30,8 @@ const EVENT_RULES: Readonly<Record<string, readonly Rule[]>> = {
   // one registration each: enhance runs only for an answered question
   PostToolUse: ["edits", "enhance"],
   PostToolUseFailure: ["edits"],
-  Stop: ["enhance", "verify", "tell", "save", "learn"],
+  // triggers only writes the observe log, in every profile (RSI design 3.8)
+  Stop: ["enhance", "verify", "tell", "save", "learn", "triggers"],
   SessionEnd: ["save", "learn"],
   PreCompact: ["learn"],
   UserPromptExpansion: ["verb"],
@@ -45,7 +47,15 @@ const MINIMAL: ReadonlySet<Rule> = new Set<Rule>([
   "learn",
   "tell",
   "who",
+  "triggers",
 ]);
+// In minimal, the ledger-only part of edits and verify runs at these events and no other: it writes
+// the ledger's check, edit and turn lines, and does nothing else (rules/edits.ts, rules/verify.ts).
+const MINIMAL_LEDGER: Readonly<Record<string, readonly Rule[]>> = {
+  PostToolUse: ["edits"],
+  PostToolUseFailure: ["edits"],
+  Stop: ["verify"],
+};
 const PROFILES: readonly Profile[] = ["minimal", "standard", "observe"];
 const OFF_VALUES: ReadonlySet<string> = new Set(["off", "false", "0", "no"]);
 
@@ -67,6 +77,10 @@ export const profile = (env: Env = process.env): Profile => {
 // observe: the standard rules run, but guard, verify and enhance only log what they would have done.
 export const isObserve = (env: Env = process.env): boolean =>
   profile(env) === "observe";
+
+// minimal: edits and verify only write the ledger.
+export const isMinimal = (env: Env = process.env): boolean =>
+  profile(env) === "minimal";
 
 export type MergeMode = "log" | "deny";
 
@@ -116,5 +130,10 @@ export const rulesFor = (
   return (EVENT_RULES[event ?? ""] ?? [])
     .filter((rule) => only.length === 0 || only.includes(rule))
     .filter((rule) => !off.has(rule))
-    .filter((rule) => !minimal || MINIMAL.has(rule));
+    .filter(
+      (rule) =>
+        !minimal ||
+        MINIMAL.has(rule) ||
+        (MINIMAL_LEDGER[event ?? ""] ?? []).includes(rule)
+    );
 };

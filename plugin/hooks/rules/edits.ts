@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { recordCheck } from "../lib/checks.ts";
+import { isMinimal } from "../lib/flags.ts";
 import type { Env } from "../lib/flags.ts";
 import { baseCommit, dueLine, mapPlace } from "../lib/index-map.ts";
 import type { MapPlace } from "../lib/index-map.ts";
@@ -290,7 +291,7 @@ const markMerge = (input: HookInput, env: Env): void => {
   }
 };
 
-const recordEdit = (input: HookInput): void => {
+const recordEdit = (input: HookInput, env: Env): void => {
   const file =
     at(input, "tool_input", "file_path") ??
     at(input, "tool_input", "notebook_path");
@@ -301,14 +302,24 @@ const recordEdit = (input: HookInput): void => {
     list.includes(file) ? list : [...list, file];
   // Markdown and text go into `edited` only, so a docs-only session still stops freely.
   const needsCheck = !NO_CHECK_NEEDED.test(file);
-  update(at(input, "session_id"), (s) => ({
-    ...s,
-    edited: add(s.edited),
-    changed: needsCheck ? add(s.changed) : s.changed,
-    unverified: needsCheck ? true : s.unverified,
-    // the change is being made, so the thinking is over (rules/verb.ts)
-    isBrainstorming: false,
-  }));
+  const session = at(input, "session_id");
+  let wasLogged = true;
+  update(session, (s) => {
+    wasLogged = s.isEditLogged;
+    return {
+      ...s,
+      edited: add(s.edited),
+      changed: needsCheck ? add(s.changed) : s.changed,
+      unverified: needsCheck ? true : s.unverified,
+      // the change is being made, so the thinking is over (rules/verb.ts)
+      isBrainstorming: false,
+      isEditLogged: true,
+    };
+  });
+  // The first edit after a recorded check starts a stretch: one ledger line for it (RSI increment 3).
+  if (!wasLogged) {
+    writeSignal(session, at(input, "cwd"), { event: "edit" }, env);
+  }
 };
 
 const recordBash = (input: HookInput, failed: boolean, env: Env): void => {
@@ -346,17 +357,20 @@ const recordBash = (input: HookInput, failed: boolean, env: Env): void => {
   );
 };
 
+// In minimal only the ledger part runs: edits and checks are recorded, and no merge base is kept
+// and no map is marked due (lib/flags.ts runs this rule there only after a tool call).
 const edits: RuleRun = (input, { event, env }) => {
   const tool = at(input, "tool_name");
+  const isFull = !isMinimal(env);
   if (event === "PreToolUse") {
-    if (tool === "Bash") {
+    if (tool === "Bash" && isFull) {
       keepMergeBase(input, env);
     }
   } else if (EDIT_TOOLS.has(tool)) {
-    recordEdit(input);
+    recordEdit(input, env);
   } else if (tool === "Bash") {
     recordBash(input, event === "PostToolUseFailure", env);
-    if (event === "PostToolUse") {
+    if (event === "PostToolUse" && isFull) {
       markMerge(input, env);
     }
   }

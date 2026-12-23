@@ -285,12 +285,13 @@ test("a session full of marker values leaves none of them in the ledger", () => 
   ]);
   const text = ledgerText(home);
   // The one exception the design names (3.3): a check is kept as its command, after the masker.
-  // The plan's check was written into the plan, so it is the only place the marker may stand.
+  // The plan's check was written into the plan, so it is the only place the marker may stand: in
+  // the line of its red run and of its done run.
   assert.deepEqual(
     ledgerOf(home)
       .filter((line) => String(line.check ?? "").includes(M))
       .map((l) => `${String(l.event)} ${String(l.check)}`),
-    [`done echo ${M}-out; exit 1`]
+    [`red-recorded echo ${M}-out; exit 1`, `done echo ${M}-out; exit 1`]
   );
-  assert.equal(text.split(M).length - 1, 1, text);
+  assert.equal(text.split(M).length - 1, 2, text);
 });

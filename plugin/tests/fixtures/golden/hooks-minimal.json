@@ -84,7 +84,7 @@
     {
       "event": "Stop",
       "matcher": "",
-      "rules": "save learn",
+      "rules": "save learn triggers",
       "tool": "",
       "status": 0,
       "stdout": "",
@@ -129,7 +129,7 @@
     {
       "event": "Stop",
       "matcher": "",
-      "rules": "save learn",
+      "rules": "save learn triggers",
       "tool": "",
       "status": 0,
       "stdout": "",
