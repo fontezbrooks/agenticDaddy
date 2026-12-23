@@ -23,8 +23,15 @@ import type { Vars } from "./helpers.ts";
 // "café UNIQUEGAMMA" is 16 characters and 17 bytes.
 const WORDS = ["UNIQUEALPHA", "UNIQUEBETA", "UNIQUEGAMMA", "UNIQUEDELTA"];
 
-const seeded = async (from = "files", { serenaFolder = true } = {}) => {
-  const [home, repo] = [tmp(), gitRepo()];
+const seeded = async (
+  from = "files",
+  {
+    serenaFolder = true,
+    repoName,
+  }: { serenaFolder?: boolean; repoName?: string } = {}
+) => {
+  const home = tmp();
+  const repo = repoName ? gitRepo(nodePath.join(tmp(), repoName)) : gitRepo();
   if (serenaFolder) {
     mkdirSync(nodePath.join(repo, ".serena"));
   }
@@ -161,15 +168,31 @@ test("a key the target already holds with the same text is same, and with anothe
   ]);
 });
 
+// The output with its random parts taken out: the plan id, a hash, and the temporary folders.
+// Any of them may hold "caf" by chance. A memory's text stays in.
+const masked = (
+  r: { stdout: string; stderr: string },
+  { home, repo }: Seeded,
+  id: string
+) =>
+  (r.stdout + r.stderr)
+    .replaceAll(id, "<plan id>")
+    .replaceAll(repo, "<repo>")
+    .replaceAll(home, "<home>");
+
 // Catches: a memory's text printed into the conversation.
+// The repo name is picked so that the plan id holds "caf": a check of the output as it is
+// fails then, and this one must not.
 test("the output holds no word of any memory's text, in a dry run and after --apply", async () => {
-  const s = await seeded();
+  const s = await seeded("files", { repoName: "project-549" });
   const dry = migrate(s, ["--to", "serena"]);
-  const done = migrate(s, ["--to", "serena", "--apply", planId(dry.stdout)]);
+  const id = planId(dry.stdout);
+  assert.ok(id.includes("caf"), `plan id ${id}: pick a repo name again`);
+  const done = migrate(s, ["--to", "serena", "--apply", id]);
   assert.equal(done.status, 0, done.stderr);
   for (const word of [...WORDS, "handoff U", "caf"]) {
     for (const r of [dry, done]) {
-      assert.equal((r.stdout + r.stderr).includes(word), false, word);
+      assert.equal(masked(r, s, id).includes(word), false, word);
     }
   }
 });
