@@ -15,6 +15,7 @@ import test from "node:test";
 
 import {
   PLUGIN,
+  ad,
   dispatch,
   env,
   fixture,
@@ -288,6 +289,36 @@ test("panel can't edit or start a subagent, and the model may start it", () => {
     "Bash(ad.ts:*), Bash(grep:*), Read, Grep, Glob"
   );
   assert.equal(f["disable-model-invocation"], undefined);
+});
+
+// Catches: a panel that no longer hands its run to the record (RSI design 5.2), no longer reads the
+// earlier findings, or shows the model a run in a shape the record refuses; and a design skill that
+// can't pass a pick on.
+test("panel records its run in a shape the record takes, and reads earlier findings first", () => {
+  const text = skillText("panel/SKILL.md");
+  assert.ok(text.includes("ad.ts panel earlier '<path>'"), "earlier");
+  const sample = must(
+    text.match(/^\s*ad\.ts panel record <<'RUN'\n(?<json>[\s\S]*?)^\s*RUN$/mu)
+      ?.groups?.json,
+    "the record example"
+  );
+  const cwd = tmp("ad-panel-skill-");
+  const doc = write(
+    nodePath.join(cwd, "spec.md"),
+    "# Spec\nThe export must be fast.\nFailures are retried.\n"
+  );
+  const r = ad(["panel", "record"], {
+    home: tmp(),
+    cwd,
+    input: sample.replace("<path>", doc),
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(skillText("design/SKILL.md").includes("ad.ts panel pick"), "pick");
+  assert.equal(
+    text.includes("Write no file"),
+    false,
+    "rule 1 still says no file"
+  );
 });
 
 // Catches: a lens of plugin spec 7 that is gone, or one with no question to put or no person credited for it.
