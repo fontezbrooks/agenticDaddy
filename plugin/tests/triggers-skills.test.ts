@@ -114,6 +114,29 @@ test("threads, then an edit and a passing check in the same session fire threads
   ]);
 });
 
+// Catches: a stage 7 count that keeps only the largest reviewer of a commit, so two reviewers with
+// 2 and 3 threads log 3 (Codex on PR 75).
+test("two reviewers on one commit, then an edit and a passing check, add up in threads-fixed", () => {
+  const lines = [
+    threads("s", 2, "aaaaaaaaaaaa"),
+    threads("s", 3, "bbbbbbbbbbbb"),
+    edit(1, "s"),
+    pass(1, "s"),
+  ];
+  assert.deepEqual(brief(skills(lines, "threads-fixed")), [
+    ["threads-fixed", 7, { threads: 5 }],
+  ]);
+});
+
+// Catches: a stage 7 count that adds up the rounds of one reviewer: /ad:pr reports the same
+// threads each round.
+test("one reviewer reporting 2 and then 3 threads counts 3 in threads-fixed", () => {
+  const lines = [threads("s", 2), threads("s", 3), edit(1, "s"), pass(1, "s")];
+  assert.deepEqual(brief(skills(lines, "threads-fixed")), [
+    ["threads-fixed", 7, { threads: 3 }],
+  ]);
+});
+
 // Catches: a stage 7 trigger with no edit, with the edit before the threads, with the edit and
 // pass in another session, or on a commit with no thread.
 test("no edit, an edit before the threads, another session, or no thread stay quiet", () => {
