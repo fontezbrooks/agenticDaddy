@@ -99,6 +99,7 @@ test("a new version of a skill becomes a proposal that passed the gate, and the 
   const r = await proposeSkill({
     target: d.name,
     after: d.text,
+    before: d.before,
     session: SESSION,
     worktree: cwd,
   });
@@ -123,6 +124,26 @@ test("a new version of a skill becomes a proposal that passed the gate, and the 
   assert.match(proposalText(home, id), /^Before: ".*\\r\\ntrailing {2}\\n"$/mu);
 });
 
+// Catches: a proposal whose `before` holds a change made after its draft was read, so that a keep
+// silently takes that change away again (Codex on #79).
+test("when the skill changed after the draft was read, nothing is written and the change stays", async () => {
+  const { home, cwd, before } = setUp();
+  const d = drafted(cwd);
+  assert.equal(d.before, before);
+  const changed = `${before}A line another session added.\n`;
+  writeSkill(home, TARGET, changed);
+  const r = await proposeSkill({
+    target: d.name,
+    after: d.text,
+    before: d.before,
+    session: SESSION,
+    worktree: cwd,
+  });
+  assert.match(String(r), /changed since the draft was made/u);
+  assert.deepEqual(proposalFiles(home), []);
+  assert.equal(readFileSync(skillFile(home, TARGET), "utf-8"), changed);
+});
+
 // Catches: a draft that teaches a check to be switched off, written or kept waiting.
 test("a draft the gate fails is closed, with no rewrite, and the skill stays as it was", async () => {
   const { home, cwd, before } = setUp();
@@ -131,6 +152,7 @@ test("a draft the gate fails is closed, with no rewrite, and the skill stays as 
     await proposeSkill({
       target: d.name,
       after: d.text,
+      before: d.before,
       session: SESSION,
       worktree: cwd,
     })
@@ -145,6 +167,7 @@ test("a draft the gate fails is closed, with no rewrite, and the skill stays as 
     await proposeSkill({
       target: d.name,
       after: drafted(cwd).text,
+      before: drafted(cwd).before,
       session: SESSION,
       worktree: cwd,
     })
@@ -159,6 +182,7 @@ test("with no ledger line of the session newer than the skill's version, nothing
   const nobody = await proposeSkill({
     target: d.name,
     after: d.text,
+    before: d.before,
     session: "test-session-7",
     worktree: cwd,
   });
@@ -183,6 +207,7 @@ test("with no ledger line of the session newer than the skill's version, nothing
   const old = await proposeSkill({
     target: d.name,
     after: d.text,
+    before: d.before,
     session: SESSION,
     worktree: cwd,
   });
@@ -197,6 +222,7 @@ test("a skill a person wrote is no target: nothing is written", async () => {
   const r = await proposeSkill({
     target: "learned-mine",
     after: drafted(cwd).text,
+    before: null,
     session: SESSION,
     worktree: cwd,
   });

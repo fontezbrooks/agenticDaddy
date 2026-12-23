@@ -5,6 +5,7 @@
 // person types, go on to the save as before.
 import { mayWrite, profile } from "../../hooks/lib/flags.ts";
 import { draftAddition, draftLearned } from "../../hooks/lib/learned-draft.ts";
+import type { Draft } from "../../hooks/lib/learned-draft.ts";
 import type { SaveContext } from "../../hooks/lib/learned.ts";
 import { refuse, EXIT } from "./context.ts";
 import { proposeSkill } from "./proposal-skill.ts";
@@ -20,7 +21,7 @@ interface Where {
 const replacement = (
   fields: Readonly<Record<string, unknown>>,
   options: SaveContext
-): { readonly name: string; readonly text: string } | undefined => {
+): Draft | undefined => {
   const into = fields.absorb_into;
   const d = into
     ? draftAddition(typeof into === "string" ? into : "", fields, options)
@@ -43,6 +44,7 @@ export const proposeInstead = async (
   const r = await proposeSkill({
     target: d.name,
     after: d.text,
+    before: d.before,
     session,
     worktree,
   });

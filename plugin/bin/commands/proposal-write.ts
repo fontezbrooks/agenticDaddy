@@ -23,6 +23,8 @@ export interface Draft {
   readonly target: string;
   readonly after: string;
   readonly evidence: readonly string[];
+  // the target's text that `after` was made from, when a script made it from the target
+  readonly source?: string | null;
 }
 
 // A draft and the worktree it was written in: a fact belongs to that project.
@@ -68,6 +70,9 @@ const writeNew = async (
   }
   const worktree = retry?.worktree ?? here.worktree;
   const before = await readTarget({ ...here, worktree });
+  if (here.source !== undefined && before !== here.source) {
+    return "The target changed since the draft was made: kept, the proposal would take that change away. Nothing was written.";
+  }
   if (before === here.after) {
     return "The text after equals the target now: the proposal changes nothing. Nothing was written.";
   }

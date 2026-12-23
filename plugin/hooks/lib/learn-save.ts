@@ -4,6 +4,7 @@
 // wait as a proposal the person keeps by a typed command (bin/commands/proposal-skill.ts).
 import { proposeSkill } from "../../bin/commands/proposal-skill.ts";
 import { draftAddition, draftLearned } from "./learned-draft.ts";
+import type { Draft } from "./learned-draft.ts";
 import { saveLearned, addToLearned } from "./learned.ts";
 import type { SaveContext, SaveResult } from "./learned.ts";
 import { at } from "./read.ts";
@@ -31,13 +32,14 @@ export interface Gate {
 // Writes a new version, or any draft from a trigger, as a proposal that waits for the person
 // (decision 1 = C). The skill on disk stays as it was. The log line names the proposal.
 const propose = async (
-  d: { readonly name: string; readonly text: string },
+  d: Draft,
   session: string,
   gate: Gate
 ): Promise<Saved> => {
   const r = await proposeSkill({
     target: d.name,
     after: d.text,
+    before: d.before,
     session,
     worktree: gate.worktree,
   });

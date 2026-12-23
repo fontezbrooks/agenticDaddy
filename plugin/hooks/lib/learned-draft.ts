@@ -23,11 +23,16 @@ import type {
   SaveContext,
 } from "./learned.ts";
 
-// `isNew` is true when no learned skill would be replaced.
+// `isNew` is true when no learned skill would be replaced. `before` is the text the draft was
+// made from, null for a new skill: a proposal is written only while the skill still holds it.
+export interface Draft {
+  readonly name: string;
+  readonly text: string;
+  readonly isNew: boolean;
+  readonly before: string | null;
+}
 
-export type Drafted =
-  | { readonly name: string; readonly text: string; readonly isNew: boolean }
-  | NotSaved;
+export type Drafted = Draft | NotSaved;
 
 // The text of a learned skill now, and its front matter. Throws when it went since it was listed.
 const current = (
@@ -55,18 +60,24 @@ export const draftLearned = (
   }
   const { f, same } = ready;
   if (same) {
-    const { old } = current(same);
+    const { text, old } = current(same);
     return {
       name: same.name,
       text: replacementText(same.name, old, f, session),
       isNew: false,
+      before: text,
     };
   }
   const dir = skillsDir(env);
   for (let n = 1; n < 100; n += 1) {
     const name = `${PREFIX}${f.slug}${n === 1 ? "" : `-${n}`}`;
     if (!existsSync(path.join(dir, name))) {
-      return { name, text: newText(name, f, context), isNew: true };
+      return {
+        name,
+        text: newText(name, f, context),
+        isNew: true,
+        before: null,
+      };
     }
   }
   return refused("too many skills of that name");
@@ -92,5 +103,5 @@ export const draftAddition = (
   const made = withAddition(name, text, old, ready.checked);
   return "reason" in made
     ? refused(made.reason)
-    : { name, text: made.text, isNew: false };
+    : { name, text: made.text, isNew: false, before: text };
 };

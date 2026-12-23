@@ -16,6 +16,8 @@ const MAX_EVIDENCE = 200;
 export interface SkillChange {
   readonly target: string;
   readonly after: string;
+  // the skill's text the draft was made from, null for a new skill
+  readonly before: string | null;
   readonly session: string;
   // the git root of the session: its project names the ledger lines
   readonly worktree: string;
@@ -45,7 +47,7 @@ export const proposeSkill = async (
     return "No ledger line of this session is newer than the skill's version: no evidence. Nothing was written.";
   }
   const p = await proposeDraft(
-    { ...place, after: change.after, evidence },
+    { ...place, after: change.after, source: change.before, evidence },
     undefined,
     change.session
   );
