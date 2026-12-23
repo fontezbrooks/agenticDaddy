@@ -402,23 +402,28 @@ const escapes = (lines: readonly LedgerLine[], project: string): Fired[] => {
 };
 
 // Stage 7: something caught a commit (a line `caught` counts above 0), then in the
-// same session an edit, and after it a passing check. One result for each commit.
+// same session an edit, and after it a passing check. One result for each commit. Each
+// source (`source` of a line) counts once, at its highest, and the sources add up.
 const fixedAfter = (
   lines: readonly LedgerLine[],
   project: string,
   trigger: string,
   caught: (l: LedgerLine) => number,
+  source: (l: LedgerLine) => string,
   field: string
 ): Fired[] => {
   const found = new Map<string, Fired>();
   for (const own of bySession(lines)) {
-    const open = new Map<string, number>();
+    const open = new Map<string, Map<string, number>>();
     const edited = new Set<string>();
     for (const l of own) {
       const count = caught(l);
       if (count > 0) {
         const commit = commitOf(l);
-        open.set(commit, Math.max(count, open.get(commit) ?? 0));
+        const sources = open.get(commit) ?? new Map<string, number>();
+        const from = source(l);
+        sources.set(from, Math.max(count, sources.get(from) ?? 0));
+        open.set(commit, sources);
       } else if (l.event === "edit") {
         for (const commit of open.keys()) {
           edited.add(commit);
@@ -430,7 +435,7 @@ const fixedAfter = (
             trigger,
             stage: 7,
             key: commitKey(trigger, project, commit),
-            counts: { [field]: open.get(commit) ?? 0 },
+            counts: { [field]: sum(open.get(commit)?.values() ?? []) },
           });
           open.delete(commit);
         }
@@ -447,15 +452,18 @@ const threadsFixed = (lines: readonly LedgerLine[], project: string): Fired[] =>
     project,
     "threads-fixed",
     (l) => (isThreadsLine(l) ? (l.threads ?? 0) : 0),
+    (l) => l.reviewer ?? "",
     "threads"
   );
 
+// A commit's CI checks are one snapshot each round, not one per source: the highest count only.
 const checksFixed = (lines: readonly LedgerLine[], project: string): Fired[] =>
   fixedAfter(
     lines,
     project,
     "checks-fixed",
     (l) => (isRedChecksLine(l) ? (l.failed ?? 0) : 0),
+    () => "",
     "failedChecks"
   );
 
