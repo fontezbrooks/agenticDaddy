@@ -71,6 +71,7 @@ test("score --triggers prints the hand count of distinct would-propose lines for
       "- skill fixes (stage 6): 0",
       "- skill escape (stage 6): 1",
       "- skill threads-fixed (stage 7): 0",
+      "- skill checks-fixed (stage 7): 0",
       "",
     ].join("\n")
   );

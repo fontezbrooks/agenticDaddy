@@ -42,6 +42,7 @@ export const TRIGGERS: readonly (readonly [TriggerUnit, string, number])[] = [
   ["skill", "fixes", 6],
   ["skill", "escape", 6],
   ["skill", "threads-fixed", 7],
+  ["skill", "checks-fixed", 7],
 ];
 
 // How far back a trigger looks (design 4, stage 4: "within 30 days").
@@ -60,7 +61,6 @@ const PLAN_ID = /^[0-9a-f]{12}$/u;
 const TASK_ID = /^T\d{1,4}$/u;
 const COMMIT_ID = /^[0-9a-f]{7,40}$/u;
 const ID_LENGTH = 12;
-const SPACES = /\s+/gu;
 const RUN_EVENTS: ReadonlySet<string> = new Set([
   "check",
   "done",
@@ -74,9 +74,34 @@ const hashOf = (...parts: readonly string[]): string =>
     .digest("hex")
     .slice(0, ID_LENGTH);
 
-// One spelling for one check: masked as the ledger keeps it, and spaces folded.
+const SPACE = /\s/u;
+
+// Runs of spaces outside quotes become one space; inside single or double quotes they stay, because
+// the shell passes them on. A backslash outside single quotes escapes the next character.
+const foldSpaces = (command: string): string => {
+  let out = "";
+  let quote: string | null = null;
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command.charAt(i);
+    if (ch === "\\" && quote !== "'") {
+      out += ch + command.charAt(i + 1);
+      i += 1;
+    } else if (quote !== null) {
+      quote = ch === quote ? null : quote;
+      out += ch;
+    } else if (ch === "'" || ch === '"') {
+      quote = ch;
+      out += ch;
+    } else if (!SPACE.test(ch) || !out.endsWith(" ")) {
+      out += SPACE.test(ch) ? " " : ch;
+    }
+  }
+  return out.trim();
+};
+
+// One spelling for one check: masked as the ledger keeps it, and spaces folded outside quotes.
 const checkName = (command: string): string =>
-  maskCommand(command).trim().replaceAll(SPACES, " ");
+  foldSpaces(maskCommand(command).trim());
 
 const isPass = (l: LedgerLine): boolean => l.exit === 0;
 
@@ -302,40 +327,72 @@ const threadsByCommit = (
 const sum = (values: Iterable<number>): number =>
   [...values].reduce((all, n) => all + n, 0);
 
-// Stage 6 B: an escape. A commit got review threads, after a check had passed in the project.
-const escapes = (lines: readonly LedgerLine[]): Fired[] =>
-  [...threadsByCommit(lines)].flatMap(([commit, reviewers]) => {
-    const threads = sum(reviewers.values());
-    const firstThread = lines.findIndex(
-      (l) => isThreadsLine(l) && l.commit === commit && (l.threads ?? 0) > 0
-    );
-    const passedBefore = lines.slice(0, firstThread).some(isPassingCheck);
-    return threads > 0 && passedBefore
+const isRedChecksLine = (l: LedgerLine): boolean =>
+  l.event === "ci-checks" && COMMIT_ID.test(l.commit ?? "");
+
+// The failed CI checks of each commit, at the highest count /ad:pr reported.
+const redChecksByCommit = (
+  lines: readonly LedgerLine[]
+): Map<string, number> => {
+  const commits = new Map<string, number>();
+  for (const l of lines.filter(isRedChecksLine)) {
+    const commit = String(l.commit);
+    commits.set(commit, Math.max(l.failed ?? 0, commits.get(commit) ?? 0));
+  }
+  return commits;
+};
+
+// Was the commit caught: a line with review threads or with failed checks on it.
+const isCaught = (l: LedgerLine, commit: string): boolean =>
+  l.commit === commit &&
+  ((isThreadsLine(l) && (l.threads ?? 0) > 0) ||
+    (isRedChecksLine(l) && (l.failed ?? 0) > 0));
+
+// Stage 6 B: an escape. A commit got review threads or a red CI check, after a check had passed in
+// the project.
+const escapes = (lines: readonly LedgerLine[]): Fired[] => {
+  const threads = threadsByCommit(lines);
+  const red = redChecksByCommit(lines);
+  return [...new Set([...threads.keys(), ...red.keys()])].flatMap((commit) => {
+    const reviewers = threads.get(commit) ?? new Map<string, number>();
+    const counts = {
+      threads: sum(reviewers.values()),
+      reviewers: [...reviewers.values()].filter((n) => n > 0).length,
+      failedChecks: red.get(commit) ?? 0,
+    };
+    const firstCaught = lines.findIndex((l) => isCaught(l, commit));
+    const passedBefore = lines.slice(0, firstCaught).some(isPassingCheck);
+    return firstCaught > 0 && passedBefore
       ? [
           {
             unit: "skill" as const,
             trigger: "escape",
             stage: 6,
             key: `escape:${commit}`,
-            counts: {
-              threads,
-              reviewers: [...reviewers.values()].filter((n) => n > 0).length,
-            },
+            counts,
           },
         ]
       : [];
   });
+};
 
-// Stage 7: review threads on a commit, then in the same session an edit, and after it a passing check.
-const threadsFixed = (lines: readonly LedgerLine[]): Fired[] => {
+// Stage 7: something caught a commit (a line `caught` counts above 0), then in the
+// same session an edit, and after it a passing check. One result for each commit.
+const fixedAfter = (
+  lines: readonly LedgerLine[],
+  trigger: string,
+  caught: (l: LedgerLine) => number,
+  field: string
+): Fired[] => {
   const found = new Map<string, Fired>();
   for (const own of bySession(lines)) {
     const open = new Map<string, number>();
     const edited = new Set<string>();
     for (const l of own) {
-      if (isThreadsLine(l) && (l.threads ?? 0) > 0) {
+      const count = caught(l);
+      if (count > 0) {
         const commit = String(l.commit);
-        open.set(commit, Math.max(l.threads ?? 0, open.get(commit) ?? 0));
+        open.set(commit, Math.max(count, open.get(commit) ?? 0));
       } else if (l.event === "edit") {
         for (const commit of open.keys()) {
           edited.add(commit);
@@ -344,10 +401,10 @@ const threadsFixed = (lines: readonly LedgerLine[]): Fired[] => {
         for (const commit of edited) {
           found.set(commit, {
             unit: "skill",
-            trigger: "threads-fixed",
+            trigger,
             stage: 7,
-            key: `threads-fixed:${commit}`,
-            counts: { threads: open.get(commit) ?? 0 },
+            key: `${trigger}:${commit}`,
+            counts: { [field]: open.get(commit) ?? 0 },
           });
           open.delete(commit);
         }
@@ -357,6 +414,22 @@ const threadsFixed = (lines: readonly LedgerLine[]): Fired[] => {
   }
   return [...found.values()];
 };
+
+const threadsFixed = (lines: readonly LedgerLine[]): Fired[] =>
+  fixedAfter(
+    lines,
+    "threads-fixed",
+    (l) => (isThreadsLine(l) ? (l.threads ?? 0) : 0),
+    "threads"
+  );
+
+const checksFixed = (lines: readonly LedgerLine[]): Fired[] =>
+  fixedAfter(
+    lines,
+    "checks-fixed",
+    (l) => (isRedChecksLine(l) ? (l.failed ?? 0) : 0),
+    "failedChecks"
+  );
 
 // The lines of the project from the last 30 days, in the order they were written.
 const inWindow = (
@@ -381,5 +454,6 @@ export const fired = (
     ...fixes(recent),
     ...escapes(recent),
     ...threadsFixed(recent),
+    ...checksFixed(recent),
   ];
 };

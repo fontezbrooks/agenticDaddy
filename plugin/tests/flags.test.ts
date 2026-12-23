@@ -53,9 +53,11 @@ test("DISABLED=guard,verify turns off exactly those two", () => {
   ]);
 });
 
-// Catches: minimal still blocking at Stop, or dropping a safety rule.
-test("minimal turns off edits, enhance and verify and keeps load, guard, save, verb, learn, tell, who and triggers", () => {
+// Catches: minimal dropping a safety rule, or the ledger part of edits and verify (Fontez, answer B).
+// That verify never blocks in minimal is in ledger-minimal.test.ts.
+test("minimal turns off enhance, fresh and onboard, and keeps the rest, edits and verify for the ledger only", () => {
   assert.deepEqual(on({ AGENTICDADDY_PROFILE: "minimal" }), [
+    "edits",
     "guard",
     "learn",
     "load",
@@ -63,6 +65,7 @@ test("minimal turns off edits, enhance and verify and keeps load, guard, save, v
     "tell",
     "triggers",
     "verb",
+    "verify",
     "who",
   ]);
 });
@@ -107,6 +110,7 @@ test("an unknown profile falls back to standard", () => {
 // Catches: a plugin option being ignored, or beating the environment variable.
 test("plugin options are used when the environment variable is absent", () => {
   assert.deepEqual(on({ CLAUDE_PLUGIN_OPTION_PROFILE: "minimal" }), [
+    "edits",
     "guard",
     "learn",
     "load",
@@ -114,6 +118,7 @@ test("plugin options are used when the environment variable is absent", () => {
     "tell",
     "triggers",
     "verb",
+    "verify",
     "who",
   ]);
   assert.deepEqual(
@@ -179,9 +184,10 @@ test("a Stop registration limited to some rules runs only those, in order", () =
     "tell",
   ]);
   assert.deepEqual(rulesFor("Stop", {}, ["verify"]), ["verify"]);
+  // the ledger part of verify runs in minimal: it writes a line and never blocks
   assert.deepEqual(
     rulesFor("Stop", { AGENTICDADDY_PROFILE: "minimal" }, ["verify"]),
-    []
+    ["verify"]
   );
 });
 

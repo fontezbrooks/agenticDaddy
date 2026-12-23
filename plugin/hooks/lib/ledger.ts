@@ -35,6 +35,8 @@ const EVENTS = {
   // the first edit after a recorded check: one line for each stretch of edits
   edit: 6,
   "review-threads": 7,
+  // how many CI checks of a pushed commit failed, as /ad:pr counted them
+  "ci-checks": 7,
 } as const;
 export type LedgerEvent = keyof typeof EVENTS;
 
@@ -55,6 +57,7 @@ const REASONS = [
   // why a turn went on with unchecked edits
   "stopped-again",
   "observe",
+  "minimal",
 ] as const;
 export type Reason = (typeof REASONS)[number];
 
@@ -69,6 +72,7 @@ export interface Signal {
   readonly commit?: string;
   readonly reviewer?: string;
   readonly threads?: number;
+  readonly failed?: number;
 }
 
 export interface LedgerLine {
@@ -86,6 +90,7 @@ export interface LedgerLine {
   readonly commit?: string | undefined;
   readonly reviewer?: string | undefined;
   readonly threads?: number | undefined;
+  readonly failed?: number | undefined;
 }
 
 const CHECK_LENGTH = 300;
@@ -125,6 +130,7 @@ const FORMS: Readonly<Record<string, (value: unknown) => boolean>> = {
   commit: (value) => isText(value) && COMMIT.test(value),
   reviewer: (value) => isText(value) && LOGIN.test(value),
   threads: isCount,
+  failed: isCount,
 };
 
 const isInForm = (s: Signal): boolean =>
@@ -151,6 +157,7 @@ const fieldsOf = (s: Signal): Record<string, unknown> | null => {
     // A login is a name a tool returned: it tells reviewers apart, and is kept as a hash.
     reviewer: s.reviewer === undefined ? undefined : shortHash(s.reviewer),
     threads: s.threads,
+    failed: s.failed,
   };
 };
 
@@ -242,6 +249,7 @@ const ledgerLineOf = (text: string): LedgerLine | null => {
     commit: textOf(value.commit),
     reviewer: textOf(value.reviewer),
     threads: numberOf(value.threads),
+    failed: numberOf(value.failed),
   };
 };
 

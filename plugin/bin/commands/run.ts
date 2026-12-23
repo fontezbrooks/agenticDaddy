@@ -18,7 +18,7 @@ import type { Signal } from "../../hooks/lib/ledger.ts";
 import { parsePlan, setFront } from "../../hooks/lib/plans.ts";
 import type { PlanSummary } from "../../hooks/lib/plans.ts";
 import { textAt } from "../../hooks/lib/read.ts";
-import { branchName, writeAtomic } from "../../hooks/lib/state.ts";
+import { branchName, update, writeAtomic } from "../../hooks/lib/state.ts";
 import { reasonToRefuseCheck } from "../../hooks/rules/guard.ts";
 import {
   context,
@@ -101,6 +101,18 @@ const withLine = (
 
 // Writes the ledger line of one run of a task's check: the plan and the task are filled in.
 type Say = (signal: Omit<Signal, "plan" | "task">) => void;
+
+// A red run ends a stretch of edits, as a recorded check does (lib/checks.ts): the edit that makes
+// the test pass then writes an edit line to the ledger. Its exit is not the session's check result,
+// so lastCheck and unverified stay as they are. A session id that is none, or a state that can't be
+// written, loses only that line.
+const endEditStretch = (session: unknown): void => {
+  try {
+    update(session, (s) => ({ ...s, isEditLogged: false }));
+  } catch {
+    // the red run goes on: the ledger misses one edit line
+  }
+};
 
 const red = (
   plan: PlanSummary,
@@ -277,6 +289,9 @@ const run = (name: string, args: string[]): number => {
       plan: plan.file,
       task: id,
     });
+  if (name === "red") {
+    endEditStretch(ctx.session);
+  }
   return name === "red"
     ? red(plan, id, result, task.catches, (signal) =>
         say({ ...signal, check: task.check })

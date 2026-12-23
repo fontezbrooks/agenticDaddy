@@ -3,7 +3,7 @@
 // passes"), the check of each ad.ts red run (stage 4 "two runs in a row ended as never ran"), and a
 // read of only the months the triggers look at.
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
@@ -17,6 +17,7 @@ import {
   gitRepo,
   plansDir,
   readState,
+  statePath,
   task,
   tmp,
   write,
@@ -154,4 +155,48 @@ test("readLedgerSince reads the months from the month of the time on", () => {
     ["2026-11-02T10:00:00.000Z", "2026-12-20T10:00:00.000Z"]
   );
   assert.deepEqual(readLedgerSince(Date.now(), { HOME: tmp() }), []);
+});
+
+// Catches: a red run that leaves the stretch open, so the edit that makes the test pass writes no
+// edit line, and the stage 4 rule "passed after an edit" never holds (Codex on PR 75).
+test("a red run ends a stretch of edits, and is not recorded as the session's check", () => {
+  const home = tmp();
+  const r = ad(["plan", "new", "--size", "small"], {
+    home,
+    cwd: repo,
+    input: body([task(1, { test: "new", catches: "x", check: "exit 3" })]),
+  });
+  assert.equal(r.status, 0, r.stderr);
+  edit(home);
+  ad(["red", "T1"], { home, cwd: repo });
+  assert.equal(readState(home).isEditLogged, false);
+  assert.equal(readState(home).lastCheck, null);
+  assert.equal(readState(home).unverified, true);
+  edit(home);
+  assert.deepEqual(
+    eventsOf(home)
+      .filter((line) => line.event !== "plan-written")
+      .map((line) => line.event),
+    ["edit", "red-recorded", "edit"]
+  );
+});
+
+// Catches: a red run that stops when the session state can't be written.
+test("a red run with a state that can't be written still records its line", () => {
+  const home = tmp();
+  const r = ad(["plan", "new", "--size", "small"], {
+    home,
+    cwd: repo,
+    input: body([task(1, { test: "new", catches: "x", check: "exit 3" })]),
+  });
+  assert.equal(r.status, 0, r.stderr);
+  // a folder where the state file of the session should be: the state can't be written
+  rmSync(statePath(home), { force: true });
+  mkdirSync(statePath(home), { recursive: true });
+  const red = ad(["red", "T1"], { home, cwd: repo });
+  assert.equal(red.status, 0, red.stderr);
+  assert.deepEqual(
+    eventsOf(home, "red-recorded").map((line) => line.check),
+    ["exit 3"]
+  );
 });

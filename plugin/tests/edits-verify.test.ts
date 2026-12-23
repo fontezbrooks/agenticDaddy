@@ -489,12 +489,14 @@ test("malformed input exits 0 with no output", () => {
   }
 });
 
-test("edits is off in the minimal profile", () => {
+// In minimal only the ledger part of edits runs (Fontez, answer B): it records the edit, and the rest
+// of minimal is in ledger-minimal.test.ts.
+test("edits in the minimal profile records the edit for the ledger", () => {
   const home = tmp();
   edit(home, nodePath.join(repo, "src", "a.ts"), "Edit", {
     AGENTICDADDY_PROFILE: "minimal",
   });
-  assert.equal(readState(home), null);
+  assert.equal(readState(home).isEditLogged, true);
 });
 
 // --- verify ---

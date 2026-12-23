@@ -95,7 +95,7 @@ test("review threads on a commit after a passing check fire escape", () => {
     threads("t", 1, "bbbbbbbbbbbb"),
   ];
   assert.deepEqual(brief(skills(lines, "escape")), [
-    ["escape", 6, { threads: 3, reviewers: 2 }],
+    ["escape", 6, { threads: 3, reviewers: 2, failedChecks: 0 }],
   ]);
 });
 

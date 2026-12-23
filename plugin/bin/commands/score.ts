@@ -5,7 +5,8 @@
 //             The score of a finished plan is the share of its clean tasks.
 //   5 build   a ticked task that passed at its first done, and tasks that needed three or more runs.
 //   6 prove   checks that passed, turns the end-of-turn check sent back or let go, failed fixes.
-//   7 commit  commits that got review threads, each commit and reviewer counted once, at its highest.
+//   7 commit  commits that got review threads, each commit and reviewer counted once, at its highest,
+//             and, once /ad:pr reported any, commits with a failing CI check, each at its highest.
 // With --triggers it prints instead the count of would-propose lines in the observe log (design 6,
 // row 3): for each unit and trigger, the distinct pieces of evidence the triggers rule logged.
 import { readdirSync, readFileSync } from "node:fs";
@@ -188,6 +189,23 @@ const triggerCounts = (project: string | null): string[] => {
   ];
 };
 
+// Commits whose CI checks failed, as /ad:pr reported them each round: a commit counts once, at its highest.
+const redChecks = (lines: readonly LedgerLine[]): string[] => {
+  const most = new Map<string, number>();
+  for (const l of lines.filter((one) => one.event === "ci-checks")) {
+    const commit = l.commit ?? "";
+    most.set(commit, Math.max(l.failed ?? 0, most.get(commit) ?? 0));
+  }
+  if (most.size === 0) {
+    return [];
+  }
+  const hit = [...most.values()].filter((n) => n > 0).length;
+  const total = [...most.values()].reduce((sum, n) => sum + n, 0);
+  return [
+    `  Red checks: ${share(hit, most.size)} reported commits had a failing check (${percent(hit, most.size)}), ${total} failing checks in all.`,
+  ];
+};
+
 const score = (_name: string, args: string[]): number => {
   const ctx = context(args, {
     all: { type: "boolean" },
@@ -211,6 +229,7 @@ const score = (_name: string, args: string[]): number => {
       stage5(lines),
       stage6(lines),
       stage7(lines),
+      ...redChecks(lines),
     ].join("\n")
   );
   return EXIT.ok;

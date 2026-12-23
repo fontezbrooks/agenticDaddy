@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { recordCheck } from "../lib/checks.ts";
+import { isMinimal } from "../lib/flags.ts";
 import type { Env } from "../lib/flags.ts";
 import { baseCommit, dueLine, mapPlace } from "../lib/index-map.ts";
 import type { MapPlace } from "../lib/index-map.ts";
@@ -356,17 +357,20 @@ const recordBash = (input: HookInput, failed: boolean, env: Env): void => {
   );
 };
 
+// In minimal only the ledger part runs: edits and checks are recorded, and no merge base is kept
+// and no map is marked due (lib/flags.ts runs this rule there only after a tool call).
 const edits: RuleRun = (input, { event, env }) => {
   const tool = at(input, "tool_name");
+  const isFull = !isMinimal(env);
   if (event === "PreToolUse") {
-    if (tool === "Bash") {
+    if (tool === "Bash" && isFull) {
       keepMergeBase(input, env);
     }
   } else if (EDIT_TOOLS.has(tool)) {
     recordEdit(input, env);
   } else if (tool === "Bash") {
     recordBash(input, event === "PostToolUseFailure", env);
-    if (event === "PostToolUse") {
+    if (event === "PostToolUse" && isFull) {
       markMerge(input, env);
     }
   }

@@ -158,3 +158,37 @@ test("a streak keeps its key as it grows, and a new streak gets a new key", () =
   assert.equal(again.length, 2);
   assert.notEqual(again[0]?.key, again[1]?.key);
 });
+
+// Catches: spaces folded inside quotes, so two checks whose quoted arguments differ count as one
+// (Codex on PR 75).
+test("checks whose quoted arguments differ in spaces stay two checks", () => {
+  const lines = [
+    fail(10, "a", "npm test -- -t 'a  b'"),
+    edit(10, "a"),
+    pass(10, "a", "npm test -- -t 'a  b'"),
+    pass(5, "b", "npm test -- -t 'a b'"),
+    pass(2, "c", "npm test -- -t 'a b'"),
+  ];
+  assert.deepEqual(facts(lines), []);
+  const spacedOutside = [
+    fail(10, "a", "npm  test -- -t 'a  b'"),
+    edit(10, "a"),
+    pass(10, "a", "npm test -- -t 'a  b'"),
+    pass(5, "b", "npm test  --  -t 'a  b'"),
+    pass(2, "c", "npm test -- -t 'a  b' "),
+  ];
+  assert.equal(facts(spacedOutside).length, 1);
+});
+
+// Catches: an escaped quote read as the start of a quote, so spaces after it are kept and one check
+// counts as two.
+test("an escaped quote opens no quote, and the spaces after it fold", () => {
+  const lines = [
+    fail(10, "a", "npm test -- -t \\'a  b\\'"),
+    edit(10, "a"),
+    pass(10, "a", "npm test -- -t \\'a  b\\'"),
+    pass(5, "b", "npm test -- -t \\'a b\\'"),
+    pass(2, "c", "npm test -- -t \\'a   b\\'"),
+  ];
+  assert.equal(facts(lines).length, 1);
+});
