@@ -193,3 +193,22 @@ test("the line changed, the lens may raise it again", () => {
     3
   );
 });
+
+// Catches: two findings of one lens on one line in one run counted as two runs that left it (PR 80
+// review).
+test("two findings of one lens on one line in one run are one time left", () => {
+  const where = place();
+  const twoOnOneLine = {
+    document: where.doc,
+    lenses: ["Failure"],
+    rows: [row("Failure", "Failures are retried."), row("Failure", "retried")],
+    changes: [],
+  };
+  assert.equal(record(twoOnOneLine, where).status, 0);
+  writeFileSync(where.doc, `${DOC_TEXT}One more line.\n`);
+  const r = record(
+    { ...twoOnOneLine, rows: [row("Failure", "Failures are retried.")] },
+    where
+  );
+  assert.equal(r.status, 0, r.stderr);
+});

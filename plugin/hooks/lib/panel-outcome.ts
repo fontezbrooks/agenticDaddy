@@ -51,8 +51,9 @@ const STATES: readonly LineState[] = ["applied", "left"];
 const PICK_WORDS =
   /\bwith\s+changes?\s+(?<list>none\b|\d+(?:\s*(?:,|and|&)\s*\d+)*)/iu;
 const NUMBER = /\d+/gu;
-const FIRST_WORD = /^\s*(?<word>\S+)/u;
-const QUOTES = /^["'`]|["'`]$/gu;
+// The path at the start of the words: in double or single quotes, which may hold spaces, or bare.
+const FIRST_PATH =
+  /^\s*(?:"(?<double>[^"]+)"|'(?<single>[^']+)'|(?<bare>\S+))/u;
 
 const isPick = (value: unknown): value is Pick =>
   PICKS.some((p) => p === value);
@@ -182,13 +183,13 @@ export const judgeDocument = (
   for (const lens of LENSES) {
     const file = readLens(lens, env);
     const changed = file.findings.flatMap((f) => {
-      if (f.document !== document || f.hash === hash) {
+      const last = lastState(outcomesOf(file, f));
+      // The text it was found on, never judged: open. Put back after a revision: judged again.
+      if (f.document !== document || (f.hash === hash && last === undefined)) {
         return [];
       }
       const state: LineState = lines.has(f.lineHash) ? "left" : "applied";
-      return lastState(outcomesOf(file, f)) === state
-        ? []
-        : [outcomeLine(f.run, f.n, state)];
+      return last === state ? [] : [outcomeLine(f.run, f.n, state)];
     });
     appendLines(lens, changed, env);
   }
@@ -289,7 +290,8 @@ export const recordTypedPick = (
   env: Env = process.env
 ): void => {
   const pick = parsePick(args);
-  const word = args.match(FIRST_WORD)?.groups?.word?.replaceAll(QUOTES, "");
+  const found = args.match(FIRST_PATH)?.groups;
+  const word = found?.double ?? found?.single ?? found?.bare;
   if (
     pick === undefined ||
     word === undefined ||
@@ -308,19 +310,20 @@ const LEFT_LIMIT = 2;
 export const lineKey = (lens: string, lineHash: string): string =>
   `${lens}:${lineHash}`;
 
-// The lens and line pairs a lens left twice already on this document, with the line as it was.
-// The lens does not raise them a third time (design 5.2). A changed line has another hash.
+// The lens and line pairs a lens left in two runs already on this document, with the line as it
+// was. The lens does not raise them a third time (design 5.2). A changed line has another hash, and
+// two findings of one run on one line are one time.
 export const leftTwice = (
   summaries: readonly FindingSummary[]
 ): Set<string> => {
-  const counts = new Map<string, number>();
+  const runs = new Map<string, Set<string>>();
   for (const s of summaries) {
     if (s.line === "left") {
       const key = lineKey(s.lens, s.finding.lineHash);
-      counts.set(key, (counts.get(key) ?? 0) + 1);
+      runs.set(key, new Set([...(runs.get(key) ?? []), s.finding.run]));
     }
   }
   return new Set(
-    [...counts].filter(([, n]) => n >= LEFT_LIMIT).map(([key]) => key)
+    [...runs].filter(([, ids]) => ids.size >= LEFT_LIMIT).map(([key]) => key)
   );
 };

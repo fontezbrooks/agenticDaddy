@@ -303,3 +303,42 @@ test("a typed pick with a broken store still exits 0 and prints nothing", () => 
   typeDesign(where, "docs/design/export.md with changes 1");
   assert.equal(must(summary(where)[0], "a finding").pick, "picked");
 });
+
+// Catches: a document put back to the text a finding was recorded on keeping its old applied, so a
+// passed-on pick stays credited though its line is there again (PR 80 review).
+test("a document restored to its recorded text is looked at again", () => {
+  const where = recorded();
+  assert.equal(
+    ad(["panel", "pick", "docs/design/export.md", "2"], where).status,
+    0
+  );
+  edit(where, DOC_TEXT.replace("Failures are retried.\n", ""));
+  judgeDocument(where.doc, { HOME: where.home });
+  assert.equal(summary(where)[1]?.isPicked, true);
+  edit(where, DOC_TEXT);
+  judgeDocument(where.doc, { HOME: where.home });
+  assert.deepEqual(summary(where)[1], {
+    lens: "failure",
+    n: 2,
+    pick: "passed-on",
+    line: "left",
+    isPicked: false,
+  });
+  assert.deepEqual(outcomes(where, "requirements"), [
+    [1, "not-picked"],
+    [1, "left"],
+  ]);
+});
+
+// Catches: a typed path in quotes, with a space in it, losing the pick (PR 80 review).
+test("a typed pick names a quoted path with a space in it", () => {
+  const where = place();
+  const doc = write(path.join(where.cwd, "docs", "export design.md"), DOC_TEXT);
+  const spaced = { ...where, doc };
+  assert.equal(record(twoFindings(doc), spaced).status, 0);
+  typeDesign(spaced, '"docs/export design.md" with changes 1');
+  assert.deepEqual(
+    summary(spaced).map((s) => s.pick),
+    ["picked", "not-picked"]
+  );
+});
