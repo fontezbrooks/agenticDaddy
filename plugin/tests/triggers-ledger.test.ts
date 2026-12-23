@@ -7,7 +7,8 @@ import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
-import { readLedgerSince } from "../hooks/lib/ledger.ts";
+import { readLedger, readLedgerSince } from "../hooks/lib/ledger.ts";
+import { fired } from "../hooks/lib/triggers.ts";
 import {
   SESSION,
   ad,
@@ -199,4 +200,44 @@ test("a red run with a state that can't be written still records its line", () =
     eventsOf(home, "red-recorded").map((line) => line.check),
     ["exit 3"]
   );
+});
+
+// Catches: feedback handed over by /ad:pr inside an open stretch of edits, so the fix after it writes
+// no edit line, and threads-fixed and checks-fixed stay quiet (Codex on PR 75).
+test("ad.ts threads ends a stretch of edits, so the fix after the feedback writes an edit line", () => {
+  const home = tmp();
+  edit(home);
+  const r = ad(["threads"], {
+    home,
+    cwd: repo,
+    input: "found on abc1234def by codex: 1\nchecks on abc1234def: 1 failed\n",
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readState(home).isEditLogged, false);
+  edit(home);
+  check(home, 0);
+  assert.deepEqual(
+    eventsOf(home).map((line) => line.event),
+    ["edit", "review-threads", "ci-checks", "edit", "check"]
+  );
+  const ctx = {
+    now: Date.now(),
+    project,
+    named: [],
+    worktree: repo,
+    env: { HOME: home },
+  };
+  assert.deepEqual(
+    fired(readLedger({ HOME: home }), ctx).map((f) => f.trigger),
+    ["threads-fixed", "checks-fixed"]
+  );
+});
+
+// Catches: a threads run that wrote nothing ending the stretch, so one stretch gets two edit lines.
+test("ad.ts threads that writes no line leaves the stretch of edits open", () => {
+  const home = tmp();
+  edit(home);
+  const r = ad(["threads"], { home, cwd: repo, input: "nothing to count\n" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readState(home).isEditLogged, true);
 });

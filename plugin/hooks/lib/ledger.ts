@@ -93,7 +93,7 @@ export interface LedgerLine {
   readonly failed?: number | undefined;
 }
 
-const CHECK_LENGTH = 300;
+export const CHECK_LENGTH = 300;
 const ID_LENGTH = 12;
 const TASK = /^T\d{1,4}$/u;
 const COMMIT = /^[0-9a-f]{7,40}$/u;

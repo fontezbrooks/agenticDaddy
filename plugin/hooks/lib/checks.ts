@@ -23,3 +23,15 @@ export const recordCheck = (
     checks: [...s.checks, lastCheck].slice(-MAX_CHECKS),
   }));
 };
+
+// Ends a stretch of edits without recording a check: a red run (ad.ts red), whose exit is not the
+// session's check result, and PR feedback recorded by ad.ts threads. The next edit, the fix, then
+// writes an edit line to the ledger. lastCheck and unverified stay as they are. A session id that
+// is none, or a state that can't be written, loses only that line.
+export const endEditStretch = (session: unknown): void => {
+  try {
+    update(session, (s) => ({ ...s, isEditLogged: false }));
+  } catch {
+    // the command goes on: the ledger misses one edit line
+  }
+};

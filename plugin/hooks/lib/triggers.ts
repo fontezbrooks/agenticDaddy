@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import { reasonToRefuseCheck } from "../rules/guard.ts";
 import { hasAmpersandRedirect, isGrouped, standsAlone } from "./check-form.ts";
 import type { Env } from "./flags.ts";
+import { CHECK_LENGTH } from "./ledger.ts";
 import type { LedgerLine } from "./ledger.ts";
 import { maskCommand } from "./mask.ts";
 
@@ -114,14 +115,24 @@ const isPass = (l: LedgerLine): boolean => l.exit === 0;
 const isFail = (l: LedgerLine): boolean =>
   typeof l.exit === "number" && l.exit !== 0 && l.reason !== "never-ran";
 
+// The name of the check a line ran, or null. The ledger keeps the first CHECK_LENGTH characters of a
+// check: one that long may have been cut, so two checks that share that part are not told apart and
+// the whole command is lost. A cut check is no evidence for a check fact.
+const runName = (l: LedgerLine): string | null =>
+  RUN_EVENTS.has(l.event) &&
+  typeof l.check === "string" &&
+  l.check.length < CHECK_LENGTH
+    ? checkName(l.check)
+    : null;
+
 // The runs of each check, in the order they were written.
 const runsByCheck = (
   lines: readonly LedgerLine[]
 ): Map<string, LedgerLine[]> => {
   const runs = new Map<string, LedgerLine[]>();
   for (const l of lines) {
-    if (RUN_EVENTS.has(l.event) && typeof l.check === "string") {
-      const name = checkName(l.check);
+    const name = runName(l);
+    if (name !== null) {
       runs.set(name, [...(runs.get(name) ?? []), l]);
     }
   }
@@ -137,10 +148,7 @@ const failedThenPassed = (
   const step = new Map<string, "failed" | "edited">();
   const found = new Set<string>();
   for (const l of lines) {
-    const isRun =
-      RUN_EVENTS.has(l.event) &&
-      typeof l.check === "string" &&
-      checkName(l.check) === name;
+    const isRun = runName(l) === name;
     const now = step.get(l.session);
     if (isRun && isFail(l)) {
       step.set(l.session, "failed");
@@ -356,9 +364,13 @@ const isCaught = (l: LedgerLine, commit: string): boolean =>
     (isRedChecksLine(l) && (l.failed ?? 0) > 0)) &&
   commitOf(l) === commit;
 
+// The key of a commit's evidence. A fork and its upstream share commits: the project keeps them apart.
+const commitKey = (trigger: string, project: string, commit: string): string =>
+  `${trigger}:${hashOf(project, commit)}`;
+
 // Stage 6 B: an escape. A commit got review threads or a red CI check, after a check had passed in
 // the project.
-const escapes = (lines: readonly LedgerLine[]): Fired[] => {
+const escapes = (lines: readonly LedgerLine[], project: string): Fired[] => {
   const threads = threadsByCommit(lines);
   const red = redChecksByCommit(lines);
   return [...new Set([...threads.keys(), ...red.keys()])].flatMap((commit) => {
@@ -376,7 +388,7 @@ const escapes = (lines: readonly LedgerLine[]): Fired[] => {
             unit: "skill" as const,
             trigger: "escape",
             stage: 6,
-            key: `escape:${commit}`,
+            key: commitKey("escape", project, commit),
             counts,
           },
         ]
@@ -388,6 +400,7 @@ const escapes = (lines: readonly LedgerLine[]): Fired[] => {
 // same session an edit, and after it a passing check. One result for each commit.
 const fixedAfter = (
   lines: readonly LedgerLine[],
+  project: string,
   trigger: string,
   caught: (l: LedgerLine) => number,
   field: string
@@ -411,7 +424,7 @@ const fixedAfter = (
             unit: "skill",
             trigger,
             stage: 7,
-            key: `${trigger}:${commit}`,
+            key: commitKey(trigger, project, commit),
             counts: { [field]: open.get(commit) ?? 0 },
           });
           open.delete(commit);
@@ -423,17 +436,19 @@ const fixedAfter = (
   return [...found.values()];
 };
 
-const threadsFixed = (lines: readonly LedgerLine[]): Fired[] =>
+const threadsFixed = (lines: readonly LedgerLine[], project: string): Fired[] =>
   fixedAfter(
     lines,
+    project,
     "threads-fixed",
     (l) => (isThreadsLine(l) ? (l.threads ?? 0) : 0),
     "threads"
   );
 
-const checksFixed = (lines: readonly LedgerLine[]): Fired[] =>
+const checksFixed = (lines: readonly LedgerLine[], project: string): Fired[] =>
   fixedAfter(
     lines,
+    project,
     "checks-fixed",
     (l) => (isRedChecksLine(l) ? (l.failed ?? 0) : 0),
     "failedChecks"
@@ -460,8 +475,8 @@ export const fired = (
     ...checkFacts(recent, ctx),
     ...doneRuns(recent),
     ...fixes(recent),
-    ...escapes(recent),
-    ...threadsFixed(recent),
-    ...checksFixed(recent),
+    ...escapes(recent, ctx.project),
+    ...threadsFixed(recent, ctx.project),
+    ...checksFixed(recent, ctx.project),
   ];
 };

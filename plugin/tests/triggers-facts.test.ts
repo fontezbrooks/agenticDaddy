@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { CHECK_LENGTH } from "../hooks/lib/ledger.ts";
 import type { LedgerLine } from "../hooks/lib/ledger.ts";
 import { fired } from "../hooks/lib/triggers.ts";
 import type { Fired } from "../hooks/lib/triggers.ts";
@@ -113,6 +114,32 @@ test("runs of one check with other spacing count as one check", () => {
   const lines = meetsEveryRule();
   lines[3] = pass(5, "b", "npm   test");
   assert.deepEqual(brief(facts(lines)), [
+    ["check-add", 4, { sessions: 3, passes: 3, failsThenPassed: 1 }],
+  ]);
+});
+
+// What the ledger keeps of a check: its first CHECK_LENGTH characters (lib/ledger.ts).
+const kept = (check: string): string => check.slice(0, CHECK_LENGTH);
+
+// Catches: two long checks that share the part the ledger keeps counted as one check, so a failing
+// "&& true" spelling and a passing "|| true" spelling, both cut, fire check-add (Codex on PR 75).
+test("a check the ledger cut short is no evidence for a check fact", () => {
+  const long = `npm test -- ${"x".repeat(CHECK_LENGTH)}`;
+  const failing = kept(`${long} && true`);
+  const passing = kept(`${long} || true`);
+  assert.equal(failing, passing);
+  const lines = [
+    fail(10, "a", failing),
+    edit(10, "a"),
+    pass(10, "a", passing),
+    pass(5, "b", passing),
+    pass(2, "c", passing),
+  ];
+  assert.deepEqual(facts(lines), []);
+  assert.deepEqual(facts([neverRan(3, failing), neverRan(2, passing)]), []);
+  const whole = `npm test -- ${"x".repeat(CHECK_LENGTH - 13)}`;
+  assert.equal(whole.length, CHECK_LENGTH - 1);
+  assert.deepEqual(brief(facts(meetsEveryRule(whole))), [
     ["check-add", 4, { sessions: 3, passes: 3, failsThenPassed: 1 }],
   ]);
 });

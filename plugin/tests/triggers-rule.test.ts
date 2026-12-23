@@ -256,3 +256,60 @@ test("a broken trigger line in the observe log is skipped, and the evidence is s
     ["check-add", "done-runs"]
   );
 });
+
+// One commit caught and fixed in a project: an escape, threads-fixed and checks-fixed.
+const caughtAndFixed = (session: string): Staged[] => [
+  { event: "check", exit: 0, check: "npm test", session },
+  {
+    event: "review-threads",
+    commit: "abc1234def",
+    reviewer: "aaaaaaaaaaaa",
+    threads: 2,
+    session,
+  },
+  { event: "ci-checks", commit: "abc1234def", failed: 1, session },
+  { event: "edit", session },
+  { event: "check", exit: 0, check: "npm test", session },
+];
+
+// Catches: commit keys with no project, so a fork and its upstream that share a commit dedupe each
+// other in the observe log, and the second project's evidence is never logged (Codex on PR 75).
+test("one commit in two projects is logged once for each project", () => {
+  const home = tmp();
+  const upstream = gitRepo();
+  const fork = gitRepo();
+  const text = [
+    ...caughtAndFixed("s1").map((l) => ({
+      ...l,
+      project: path.basename(upstream),
+    })),
+    ...caughtAndFixed("s2").map((l) => ({
+      ...l,
+      project: path.basename(fork),
+    })),
+  ]
+    .map(({ session, project, ...rest }, i) =>
+      JSON.stringify({
+        at: new Date(Date.now() - 1000 + i).toISOString(),
+        session,
+        project,
+        person: true,
+        stage: 0,
+        ...rest,
+      })
+    )
+    .join("\n");
+  write(path.join(outcomesDir(home), `${month()}.jsonl`), `${text}\n`);
+  stop(home, upstream);
+  stop(home, fork);
+  const triggers = ["escape", "threads-fixed", "checks-fixed"];
+  for (const repo of [upstream, fork]) {
+    assert.deepEqual(
+      triggerLines(home)
+        .filter((l) => l.project === path.basename(repo))
+        .map((l) => l.trigger),
+      triggers
+    );
+  }
+  assert.equal(new Set(triggerLines(home).map((l) => l.key)).size, 6);
+});

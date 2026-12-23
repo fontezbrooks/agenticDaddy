@@ -10,6 +10,7 @@
 // Each pair becomes one review-threads line, and each commit of a checks line one ci-checks line. Any
 // other line is skipped: only the commit, a hash of the login and the counts reach the ledger, never
 // the text of a review or the name of a check. A script never calls GitHub.
+import { endEditStretch } from "../../hooks/lib/checks.ts";
 import { writeSignal } from "../../hooks/lib/ledger.ts";
 import { context, stdin, UsageError, EXIT } from "./context.ts";
 
@@ -118,6 +119,10 @@ const threads = (_name: string, args: string[]): number => {
       failed,
     })
   );
+  // Feedback recorded: the fix after it starts a new stretch of edits (stage 7).
+  if (written.length + checks.length > 0) {
+    endEditStretch(ctx.session);
+  }
   const used =
     written.reduce((sum, pair) => sum + pair.lines, 0) +
     checks.reduce((sum, [, one]) => sum + one.lines, 0);
