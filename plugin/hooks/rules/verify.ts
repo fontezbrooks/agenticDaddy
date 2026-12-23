@@ -3,6 +3,8 @@
 // note is left for the record. It is true as well when the enhancer carried the turn on, and that
 // was no block of this rule: isCarriedOn says so. It runs no checks itself; that is the model's job.
 // In minimal it never blocks: it only writes the ledger line of a turn it would have sent back.
+// The checks it names: the person's in .agenticdaddy.json, then the check facts the person kept for
+// the project (RSI increment 4), then the session's. A facts memory nobody kept is not named.
 import { existsSync } from "node:fs";
 import path from "node:path";
 
@@ -10,7 +12,7 @@ import { isMinimal, isObserve } from "../lib/flags.ts";
 import { writeSignal } from "../lib/ledger.ts";
 import { maskCommand } from "../lib/mask.ts";
 import { at } from "../lib/read.ts";
-import { read, update, observe } from "../lib/state.ts";
+import { gitInfo, read, update, observe } from "../lib/state.ts";
 import type { RuleRun } from "../lib/types.ts";
 import { projectChecks } from "./edits.ts";
 
@@ -18,7 +20,22 @@ const MAX_FILES = 20;
 const STOP_NOTE = "verify: the turn stopped with unchecked edits";
 const DEFAULT_HINT = "the project's test, typecheck or lint command";
 
-const verify: RuleRun = (input, { env }) => {
+// The commands of the check facts the person kept for the project (bin/commands/proposal-facts.ts).
+// A memory no kept proposal wrote, or one that can't be read, names none: the other checks are
+// named all the same.
+const factChecks = async (cwd: unknown): Promise<string[]> => {
+  if (typeof cwd !== "string" || cwd === "") {
+    return [];
+  }
+  try {
+    const { keptFacts } = await import("../../bin/commands/proposal-facts.ts");
+    return await keptFacts(gitInfo(cwd)?.root ?? cwd);
+  } catch {
+    return [];
+  }
+};
+
+const verify: RuleRun = async (input, { env }) => {
   const session = at(input, "session_id");
   const state = read(session);
   const last = state.lastCheck;
@@ -63,6 +80,7 @@ const verify: RuleRun = (input, { env }) => {
     ...new Set(
       [
         ...projectChecks(at(input, "cwd")),
+        ...(await factChecks(at(input, "cwd"))),
         ...state.checks.map((c) => c.command),
       ].map(maskCommand)
     ),

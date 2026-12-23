@@ -57,7 +57,7 @@
     "loops": {
       "type": "string",
       "title": "Loops that may write proposals",
-      "description": "Comma-separated: facts, skill, lens. Empty, the default, means none: a loop only logs what it would have proposed, and so does every loop in the profile observe. No loop is built yet. AGENTICDADDY_LOOPS overrides it.",
+      "description": "Comma-separated: facts, skill, lens. Empty, the default, means none: a loop only logs what it would have proposed, and so does every loop in the profile observe. Only facts is built: it proposes a check worth keeping for the project, or the removal of one that never runs, and the proposal waits for /ad:proposal keep. AGENTICDADDY_LOOPS overrides it.",
       "default": ""
     }
   }

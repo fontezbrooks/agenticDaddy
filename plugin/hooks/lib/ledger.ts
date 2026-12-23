@@ -253,12 +253,19 @@ const ledgerLineOf = (text: string): LedgerLine | null => {
   };
 };
 
-const linesOf = (file: string): LedgerLine[] =>
+// A ledger line and its text as the file holds it: the gate finds a proposal's evidence by its text.
+export interface LedgerEntry {
+  readonly line: LedgerLine;
+  readonly text: string;
+}
+
+const entriesOf = (file: string): LedgerEntry[] =>
   readFileSync(file, "utf-8")
     .split("\n")
-    .flatMap((text) => {
+    .flatMap((raw) => {
+      const text = raw.trim();
       const line = ledgerLineOf(text);
-      return line ? [line] : [];
+      return line ? [{ line, text }] : [];
     });
 
 // The lines of the month files whose name passes `isWanted`, oldest month first. A line that is no
@@ -266,7 +273,7 @@ const linesOf = (file: string): LedgerLine[] =>
 const readMonths = (
   env: Env,
   isWanted: (name: string) => boolean
-): LedgerLine[] => {
+): LedgerEntry[] => {
   let dir: string;
   let names: string[];
   try {
@@ -277,19 +284,24 @@ const readMonths = (
   } catch {
     return [];
   }
-  return names.toSorted().flatMap((name) => linesOf(path.join(dir, name)));
+  return names.toSorted().flatMap((name) => entriesOf(path.join(dir, name)));
 };
 
 // Every line of every month file, oldest month first.
 export const readLedger = (env: Env = process.env): LedgerLine[] =>
-  readMonths(env, () => true);
+  readMonths(env, () => true).map((entry) => entry.line);
 
-// The lines of the month files from the month of `since` on: the triggers look back 30 days, and
-// a month file older than that is not opened.
-export const readLedgerSince = (
+// The lines and their text from the month of `since` on: a month file older than that is not opened.
+export const readEntriesSince = (
   since: number,
   env: Env = process.env
-): LedgerLine[] => {
+): LedgerEntry[] => {
   const first = `${new Date(since).toISOString().slice(0, 7)}.jsonl`;
   return readMonths(env, (name) => name >= first);
 };
+
+// The lines of the month files from the month of `since` on: the triggers look back 30 days.
+export const readLedgerSince = (
+  since: number,
+  env: Env = process.env
+): LedgerLine[] => readEntriesSince(since, env).map((entry) => entry.line);

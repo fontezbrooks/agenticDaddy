@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
+import type { Signal } from "../hooks/lib/ledger.ts";
 import { gitRepo, tmp, write } from "./helpers.ts";
 import { WRITING, factsFile, proposal } from "./proposal-run.ts";
 
@@ -165,18 +166,21 @@ test("readLedger reads every month file in order and skips what is no ledger lin
 // Catches: a line format the gate of increment 1 can't count (R5): it needs at and session.
 test("lines the writer wrote are evidence the gate counts", () => {
   const repo = gitRepo();
-  for (const session of ["s-a", "s-b", "s-c"]) {
-    writeSignal(
-      session,
-      repo,
-      { event: "check", exit: 0, check: "npm test" },
-      { HOME: home }
-    );
+  // The add rule of stage 4: a fail, an edit and a pass in one session, passes in three.
+  const signals: [string, Signal][] = [
+    ["s-a", { event: "check", exit: 1, check: "npm test" }],
+    ["s-a", { event: "edit" }],
+    ["s-a", { event: "check", exit: 0, check: "npm test" }],
+    ["s-b", { event: "check", exit: 0, check: "npm test" }],
+    ["s-c", { event: "check", exit: 0, check: "npm test" }],
+  ];
+  for (const [session, signal] of signals) {
+    writeSignal(session, repo, signal, { HOME: home });
   }
   const evidence = readFileSync(monthFile(home), "utf-8")
     .split("\n")
     .filter(Boolean);
-  assert.equal(evidence.length, 3);
+  assert.equal(evidence.length, 5);
   const at = { home, cwd: repo };
   const made = proposal(
     ["new"],
