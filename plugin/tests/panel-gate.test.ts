@@ -12,6 +12,7 @@ import type { Run } from "./helpers.ts";
 import {
   SHIPPED,
   copyPlanted,
+  editList,
   outputsFrom,
   writeNumbers,
 } from "./lens-gate-run.ts";
@@ -37,10 +38,12 @@ const filesUnder = (dir: string): string[] =>
     .map((e) => path.relative(dir, path.join(e.parentPath, e.name)))
     .toSorted();
 
-// Catches: the command counting, or exiting 0, while a shipped list of the roster is not approved.
-test("on the shipped lists it refuses with exit 1, counts nothing and writes nothing", () => {
+// Catches: the command counting, or exiting 0, while a list of the roster is not approved.
+test("with one list of the roster not approved it refuses with exit 1, counts nothing and writes nothing", () => {
+  const dir = copyPlanted(true);
+  editList(dir, "spec", "ledger.md", (l) => ({ ...l, approved: false }));
   const home = tmp("ad-home-");
-  const r = gate(home, ["architecture"], ownOnly(SHIPPED));
+  const r = gate(home, ["architecture", "--planted", dir], ownOnly(dir));
   assert.equal(r.status, 1, r.stderr);
   assert.equal(r.stdout, "");
   assert.match(
@@ -48,6 +51,20 @@ test("on the shipped lists it refuses with exit 1, counts nothing and writes not
     /^spec\/ledger\.md: its fault list is not approved by a person, so no fault on it counts\.\nNothing was counted\.\n$/u
   );
   assert.deepEqual(filesUnder(home), []);
+});
+
+// Catches: the shipped lists still refused after Fontez approved them all.
+test("on the shipped lists it counts, and with no numbers on record fails at the numbers", () => {
+  const r = gate(tmp("ad-home-"), ["architecture"], ownOnly(SHIPPED));
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(
+    r.stdout,
+    /^Total: own 3, clean 0, others 0, trap yes, unplaced 0$/mu
+  );
+  assert.match(
+    r.stderr,
+    /^Fail \(numbers\): no numbers of architecture are on record/u
+  );
 });
 
 // Catches: counts that are not printed, a pass that exits 1, or a pass that writes to the home.

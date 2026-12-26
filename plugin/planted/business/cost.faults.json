@@ -4,8 +4,8 @@
   "source": "docs/design/2026-12-20-rsi-design.md, section 3.10 and decision 3, and docs/learning.md",
   "draftedBy": "agent",
   "drafted": "2026-12-25",
-  "approved": false,
-  "approvedBy": "",
+  "approved": true,
+  "approvedBy": "Fontez (Todoist card 6jG79fwVPjXj9fXC, 2026-12-26)",
   "faults": [
     {
       "id": "cost-1",

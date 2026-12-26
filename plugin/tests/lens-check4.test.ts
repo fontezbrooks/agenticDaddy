@@ -12,27 +12,44 @@ import { SHIPPED, copyPlanted, editList } from "./lens-gate-run.ts";
 
 const ALL = [...ROSTERS.spec, ...ROSTERS.business];
 
-// Catches: an approval of a shipped list lost, or one given that Fontez did not give.
-test("of the shipped lists only spec/learning is approved", () => {
-  const approved: string[] = [];
+// The card on which Fontez approved each shipped list (answer A on each, 2026-12-26).
+const CARDS: Readonly<Record<string, string>> = {
+  "spec/learning.md": "6jG79fx7M456vp2C",
+  "spec/ledger.md": "6jG79fxGP84vQw6j",
+  "spec/prompts.md": "6jG79fxGqp3CVj2j",
+  "business/cost.md": "6jG79fwVPjXj9fXC",
+  "business/framework.md": "6jG79g3VCHj3C3pC",
+  "business/panel.md": "6jG79g2XM5VVWMgC",
+};
+
+// Catches: an approval of a shipped list lost, or one that names no card of Fontez's.
+test("every shipped list is approved, each by Fontez on its own card", () => {
+  const approvals: Record<string, string> = {};
   for (const roster of ["spec", "business"] as const) {
     const read = readRoster(roster, SHIPPED);
     assert.ok("lists" in read, roster);
     for (const list of read.lists.filter(isApproved)) {
-      approved.push(`${roster}/${list.document}`);
+      approvals[`${roster}/${list.document}`] = list.approvedBy;
     }
   }
-  assert.deepEqual(approved, ["spec/learning.md"]);
+  assert.deepEqual(
+    approvals,
+    Object.fromEntries(
+      Object.entries(CARDS).map(([document, card]) => [
+        document,
+        `Fontez (Todoist card ${card}, 2026-12-26)`,
+      ])
+    )
+  );
 });
 
-// Catches: check 4 passing a lens proposal while its roster's fault lists are not approved (R1).
-test("with the shipped lists, check 4 fails for every lens: the lists wait for approval", () => {
-  const waiting = { spec: 2, business: 3 };
+// Catches: check 4 passing a lens proposal on the shipped lists: the runs of a proposal are increment 8.
+test("with the shipped lists, check 4 fails for every lens: the runs of a proposal come in increment 8", () => {
   for (const lens of ALL) {
-    const roster = ROSTERS.spec.includes(lens) ? "spec" : "business";
-    assert.equal(
+    assert.match(
       lensBaselineProblem(lens, SHIPPED),
-      `the fault lists of the ${roster} roster are not all approved by a person, so no planted fault counts yet: ${waiting[roster]} of 3 wait for approval`
+      /come in increment 8/u,
+      lens
     );
   }
 });
