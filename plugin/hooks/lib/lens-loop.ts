@@ -218,6 +218,15 @@ export const probation = (
   now = Date.now()
 ): Probation => {
   const proposals = lensProposals(lens, env);
+  // a revert that stopped half way is finished first: revertKept resumes it
+  const stopped = proposals.find((p) => p.status === "reverting");
+  if (stopped) {
+    const why = "a revert of it stopped before it ended";
+    const text = lessonsNow(lens, env);
+    return text === stopped.after || text === stopped.before
+      ? { kind: "revert", proposal: stopped, why }
+      : { kind: "left", proposal: stopped, why };
+  }
   const since = versionSince(proposals);
   const proposal = proposals.find(
     (p) => p.status === "kept" && since > 0 && timeOf(p.kept) === since

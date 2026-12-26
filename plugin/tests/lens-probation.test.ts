@@ -216,6 +216,52 @@ test("lessons the person changed since the keep are left as they are", async () 
   assert.equal(statusOf(h), "kept");
 });
 
+// Catches: a revert that stopped after it saved `reverting` and is never finished, as its time moved
+// the version past the keep; or one finished over lessons the person wrote since.
+test("a revert that stopped half way is finished at the next act, and lessons changed since are left", async () => {
+  for (const lessons of [AFTER, BEFORE]) {
+    const h = kept("testing", NOT_PICKED);
+    write(h.lessons, lessons);
+    writeProposal(
+      {
+        ...h.proposal,
+        status: "reverting",
+        reverted: new Date().toISOString(),
+      },
+      { HOME: h.home }
+    );
+    const found = probation("testing", h.env);
+    assert.equal(found.kind, "revert");
+    assert.match(
+      found.kind === "revert" ? found.why : "",
+      /stopped before it ended/u
+    );
+    // oxlint-disable-next-line no-await-in-loop -- one at a time: each sets process.env
+    const acted = await act(h, "testing");
+    assert.equal(acted.did, "revert");
+    assert.equal(readFileSync(h.lessons, "utf-8"), BEFORE);
+    assert.equal(statusOf(h), "reverted");
+  }
+  const mine = kept("testing", NOT_PICKED);
+  write(mine.lessons, `${AFTER}- My own lesson.\n`);
+  writeProposal(
+    {
+      ...mine.proposal,
+      status: "reverting",
+      reverted: new Date().toISOString(),
+    },
+    { HOME: mine.home }
+  );
+  assert.equal(probation("testing", mine.env).kind, "left");
+  const left = await act(mine, "testing");
+  assert.notEqual(left.did, "revert");
+  assert.equal(
+    readFileSync(mine.lessons, "utf-8"),
+    `${AFTER}- My own lesson.\n`
+  );
+  assert.equal(statusOf(mine), "reverting");
+});
+
 // Catches: Architecture reverted because its findings are not welcome.
 test("architecture is not reverted by its pick rate alone", async () => {
   const h = kept("architecture", NOT_PICKED);
