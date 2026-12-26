@@ -4,8 +4,8 @@
   "source": "docs/expert-panel.md and docs/design/2026-12-20-rsi-design.md, section 5.3",
   "draftedBy": "agent",
   "drafted": "2026-12-25",
-  "approved": false,
-  "approvedBy": "",
+  "approved": true,
+  "approvedBy": "Fontez (Todoist card 6jG79g2XM5VVWMgC, 2026-12-26)",
   "faults": [
     {
       "id": "panel-1",

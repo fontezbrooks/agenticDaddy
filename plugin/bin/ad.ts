@@ -98,7 +98,7 @@ const COMMANDS: Readonly<Record<string, Command>> = {
   },
   panel: {
     summary:
-      "record | pick <path> <n>... | none | earlier <path> | gate <lens> [--planted <dir>]. Record a panel run from standard input after its quotes are checked, pass on the changes a person picked in other words, print what each lens found on a document before, or count a lens's findings on the planted documents against their approved fault lists and judge them (the lens gate). earlier always exits 0; gate exits 0 only for a pass and writes nothing.",
+      "record | pick <path> <n>... | none | earlier <path> | gate <lens> [--planted <dir>] | baseline <lens> | --all [--planted <dir>] [--out <dir>] [--cap <usd>]. Record a panel run from standard input after its quotes are checked, pass on the changes a person picked in other words, print what each lens found on a document before, count a lens's findings on the planted documents against their approved fault lists and judge them (the lens gate), or run a lens alone on its planted documents and keep its numbers as version 0 (paid, at most $1.50 a call of baseline, or --cap). earlier always exits 0; gate exits 0 only for a pass and writes nothing; baseline never writes over version 0 of the same planted documents.",
     file: "panel.ts",
   },
   threads: {

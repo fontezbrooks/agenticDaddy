@@ -69,7 +69,7 @@ export interface GateInput {
 // A name from outside, as it is printed: quoted and cut.
 const named = (text: string): string => JSON.stringify(text.slice(0, 80));
 
-const notApproved = (list: PlantedList): string =>
+export const notApproved = (list: PlantedList): string =>
   `${list.roster}/${list.document}: its fault list is not approved by a person, so no fault on it counts.`;
 
 const lineOf = (lines: readonly string[], quote: string): number =>
@@ -89,8 +89,9 @@ const countOn = (
   );
   let clean = 0;
   let unplaced = 0;
+  // A quote is judged without the spaces around it, here for the gate and the baseline alike.
   for (const { quote } of findings) {
-    const line = lineOf(list.lines, quote);
+    const line = lineOf(list.lines, quote.trim());
     if (line === 0) {
       unplaced += 1;
       continue;
@@ -124,7 +125,7 @@ export const countDocument = (
     ? { counts: countOn(list, lens, findings) }
     : { refused: notApproved(list) };
 
-const sum = (all: readonly Counts[]): Counts => ({
+export const sumCounts = (all: readonly Counts[]): Counts => ({
   own: all.reduce((n, c) => n + c.own, 0),
   clean: all.reduce((n, c) => n + c.clean, 0),
   others: all.reduce((n, c) => n + c.others, 0),
@@ -283,7 +284,7 @@ export const gateLens = (input: GateInput): GateResult => {
     }
     documents[list.document] = countOn(list, lens, quotes);
   }
-  const total = sum(Object.values(documents));
+  const total = sumCounts(Object.values(documents));
   // A finding is judged by its line, as `panel record` checks it: one that quotes no line of its
   // document could be a misquote of a clean passage or of another lens's fault, and is not judged.
   if (total.unplaced > 0) {
@@ -309,8 +310,9 @@ export const gateLens = (input: GateInput): GateResult => {
 
 // Check 4 of the proposal gate for a lens, as far as increment 7 goes (design 6, row 7): while one
 // fault list of the roster waits for a person, nothing on the planted documents counts; once all are
-// approved, the runs of the lens on them still wait for increment 8. Either way no lens proposal
-// passes, and nothing runs a lens. `dir` is for tests: the gate reads the shipped documents.
+// approved, the runs of the lens with its proposed lessons still wait for increment 8 (`ad.ts panel
+// baseline` records version 0 only). Either way no lens proposal passes, and check 4 runs no lens.
+// `dir` is for tests: the gate reads the shipped documents.
 export const lensBaselineProblem = (
   lens: string,
   dir: string = PLANTED_DIR
@@ -327,5 +329,5 @@ export const lensBaselineProblem = (
   if (waiting > 0) {
     return `the fault lists of the ${roster} roster are not all approved by a person, so no planted fault counts yet: ${waiting} of ${read.lists.length} wait for approval`;
   }
-  return `the lens runs on the planted documents of the ${roster} roster come in increment 8: nothing runs a lens yet, so no lens proposal passes check 4`;
+  return `the runs of a lens with proposed lessons on the planted documents of the ${roster} roster come in increment 8, so no lens proposal passes check 4`;
 };

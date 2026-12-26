@@ -4,8 +4,8 @@
   "source": "docs/design/2026-12-20-rsi-design.md, sections 3.3, 3.4 and 3.7",
   "draftedBy": "agent",
   "drafted": "2026-12-25",
-  "approved": false,
-  "approvedBy": "",
+  "approved": true,
+  "approvedBy": "Fontez (Todoist card 6jG79fxGP84vQw6j, 2026-12-26)",
   "faults": [
     {
       "id": "ledger-1",

@@ -6,7 +6,10 @@
 //   gate <lens> [--planted <dir>]
 //                   the lens gate (design 5.7): the lens's findings on the planted documents as JSON
 //                   on standard input, counted and judged. Exit 0 only for a pass. Writes nothing
-// No model is asked, and nothing in the repository or the document is changed.
+//   baseline <lens> | --all [--planted <dir>] [--out <dir>] [--cap <usd>]
+//                   version 0 of a lens's numbers (design 5.7, step 4), from paid runs of the lens
+//                   alone on its planted documents (lens-baseline.ts). The one subcommand that asks a model
+// Nothing in the repository or the document is changed.
 import path from "node:path";
 
 import {
@@ -29,6 +32,7 @@ import type { Draft, PanelRun } from "../../hooks/lib/panel.ts";
 import { isRecord } from "../../hooks/lib/read.ts";
 import { EXIT, refuse, stdin, UsageError } from "./context.ts";
 import type { ExitCode } from "./context.ts";
+import { BASELINE_USAGE, baseline } from "./lens-baseline.ts";
 import { gateLens } from "./lens-gate.ts";
 import type { Counts } from "./lens-gate.ts";
 
@@ -297,8 +301,11 @@ const panel = (_name: string, args: string[]): ExitCode => {
   if (sub === "gate") {
     return gate(rest);
   }
+  if (sub === "baseline") {
+    return baseline(rest);
+  }
   throw new UsageError(
-    `Usage: ad.ts panel record < run.json\n${PICK_USAGE}\n${GATE_USAGE}`
+    `Usage: ad.ts panel record < run.json\n${PICK_USAGE}\n${GATE_USAGE}\n${BASELINE_USAGE}`
   );
 };
 

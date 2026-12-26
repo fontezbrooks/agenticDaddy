@@ -4,8 +4,8 @@
   "source": "docs/prompt-enhancer.md and docs/plans/2026-12-15-prompt-enhancer.md",
   "draftedBy": "agent",
   "drafted": "2026-12-25",
-  "approved": false,
-  "approvedBy": "",
+  "approved": true,
+  "approvedBy": "Fontez (Todoist card 6jG79fxGqp3CVj2j, 2026-12-26)",
   "faults": [
     {
       "id": "prompts-1",

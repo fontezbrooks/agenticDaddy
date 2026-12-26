@@ -4,8 +4,8 @@
   "source": "docs/framework_profiles/README.md and docs/framework_profiles/usage-history.md",
   "draftedBy": "agent",
   "drafted": "2026-12-25",
-  "approved": false,
-  "approvedBy": "",
+  "approved": true,
+  "approvedBy": "Fontez (Todoist card 6jG79g3VCHj3C3pC, 2026-12-26)",
   "faults": [
     {
       "id": "framework-1",

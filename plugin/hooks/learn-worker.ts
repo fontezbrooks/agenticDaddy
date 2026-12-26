@@ -30,6 +30,7 @@ import type { FoundMemory, FoundSkill } from "./lib/learn-brief.ts";
 import { save } from "./lib/learn-save.ts";
 import type { Absorb } from "./lib/learn-save.ts";
 import {
+  learnModel,
   readLearn,
   writeLearn,
   lockPath,
@@ -146,8 +147,6 @@ const DIGEST = {
 } as const;
 // Paid runs that fail on one stretch before it is left alone.
 const MAX_TRIES = 2;
-const DEFAULT_MODEL = "sonnet";
-const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:[\]-]*$/u;
 const DIGITS = /^\d+$/u;
 const SUBTYPE = /^[a-z_]{1,40}$/u;
 // The transcript is written late, so the worker waits before it reads (hooks reference).
@@ -190,11 +189,7 @@ const digestSize = (): number => {
     : DIGEST.fallback;
 };
 
-const model = (): string => {
-  const name =
-    env.AGENTICDADDY_LEARN_MODEL ?? env.CLAUDE_PLUGIN_OPTION_LEARN_MODEL ?? "";
-  return MODEL_NAME.test(name) ? name : DEFAULT_MODEL;
-};
+const model = (): string => learnModel(env);
 
 // One run with no tools, no MCP servers and none of the person's settings. Measured in the
 // plan's spikes: without --setting-sources "" a run loads every plugin, rule file and skill

@@ -9,7 +9,7 @@ import type { GateResult } from "../bin/commands/lens-gate.ts";
 import { plantedHash, readRoster } from "../bin/commands/planted.ts";
 import { must, tmp } from "./helpers.ts";
 import {
-  SHIPPED,
+  listFiles,
   copyPlanted,
   editList,
   outputsFrom,
@@ -75,13 +75,29 @@ const failureOf = (result: GateResult): string => {
   return result.failure?.reason ?? "pass";
 };
 
+// A copy of the planted folder in which no list is approved, as every list shipped first.
+const unapproved = (): string => {
+  const dir = copyPlanted();
+  for (const roster of ["spec", "business"]) {
+    for (const name of listFiles(dir, roster)) {
+      editList(dir, roster, name.replace(".faults.json", ".md"), (l) => ({
+        ...l,
+        approved: false,
+        approvedBy: "",
+      }));
+    }
+  }
+  return dir;
+};
+
 // Catches: a gate that counts faults from lists nobody approved (R1).
-test("the gate refuses the shipped lists while they are not approved, and counts nothing", () => {
+test("the gate refuses lists nobody approved, and counts nothing", () => {
   const home = tmp("ad-home-");
+  const dir = unapproved();
   const result = gateLens({
     lens: "architecture",
-    outputs: ownOnly(SHIPPED),
-    dir: SHIPPED,
+    outputs: ownOnly(dir),
+    dir,
     env: { HOME: home },
   });
   assert.ok("refused" in result);
@@ -127,7 +143,7 @@ test("countDocument counts own faults once, clean findings, others' faults and u
 
 // Catches: countDocument used alone on a list nobody approved.
 test("countDocument refuses a list that is not approved", () => {
-  const list = listOf(SHIPPED, "spec", "ledger.md");
+  const list = listOf(unapproved(), "spec", "ledger.md");
   assert.deepEqual(countDocument(list, "architecture", []), {
     refused:
       "spec/ledger.md: its fault list is not approved by a person, so no fault on it counts.",
