@@ -7,18 +7,32 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { lensBaselineProblem } from "../bin/commands/lens-gate.ts";
-import { ROSTERS } from "../bin/commands/planted.ts";
+import { ROSTERS, isApproved, readRoster } from "../bin/commands/planted.ts";
 import { SHIPPED, copyPlanted, editList } from "./lens-gate-run.ts";
 
 const ALL = [...ROSTERS.spec, ...ROSTERS.business];
 
+// Catches: an approval of a shipped list lost, or one given that Fontez did not give.
+test("of the shipped lists only spec/learning is approved", () => {
+  const approved: string[] = [];
+  for (const roster of ["spec", "business"] as const) {
+    const read = readRoster(roster, SHIPPED);
+    assert.ok("lists" in read, roster);
+    for (const list of read.lists.filter(isApproved)) {
+      approved.push(`${roster}/${list.document}`);
+    }
+  }
+  assert.deepEqual(approved, ["spec/learning.md"]);
+});
+
 // Catches: check 4 passing a lens proposal while its roster's fault lists are not approved (R1).
 test("with the shipped lists, check 4 fails for every lens: the lists wait for approval", () => {
+  const waiting = { spec: 2, business: 3 };
   for (const lens of ALL) {
     const roster = ROSTERS.spec.includes(lens) ? "spec" : "business";
     assert.equal(
       lensBaselineProblem(lens, SHIPPED),
-      `the fault lists of the ${roster} roster are not all approved by a person, so no planted fault counts yet: 3 of 3 wait for approval`
+      `the fault lists of the ${roster} roster are not all approved by a person, so no planted fault counts yet: ${waiting[roster]} of 3 wait for approval`
     );
   }
 });

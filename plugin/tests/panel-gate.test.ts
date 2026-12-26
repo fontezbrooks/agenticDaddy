@@ -37,7 +37,7 @@ const filesUnder = (dir: string): string[] =>
     .map((e) => path.relative(dir, path.join(e.parentPath, e.name)))
     .toSorted();
 
-// Catches: the command counting, or exiting 0, on the shipped lists nobody approved.
+// Catches: the command counting, or exiting 0, while a shipped list of the roster is not approved.
 test("on the shipped lists it refuses with exit 1, counts nothing and writes nothing", () => {
   const home = tmp("ad-home-");
   const r = gate(home, ["architecture"], ownOnly(SHIPPED));
@@ -45,7 +45,7 @@ test("on the shipped lists it refuses with exit 1, counts nothing and writes not
   assert.equal(r.stdout, "");
   assert.match(
     r.stderr,
-    /^spec\/learning\.md: its fault list is not approved by a person, so no fault on it counts\.\nNothing was counted\.\n$/u
+    /^spec\/ledger\.md: its fault list is not approved by a person, so no fault on it counts\.\nNothing was counted\.\n$/u
   );
   assert.deepEqual(filesUnder(home), []);
 });
