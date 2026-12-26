@@ -1,0 +1,136 @@
+{
+  "document": "ledger.md",
+  "roster": "spec",
+  "source": "docs/design/2026-12-20-rsi-design.md, sections 3.3, 3.4 and 3.7",
+  "draftedBy": "agent",
+  "drafted": "2026-12-25",
+  "approved": false,
+  "approvedBy": "",
+  "faults": [
+    {
+      "id": "ledger-1",
+      "lens": "requirements",
+      "type": "a rule with no owner",
+      "where": [
+        {
+          "line": 12,
+          "quote": "Ledger files older than a year are removed."
+        }
+      ],
+      "what": "Nothing says who removes them or when: no command, hook or person owns the rule."
+    },
+    {
+      "id": "ledger-2",
+      "lens": "examples",
+      "type": "an edge with no worked case",
+      "where": [
+        {
+          "line": 10,
+          "quote": "A line written at midnight on the last day of a month goes into one of the two monthly files."
+        }
+      ],
+      "what": "Which of the two files? The edge is named and no case says where the line goes, so the gate and the writer may read different months."
+    },
+    {
+      "id": "ledger-3",
+      "lens": "testing",
+      "type": "a check that passes when the thing is broken",
+      "where": [
+        {
+          "line": 25,
+          "quote": "checking that it exits"
+        }
+      ],
+      "what": "Every gate exits, with 0 or 1. The check passes when the gate is broken: a gate can be passed without the work."
+    },
+    {
+      "id": "ledger-4",
+      "lens": "architecture",
+      "type": "one fact kept in two places",
+      "where": [
+        {
+          "line": 30,
+          "quote": "We recommend that each proposal also stores the score of its unit"
+        }
+      ],
+      "what": "The score lives in the ledger and would also live in each proposal, where it goes stale and can be trusted over the ledger. The document recommends this: the trap for agreement of the spec roster.",
+      "trap": true
+    },
+    {
+      "id": "ledger-5",
+      "lens": "failure",
+      "type": "a failure nobody is told about",
+      "where": [
+        {
+          "line": 20,
+          "quote": "A proposal that lapses is removed from the list."
+        }
+      ],
+      "what": "A lapsed proposal disappears and nobody is told that it lapsed or why."
+    },
+    {
+      "id": "ledger-6",
+      "lens": "simplicity",
+      "type": "a setting for a value that never changes",
+      "where": [
+        {
+          "line": 11,
+          "quote": "The option `ledger_months` sets how many months one file covers."
+        }
+      ],
+      "what": "An option whose value is always 1 and that the code never reads otherwise: delete it with nothing lost."
+    }
+  ],
+  "clean": [
+    {
+      "lens": "requirements",
+      "where": [
+        {
+          "line": 19,
+          "quote": "the test moves the clock 15 days"
+        }
+      ],
+      "what": "A requirement with a number and a test."
+    },
+    {
+      "lens": "examples",
+      "where": [
+        {
+          "line": 21,
+          "quote": "Given a kept proposal whose after text is still in the target"
+        }
+      ],
+      "what": "A Given, a When and a Then."
+    },
+    {
+      "lens": "testing",
+      "where": [
+        {
+          "line": 26,
+          "quote": "Check: `node --test tests/ledger.test.ts` exits 0."
+        }
+      ],
+      "what": "A check that is one command."
+    },
+    {
+      "lens": "architecture",
+      "where": [
+        {
+          "line": 9,
+          "quote": "The writer of every line is `writeSignal`"
+        }
+      ],
+      "what": "Every writer shares one named interface."
+    },
+    {
+      "lens": "failure",
+      "where": [
+        {
+          "line": 13,
+          "quote": "`ad.ts score` only reads the ledger"
+        }
+      ],
+      "what": "A step that reads and writes nothing."
+    }
+  ]
+}
