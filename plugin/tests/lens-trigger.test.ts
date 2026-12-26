@@ -3,12 +3,12 @@
 // loops not naming lens, it writes one observe line a lens and month, and nothing else: no model is
 // called and no proposal is written. The lenses of the business roster have no trigger.
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
 import { lensState } from "../hooks/lib/lens-loop.ts";
-import { PLUGIN, ad, snapshot, tmp, write } from "./helpers.ts";
+import { ad, snapshot, tmp, write } from "./helpers.ts";
 import {
   DUE,
   OBSERVE,
@@ -120,8 +120,8 @@ test("ad.ts panel loops prints the counts of each spec lens and writes nothing",
   assert.deepEqual(snapshot(agenticdaddy(home)), before);
 });
 
-// Catches: a kept lesson that no panel run reads (design 3.11), a broken lessons file that stops
-// the skill, or a non-zero exit that would replace the text of /ad:panel with an error.
+// Catches: a kept lesson the command does not print (design 3.11; skills.test.ts runs the line
+// /ad:panel injects), a broken lessons file that stops it, or a non-zero exit.
 test("ad.ts panel lessons prints the kept lessons for /ad:panel and always exits 0", () => {
   const home = tmp("ad-home-");
   const cwd = tmp("ad-cwd-");
@@ -149,9 +149,4 @@ test("ad.ts panel lessons prints the kept lessons for /ad:panel and always exits
   assert.match(r.stdout, /^- failure: its lessons\.md is not a lessons file/mu);
   assert.equal(r.stdout.includes("Not a spec lens"), false);
   assert.equal(ad(["panel", "lessons", "extra"], { home, cwd }).status, 0);
-  const skill = readFileSync(
-    path.join(PLUGIN, "skills", "panel", "SKILL.md"),
-    "utf-8"
-  );
-  assert.ok(skill.includes("!`ad.ts panel lessons`"));
 });
