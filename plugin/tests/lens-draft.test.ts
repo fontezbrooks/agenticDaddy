@@ -4,11 +4,12 @@
 // six lessons in 1,200 characters, and writes it as a proposal. Anything else writes nothing. A
 // stand-in answers for the model.
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
 import { draftProposal } from "../bin/commands/lens-draft.ts";
+import { writeProposal } from "../bin/commands/proposal-file.ts";
 import { tmp, write } from "./helpers.ts";
 import type { Vars } from "./helpers.ts";
 import {
@@ -21,6 +22,7 @@ import {
   learnLog,
   stubbed,
   withEnv,
+  writeBaseline,
   writeEvidence,
   writeFindings,
 } from "./lens-loop-run.ts";
@@ -45,6 +47,7 @@ const due = (stdout: string, lessons?: string, extra: Vars = {}): Drafting => {
   const { home, calls: callsFile, vars } = stubbed();
   writeFindings(home, LENS, DUE);
   writeEvidence(home, LENS, DUE);
+  writeBaseline(home, LENS);
   if (lessons !== undefined) {
     write(path.join(agenticdaddy(home), "panel", LENS, "lessons.md"), lessons);
   }
@@ -292,6 +295,50 @@ test("no call with a switch off, past the share, or before the lens is due", asy
   );
   assert.match(JSON.stringify(r), /not a lens of the spec roster/u);
   for (const d of [off, option, spent, early, business]) {
+    assert.deepEqual(calls(d.callsFile), []);
+  }
+});
+
+// Catches: a paid draft whose proposal can't pass check 3 or 4, or can't be written at all.
+test("no call when the proposal could not be used: no baseline, too little evidence, no room", async () => {
+  const bare = due(answer(ADD));
+  rmSync(path.join(agenticdaddy(bare.home), "panel", LENS, "numbers.json"));
+  assert.match(
+    JSON.stringify(await draft(bare)),
+    /check 4 can't pass yet: numbers: the numbers of the baseline of testing/u
+  );
+  const thin = due(answer(ADD));
+  writeEvidence(thin.home, LENS, { ...DUE, runs: 4 });
+  assert.match(
+    JSON.stringify(await draft(thin)),
+    /outcomes from 4 runs on 3 documents since its version: check 3 needs 5 on 3/u
+  );
+  const full = due(answer(ADD));
+  const created = new Date().toISOString();
+  for (const n of [1, 2, 3, 4, 5]) {
+    writeProposal(
+      {
+        id: `${created.slice(0, 10)}-skill-${n}`,
+        unit: "skill",
+        target: `learned-waiting-${n}`,
+        status: "proposed",
+        tries: 1,
+        created,
+        worktree: tmp("ad-cwd-"),
+        gate: "none",
+        approved: "",
+        kept: "",
+        reverted: "",
+        version: 0,
+        before: null,
+        after: "x",
+        evidence: [],
+      },
+      { HOME: full.home }
+    );
+  }
+  assert.match(JSON.stringify(await draft(full)), /five proposals wait/u);
+  for (const d of [bare, thin, full]) {
     assert.deepEqual(calls(d.callsFile), []);
   }
 });

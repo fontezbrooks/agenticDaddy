@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 
 import { actOnLens } from "../bin/commands/lens-act.ts";
 import { writeProposal } from "../bin/commands/proposal-file.ts";
@@ -33,6 +34,8 @@ import {
 import type { Spread } from "./lens-loop-run.ts";
 
 const DAY_MS = 86_400_000;
+const WORKER = path.join(import.meta.dirname, "..", "hooks", "lens-worker.ts");
+const SPAWN_LOG = path.join(import.meta.dirname, "fixtures", "spawn-log.ts");
 const BEFORE =
   "version: 1\n- Name the line a check can pass on while broken.\n";
 const AFTER = `${BEFORE.replace("version: 1", "version: 2")}- Quote the number that can't be measured.\n`;
@@ -206,8 +209,9 @@ test("lessons the person changed since the keep are left as they are", async () 
   const h = kept("testing", NOT_PICKED);
   const mine = `${AFTER}- My own lesson.\n`;
   write(h.lessons, mine);
+  assert.equal(probation("testing", h.env).kind, "left");
   const acted = await act(h, "testing");
-  assert.equal(acted.did, "left");
+  assert.notEqual(acted.did, "revert");
   assert.equal(readFileSync(h.lessons, "utf-8"), mine);
   assert.equal(statusOf(h), "kept");
 });
@@ -254,16 +258,30 @@ test("no proposal within 60 days of a revert, or 30 days of another proposal", a
   assert.deepEqual(calls(h.callsFile), []);
 });
 
-// Catches: a revert with a switch off, or one with no line in the observe log.
-test("with a switch off a failed probation is one observe line, and nothing is reverted", () => {
+// Catches: a revert with a switch off, one with no line in the observe log, or one never started
+// after the switches go on because its key was logged while they were off.
+test("with a switch off a failed probation is one observe line; switched on, a worker starts", () => {
   const h = kept("testing", NOT_PICKED, BEFORE, OBSERVE);
   const cwd = tmp("ad-cwd-");
-  stop(h.home, cwd, h.env);
-  stop(h.home, cwd, h.env);
+  const spawns = path.join(tmp("ad-spawns-"), "spawns.jsonl");
+  const logged = {
+    NODE_OPTIONS: `--import=${pathToFileURL(SPAWN_LOG).href}`,
+    SPAWN_LOG: spawns,
+  };
+  stop(h.home, cwd, { ...h.env, ...logged });
+  stop(h.home, cwd, { ...h.env, ...logged });
   const lines = lensObserved(h.home).filter((l) => l.would === "revert");
+  const month = new Date().toISOString().slice(0, 7);
   assert.equal(lines.length, 1);
-  assert.equal(lines[0]?.key, `lens-revert:${h.proposal.id}`);
+  assert.equal(lines[0]?.key, `lens-revert:${h.proposal.id}:${month}`);
   assert.equal(lines[0]?.started, false);
   assert.equal(readFileSync(h.lessons, "utf-8"), AFTER);
   assert.equal(statusOf(h), "kept");
+  assert.deepEqual(jsonLines(spawns), []);
+  // the worker would revert for real: its start is what counts here, so the stand-in fails
+  stop(h.home, cwd, { ...h.env, ...logged, ...WRITING, STUB_EXIT: "1" });
+  const started = jsonLines(spawns).filter(
+    (l) => Array.isArray(l.args) && l.args[0] === WORKER
+  );
+  assert.equal(started.length, 1);
 });

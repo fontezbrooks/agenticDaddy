@@ -344,6 +344,21 @@ export const tryLessons = (
   }
 };
 
+// Why check 4 can't pass for the lens now, before anything is paid: its baseline numbers on the
+// planted set are not on record. The draft asks this before its paid run.
+export const numbersProblem = (
+  lens: string,
+  env: Env = process.env,
+  dir: string = PLANTED_DIR
+): string => {
+  const read = readRoster("spec", dir);
+  if ("problems" in read) {
+    return read.problems.join(" ");
+  }
+  const versions = readVersions(lens, plantedHash(read.lists), env);
+  return typeof versions === "string" ? versions : "";
+};
+
 // Check 4 of the proposal gate for a lens proposal: why it fails, or "".
 export const lensCheckProblem = (p: Proposal, env: Env = process.env): string =>
   tryLessons(p.target, p.after, p.before, env).problem;

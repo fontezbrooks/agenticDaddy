@@ -89,7 +89,7 @@ const lensEntry = (
       unit: `lens:${lens}`,
       proposal: found.proposal.id,
       why: found.why,
-      key: `lens-revert:${found.proposal.id}`,
+      key: `lens-revert:${found.proposal.id}:${new Date(now).toISOString().slice(0, 7)}`,
     };
   }
   const state = loop.lensState(lens, env, now);
@@ -132,9 +132,11 @@ const lensLoops = async (
   const lenses: string[] = [];
   for (const lens of loop.SPEC_LENSES) {
     const entry = lensEntry(loop, lens, env, now);
-    if (entry && !logged.has(String(entry.key))) {
-      logged.add(String(entry.key));
-      observe({ rule: RULE, ...entry, started: isWriting }, env);
+    // a key seen with a switch off still starts the worker once the switches are on
+    const key = `${String(entry?.key)}${isWriting ? ":start" : ""}`;
+    if (entry && !logged.has(key)) {
+      logged.add(key);
+      observe({ rule: RULE, ...entry, key, started: isWriting }, env);
       lenses.push(lens);
     }
   }

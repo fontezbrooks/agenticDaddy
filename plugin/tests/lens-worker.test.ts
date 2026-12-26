@@ -26,6 +26,7 @@ import {
   stop,
   stubbed,
   withEnv,
+  writeBaseline,
   writeEvidence,
   writeFindings,
 } from "./lens-loop-run.ts";
@@ -52,6 +53,7 @@ const due = (extra: Vars = {}): Due => {
   const { home, calls: callsFile, vars } = stubbed();
   writeFindings(home, LENS, DUE);
   writeEvidence(home, LENS, DUE);
+  writeBaseline(home, LENS);
   const spawns = path.join(tmp("ad-spawns-"), "spawns.jsonl");
   return {
     home,
@@ -165,9 +167,9 @@ test("the worker drafts and gates one proposal, closed with no rewrite on a fail
   assert.match(text, /^target: testing$/mu);
   assert.match(text, /^status: failed$/mu);
   assert.match(text, /^tries: 2$/mu);
-  // the baseline of the lens is not on record, so check 4 fails before a paid run
-  assert.match(text, /^gate: baseline: .*not on record/mu);
-  assert.equal(calls(d.callsFile).length, 1);
+  // the stand-in answers the lens run of check 4 with the draft's shape: no findings, so it fails
+  assert.match(text, /^gate: baseline: a lens run failed on learning\.md/mu);
+  assert.equal(calls(d.callsFile).length, 2);
   const line = observeLines(d.home).find((l) => l.rule === "lens-loop");
   assert.equal(line?.did, "propose");
   assert.equal(line?.passed, false);
@@ -190,5 +192,6 @@ test("a lens that is not due gets no draft", async () => {
   const second = await withEnv(d.env, () => actOnLens(LENS, ctx));
   assert.equal(second.did, "nothing");
   assert.match(String(second.why), /proposal in the last 30 days/u);
-  assert.equal(calls(d.callsFile).length, 1);
+  // the draft and the one lens run of check 4 that failed: nothing more
+  assert.equal(calls(d.callsFile).length, 2);
 });

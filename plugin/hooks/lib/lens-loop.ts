@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { ROSTERS } from "../../bin/commands/planted.ts";
 // The loop of one lens (RSI design 5.7), its counts and its trigger. Only the six lenses of the spec
 // roster have one; the business roster keeps the record only (decision 10). A lens is due when 20 of
@@ -10,6 +13,7 @@ import type { Proposal } from "../../bin/commands/proposal-file.ts";
 import type { Env } from "./flags.ts";
 import { lensFindings } from "./panel-outcome.ts";
 import type { FindingSummary } from "./panel-outcome.ts";
+import { root } from "./state.ts";
 
 // the name of the loop in the option loops, and in the learning log
 export const LOOP = "lens";
@@ -188,11 +192,24 @@ export type Probation =
       readonly count: number;
     }
   | { readonly kind: "kept"; readonly proposal: Proposal }
+  // it failed, but the person changed the lessons since the keep: theirs now, and left alone
+  | { readonly kind: "left"; readonly proposal: Proposal; readonly why: string }
   | {
       readonly kind: "revert";
       readonly proposal: Proposal;
       readonly why: string;
     };
+
+const lessonsNow = (lens: string, env: Env): string | null => {
+  try {
+    return readFileSync(
+      path.join(root(env), "panel", lens, "lessons.md"),
+      "utf-8"
+    );
+  } catch {
+    return null;
+  }
+};
 
 // The kept proposal that made the current version, and what its probation says. Counting only.
 export const probation = (
@@ -222,5 +239,10 @@ export const probation = (
     before.length > 0
       ? revertReason(lens, measuresOf(after), measuresOf(before))
       : "";
-  return why ? { kind: "revert", proposal, why } : { kind: "kept", proposal };
+  if (!why) {
+    return { kind: "kept", proposal };
+  }
+  return lessonsNow(lens, env) === proposal.after
+    ? { kind: "revert", proposal, why }
+    : { kind: "left", proposal, why };
 };

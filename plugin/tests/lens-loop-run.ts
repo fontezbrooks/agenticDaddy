@@ -6,8 +6,10 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import { plantedHash, readRoster } from "../bin/commands/planted.ts";
 import { SESSION, dispatch, fixture, tmp, write } from "./helpers.ts";
 import type { Vars } from "./helpers.ts";
+import { SHIPPED, writeNumbers } from "./lens-gate-run.ts";
 
 const stopEvent = fixture("Stop/stop.json");
 const DAY_MS = 86_400_000;
@@ -201,4 +203,14 @@ export const withEnv = async <T>(
       }
     }
   }
+};
+
+// The baseline of a lens on record for the shipped planted set: what check 4 compares against, and
+// what a draft asks for before it pays.
+export const writeBaseline = (home: string, lens: string): void => {
+  const spec = readRoster("spec", SHIPPED);
+  assert.ok("lists" in spec);
+  writeNumbers(home, lens, plantedHash(spec.lists), {
+    "0": { own: 2, clean: 0, others: 0, trap: true },
+  });
 };

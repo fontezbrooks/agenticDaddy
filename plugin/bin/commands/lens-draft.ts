@@ -11,6 +11,7 @@ import type { Env } from "../../hooks/lib/flags.ts";
 import { readEntriesSince } from "../../hooks/lib/ledger.ts";
 import {
   LOOP,
+  RULE,
   SPEC_LENSES,
   knownSince,
   lensState,
@@ -18,7 +19,9 @@ import {
 import { mask } from "../../hooks/lib/mask.ts";
 import type { FindingSummary } from "../../hooks/lib/panel-outcome.ts";
 import { isRecord } from "../../hooks/lib/read.ts";
+import { numbersProblem } from "./lens-check.ts";
 import { endLensRun, holdLensRun } from "./lens-cost.ts";
+import { plantedProblem } from "./lens-gate.ts";
 import {
   LIMITS,
   lessonsText,
@@ -28,6 +31,7 @@ import {
 import type { Lessons } from "./lens-lessons.ts";
 import { callClaude, charterOf } from "./lens-run.ts";
 import type { Charter } from "./lens-run.ts";
+import { MAX_OPEN, allProposals, isOpen } from "./proposal-file.ts";
 import { readTarget } from "./proposal-target.ts";
 import { proposeDraft } from "./proposal-write.ts";
 
@@ -288,6 +292,29 @@ const ready = async (
     : { charter, lessons, source };
 };
 
+// What makes a proposal useless before the draft is paid for: no room for it, a check 3 that can't
+// pass on the ledger, or a check 4 with no baseline numbers to compare against.
+const beforePaying = (lens: string, since: number, env: Env): string => {
+  if (allProposals(env).filter(isOpen).length >= MAX_OPEN) {
+    return "five proposals wait for the person, the most that may wait";
+  }
+  const lines = readEntriesSince(since + 1, env)
+    .map(({ line }) => line)
+    .filter(
+      (line) =>
+        line.event === "lens-outcome" &&
+        line.lens === lens &&
+        Date.parse(line.at) > since
+    );
+  const runs = new Set(lines.map((line) => line.run)).size;
+  const documents = new Set(lines.map((line) => line.document)).size;
+  if (runs < RULE.runs || documents < RULE.documents) {
+    return `its ledger holds outcomes from ${runs} runs on ${documents} documents since its version: check 3 needs ${RULE.runs} on ${RULE.documents}`;
+  }
+  const numbers = plantedProblem(lens) || numbersProblem(lens, env);
+  return numbers ? `check 4 can't pass yet: ${numbers}` : "";
+};
+
 // Drafts, then writes, one proposal for the lens. Its id and the findings it names, or why not.
 export const draftProposal = async (
   lens: string,
@@ -301,6 +328,10 @@ export const draftProposal = async (
   const state = lensState(lens, ctx.env, now);
   if (!state.isDue) {
     return { refused: `${lens} is not due: ${state.why}` };
+  }
+  const useless = beforePaying(lens, state.since, ctx.env);
+  if (useless) {
+    return { refused: useless };
   }
   const shown = knownSince(lens, state.since, ctx.env, now).slice(-SHOWN);
   const asked = ask(lens, base.charter, base.lessons, shown, ctx);

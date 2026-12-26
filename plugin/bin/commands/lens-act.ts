@@ -64,7 +64,11 @@ export const actOnLens = async (
   const now = ctx.now ?? Date.now();
   const found = probation(lens, ctx.env, now);
   if (found.kind === "revert") {
-    return revertLens(lens, found, ctx);
+    const reverted = await revertLens(lens, found, ctx);
+    // a revert refused because the lessons changed meanwhile leaves the lens to its trigger
+    if (reverted.did === "revert") {
+      return reverted;
+    }
   }
   const state = lensState(lens, ctx.env, now);
   if (!state.isDue) {
