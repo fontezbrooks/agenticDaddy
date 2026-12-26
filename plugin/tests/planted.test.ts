@@ -301,6 +301,11 @@ test("a list whose fields are missing or of the wrong kind is a problem", () => 
       "ledger-1: it has no type or no what",
     ],
     [
+      "id",
+      (l) => withFault(l, "ledger-1", (f) => ({ ...f, id: "" })),
+      "a fault with no id: it has no id",
+    ],
+    [
       "clean what",
       (l) => ({ ...l, clean: l.clean.map((c) => ({ ...c, what: "" })) }),
       "a clean passage: it has no what",

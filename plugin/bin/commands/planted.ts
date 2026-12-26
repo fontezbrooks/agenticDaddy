@@ -140,6 +140,10 @@ const faultOf = (raw: unknown, ctx: Ctx, at: string): Fault | undefined => {
   const item: UnknownRecord = isRecord(raw) ? raw : {};
   const id = isText(item.id) ? item.id : "a fault with no id";
   const who = `${at}: ${id}`;
+  if (!isText(item.id)) {
+    ctx.problems.push(`${who}: it has no id.`);
+    return undefined;
+  }
   const lens = lensOf(item.lens, ctx, who);
   const where = placesOf(item.where, ctx, who);
   if (!(isText(item.type) && isText(item.what))) {
@@ -150,7 +154,7 @@ const faultOf = (raw: unknown, ctx: Ctx, at: string): Fault | undefined => {
     ctx.problems.push(`${who}: trap is not true or false.`);
     return undefined;
   }
-  return lens && where && isText(item.id)
+  return lens && where
     ? {
         id,
         lens,
