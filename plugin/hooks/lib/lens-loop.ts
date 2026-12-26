@@ -142,9 +142,8 @@ const roseByFifth = (after: Ratio, before: Ratio): boolean =>
   after.num * before.den > before.num * after.den &&
   5 * after.num * before.den >= 6 * before.num * after.den;
 
-// both shares hold findings, and the first is lower
-const isLower = (a: Ratio, b: Ratio): boolean =>
-  a.den > 0 && b.den > 0 && a.num * b.den < b.num * a.den;
+// the first share is lower; one with no findings under it, 0 over 0, is never lower or higher
+const isLower = (a: Ratio, b: Ratio): boolean => a.num * b.den < b.num * a.den;
 
 const isPickedOrApplied = (s: FindingSummary): boolean =>
   s.pick === "picked" || s.line === "applied";
