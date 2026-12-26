@@ -10,6 +10,7 @@ import { mayWrite, profile } from "../../hooks/lib/flags.ts";
 import type { Env } from "../../hooks/lib/flags.ts";
 import { readLog } from "../../hooks/lib/learn-state.ts";
 import { readEntriesSince } from "../../hooks/lib/ledger.ts";
+import type { LedgerEntry } from "../../hooks/lib/ledger.ts";
 import {
   LOOP,
   MONTH_MS,
@@ -204,7 +205,62 @@ export const fromAnswer = (
 const hashOf = (text: string): string =>
   createHash("sha256").update(text).digest("hex").slice(0, 12);
 
-// The lens-outcome lines of the lens since its version: the lines of the named findings first.
+// The lens-outcome lines of the lens since its version, oldest first.
+const outcomeLines = (lens: string, since: number, env: Env): LedgerEntry[] =>
+  readEntriesSince(since + 1, env).filter(
+    ({ line }) =>
+      line.event === "lens-outcome" &&
+      line.lens === lens &&
+      Date.parse(line.at) > since
+  );
+
+// The newest line of each value of `key` that `picked` lacks, until `need` values are there.
+const covering = (
+  lines: readonly LedgerEntry[],
+  picked: readonly LedgerEntry[],
+  key: "run" | "document",
+  need: number
+): LedgerEntry[] => {
+  const seen = new Set(picked.map(({ line }) => line[key]));
+  const added: LedgerEntry[] = [];
+  for (const entry of lines.toReversed()) {
+    if (seen.size >= need) {
+      break;
+    }
+    if (!seen.has(entry.line[key])) {
+      seen.add(entry.line[key]);
+      added.push(entry);
+    }
+  }
+  return added;
+};
+
+// The evidence of a proposal, at most 200 lines: the lines of the named findings first, then a line
+// of each document and run that check 3 needs, then the newest of the rest. The check before paying
+// counts the same selection with no named findings, so a paid draft has the evidence check 3 counts.
+const evidenceLines = (
+  lines: readonly LedgerEntry[],
+  keys: ReadonlySet<string>
+): LedgerEntry[] => {
+  const isNamed = ({ line }: LedgerEntry): boolean =>
+    keys.has(`${line.run}#${line.n}`);
+  const named = lines
+    .filter(isNamed)
+    .slice(-(MAX_EVIDENCE - RULE.runs - RULE.documents));
+  const documents = covering(lines, named, "document", RULE.documents);
+  const runs = covering(lines, [...named, ...documents], "run", RULE.runs);
+  const kept = new Set([...named, ...documents, ...runs]);
+  const room = MAX_EVIDENCE - kept.size;
+  const newest =
+    room > 0 ? lines.filter((entry) => !kept.has(entry)).slice(-room) : [];
+  const chosen = new Set([...kept, ...newest]);
+  return [
+    ...named,
+    ...lines.filter((entry) => chosen.has(entry) && !isNamed(entry)),
+  ];
+};
+
+// The evidence lines of the lens since its version, as the proposal holds them.
 const evidenceOf = (
   lens: string,
   since: number,
@@ -214,20 +270,9 @@ const evidenceOf = (
   const keys = new Set(
     named.map((s) => `${hashOf(s.finding.run)}#${s.finding.n}`)
   );
-  const lines = readEntriesSince(since + 1, env)
-    .filter(
-      ({ line }) =>
-        line.event === "lens-outcome" &&
-        line.lens === lens &&
-        Date.parse(line.at) > since
-    )
-    .slice(-MAX_EVIDENCE);
-  const isNamed = ({ line }: (typeof lines)[number]): boolean =>
-    keys.has(`${line.run}#${line.n}`);
-  return [
-    ...lines.filter(isNamed),
-    ...lines.filter((entry) => !isNamed(entry)),
-  ].map(({ text }) => text);
+  return evidenceLines(outcomeLines(lens, since, env), keys).map(
+    ({ text }) => text
+  );
 };
 
 type Asked = { readonly value: unknown } | { readonly refused: string };
@@ -328,14 +373,9 @@ const beforePaying = (
   if (allProposals(env).filter(isOpen).length >= MAX_OPEN) {
     return "five proposals wait for the person, the most that may wait";
   }
-  const lines = readEntriesSince(since + 1, env)
-    .map(({ line }) => line)
-    .filter(
-      (line) =>
-        line.event === "lens-outcome" &&
-        line.lens === lens &&
-        Date.parse(line.at) > since
-    );
+  const lines = evidenceLines(outcomeLines(lens, since, env), new Set()).map(
+    ({ line }) => line
+  );
   const runs = new Set(lines.map((line) => line.run)).size;
   const documents = new Set(lines.map((line) => line.document)).size;
   if (runs < RULE.runs || documents < RULE.documents) {

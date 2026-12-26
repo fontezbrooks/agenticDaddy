@@ -4,12 +4,19 @@
 // six lessons in 1,200 characters, and writes it as a proposal. Anything else writes nothing. A
 // stand-in answers for the model.
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
 import { draftProposal } from "../bin/commands/lens-draft.ts";
-import { writeProposal } from "../bin/commands/proposal-file.ts";
+import { parse, writeProposal } from "../bin/commands/proposal-file.ts";
+import { runChecks } from "../bin/commands/proposal-gate.ts";
 import { tmp, write } from "./helpers.ts";
 import type { Vars } from "./helpers.ts";
 import {
@@ -120,6 +127,53 @@ test("an added lesson becomes a proposal one version up, with its evidence named
   assert.ok(
     !existsSync(path.join(agenticdaddy(d.home), "panel", LENS, "lessons.md"))
   );
+});
+
+// 220 outcome lines newer than every other, all of one run on one document.
+const crowd = (d: Drafting): void => {
+  const month = new Date().toISOString().slice(0, 7);
+  const start = Date.now() - 600_000;
+  const lines = Array.from({ length: 220 }, (_, i) =>
+    JSON.stringify({
+      at: new Date(start + i * 1000).toISOString(),
+      session: "test-session-1",
+      project: "p",
+      person: true,
+      stage: 8,
+      event: "lens-outcome",
+      unit: "lens",
+      lens: LENS,
+      run: "one-run",
+      document: "one-document",
+      n: 1000 + i,
+      outcome: "picked",
+    })
+  );
+  appendFileSync(
+    path.join(agenticdaddy(d.home), "outcomes", `${month}.jsonl`),
+    `${lines.join("\n")}\n`
+  );
+};
+
+// Catches: evidence cut to the newest 200 lines, which can drop the runs, the documents and the
+// named findings that check 3 needs, after the draft was paid for.
+test("past 200 outcome lines the evidence keeps five runs on three documents and the named findings", async () => {
+  const d = due(answer(ADD));
+  crowd(d);
+  const result = await draft(d);
+  assert.ok("id" in result, JSON.stringify(result));
+  const evidence = evidenceOf(proposalText(d.home, result.id));
+  assert.ok(evidence.length <= 200, String(evidence.length));
+  assert.deepEqual(
+    evidence.slice(0, 3).map((l) => l.n),
+    [1, 2, 3]
+  );
+  assert.ok(new Set(evidence.map((l) => l.run)).size >= 5);
+  assert.ok(new Set(evidence.map((l) => l.document)).size >= 3);
+  const p = parse(proposalText(d.home, result.id));
+  assert.ok(p);
+  assert.equal(await runChecks(p, ["evidence"], d.env), null);
+  assert.equal(calls(d.callsFile).length, 1);
 });
 
 // Catches: a draft run without the lean flags, or findings outside the marked block.
