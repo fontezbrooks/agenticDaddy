@@ -11,6 +11,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import type { Env } from "./flags.ts";
+import { writeSignal } from "./ledger.ts";
 import {
   appendLines,
   documentPath,
@@ -135,6 +136,16 @@ const summarize = (
   };
 };
 
+// Every finding of one lens, oldest first, with what became of it.
+export const lensFindings = (
+  lens: string,
+  env: Env = process.env,
+  now = Date.now()
+): FindingSummary[] => {
+  const file = readLens(lens, env);
+  return file.findings.map((f) => summarize(file, f, now));
+};
+
 // Every finding on the document, lens by lens in roster order, oldest first, with what became of it.
 export const findingsOn = (
   document: string,
@@ -156,6 +167,34 @@ const readText = (file: string): string | undefined => {
   }
 };
 
+// Appends outcome lines to a lens's findings file, and for each one ledger line of `session`: the
+// evidence a lens loop rests on (design 3.5 check 3, 5.7). With no session the ledger gets none.
+const appendOutcomes = (
+  lens: string,
+  document: string,
+  lines: readonly OutcomeLine[],
+  env: Env,
+  session: unknown
+): void => {
+  appendLines(lens, lines, env);
+  for (const line of lines) {
+    writeSignal(
+      session,
+      path.dirname(document),
+      {
+        event: "lens-outcome",
+        unit: "lens",
+        lens,
+        run: line.run,
+        document,
+        n: line.n,
+        outcome: line.outcome,
+      },
+      env
+    );
+  }
+};
+
 const outcomeLine = (
   run: string,
   n: number,
@@ -172,7 +211,8 @@ const outcomeLine = (
 // there, and applied when it is gone. A line is written only when that differs from the last one.
 export const judgeDocument = (
   document: string,
-  env: Env = process.env
+  env: Env = process.env,
+  session?: unknown
 ): void => {
   const text = readText(document);
   if (text === undefined) {
@@ -191,7 +231,7 @@ export const judgeDocument = (
       const state: LineState = lines.has(f.lineHash) ? "left" : "applied";
       return last === state ? [] : [outcomeLine(f.run, f.n, state)];
     });
-    appendLines(lens, changed, env);
+    appendOutcomes(lens, document, changed, env, session);
   }
 };
 
@@ -252,7 +292,8 @@ export const recordPick = (
   document: string,
   pick: readonly number[] | "none",
   how: "picked" | "passed-on",
-  env: Env = process.env
+  env: Env = process.env,
+  session?: unknown
 ): PickResult => {
   const run = newestRun(document, env);
   if (run === undefined) {
@@ -269,14 +310,16 @@ export const recordPick = (
     run.changes.filter((c) => named.includes(c.n)).flatMap((c) => c.findings)
   );
   for (const lens of LENSES) {
-    appendLines(
+    appendOutcomes(
       lens,
+      document,
       run.rows
         .filter((r) => r.lens === lens)
         .map((r) =>
           outcomeLine(run.id, r.n, chosen.has(r.n) ? how : "not-picked")
         ),
-      env
+      env,
+      session
     );
   }
   return { run: run.id, findings: [...chosen].toSorted((a, b) => a - b) };
@@ -287,7 +330,8 @@ export const recordPick = (
 export const recordTypedPick = (
   args: string,
   cwd: string,
-  env: Env = process.env
+  env: Env = process.env,
+  session?: unknown
 ): void => {
   const pick = parsePick(args);
   const found = args.match(FIRST_PATH)?.groups;
@@ -301,7 +345,7 @@ export const recordTypedPick = (
   }
   const document = documentPath(word, cwd);
   if (document !== undefined) {
-    recordPick(document, pick, "picked", env);
+    recordPick(document, pick, "picked", env, session);
   }
 };
 

@@ -26,7 +26,12 @@ import type { Proposal } from "./proposal-file.ts";
 import { runChecks } from "./proposal-gate.ts";
 import type { CheckName } from "./proposal-gate.ts";
 import { readTarget, sameTarget, writeTarget } from "./proposal-target.ts";
-import { gateProposal, proposeDraft } from "./proposal-write.ts";
+import {
+  gateProposal,
+  isInTarget,
+  proposeDraft,
+  revertKept,
+} from "./proposal-write.ts";
 import type { Draft } from "./proposal-write.ts";
 
 const USAGE =
@@ -269,10 +274,6 @@ const reject = async (ctx: CommandContext): Promise<number> => {
   return EXIT.ok;
 };
 
-// Kept, or on its way out of the target: a revert that stopped may leave either.
-const isInTarget = (p: Proposal): boolean =>
-  p.status === "kept" || p.status === "reverting";
-
 const revert = async (ctx: CommandContext): Promise<number> => {
   const id = idOf(ctx);
   const untyped = notTyped(ctx, "revert", id);
@@ -285,31 +286,10 @@ const revert = async (ctx: CommandContext): Promise<number> => {
       `${p ? `Proposal ${id} is ${p.status}` : `No proposal ${id}`}: only a kept proposal is reverted. Nothing changed.`
     );
   }
-  // A revert stopped after `reverting`: its target may hold before already, and is not written twice.
-  const now = await readTarget(p);
-  const isRestored = p.status === "reverting" && now === p.before;
-  if (!isRestored && now !== p.after) {
-    const newer = allProposals().find(
-      (o) => sameTarget(o, p) && isInTarget(o) && o.kept > p.kept
-    );
-    return refuse(
-      `${p.target} no longer holds what ${id} wrote: a newer change lies on top.${newer ? ` Revert ${newer.id} first.` : ""} Nothing changed.`
-    );
+  const undone = await revertKept(p);
+  if ("refused" in undone) {
+    return refuse(undone.refused);
   }
-  // Saved before the target changes, with the time versionTime() counts from while it waits.
-  const reverting: Proposal =
-    p.status === "reverting"
-      ? p
-      : { ...p, status: "reverting", reverted: new Date().toISOString() };
-  writeProposal(reverting);
-  if (!isRestored) {
-    await writeTarget(p, p.before);
-  }
-  writeProposal({
-    ...reverting,
-    status: "reverted",
-    reverted: new Date().toISOString(),
-  });
   logged(ctx, "proposal-reverted", p);
   console.log(
     `Reverted: ${id}. ${p.target} holds again what it held before${p.before === null ? ": nothing, so it is gone" : ""}.`

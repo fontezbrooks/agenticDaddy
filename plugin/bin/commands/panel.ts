@@ -9,6 +9,8 @@
 //   baseline <lens> | --all [--planted <dir>] [--out <dir>] [--cap <usd>]
 //                   version 0 of a lens's numbers (design 5.7, step 4), from paid runs of the lens
 //                   alone on its planted documents (lens-baseline.ts). The one subcommand that asks a model
+//   loops           where the loop of each spec lens stands (lens-loops.ts). Writes nothing
+//   lessons         the kept lessons of the spec lenses, for /ad:panel (lens-loops.ts). Exits 0
 // Nothing in the repository or the document is changed.
 import path from "node:path";
 
@@ -30,11 +32,13 @@ import {
 } from "../../hooks/lib/panel.ts";
 import type { Draft, PanelRun } from "../../hooks/lib/panel.ts";
 import { isRecord } from "../../hooks/lib/read.ts";
+import { currentSessionId } from "../../hooks/lib/state.ts";
 import { EXIT, refuse, stdin, UsageError } from "./context.ts";
 import type { ExitCode } from "./context.ts";
 import { BASELINE_USAGE, baseline } from "./lens-baseline.ts";
 import { gateLens } from "./lens-gate.ts";
 import type { Counts } from "./lens-gate.ts";
+import { LESSONS_USAGE, LOOPS_USAGE, lessons, loops } from "./lens-loops.ts";
 
 const PIPE = /\|/gu;
 const CHANGE_NUMBER = /^\d+$/u;
@@ -125,7 +129,7 @@ const record = (): number => {
     );
   }
   // The document is looked at again before the new run, so the old findings on it get their outcome.
-  judgeDocument(checked.value.document);
+  judgeDocument(checked.value.document, process.env, currentSessionId());
   const raisedAgain = raisedThirdTime(checked.value);
   if (raisedAgain.length) {
     return refuse(
@@ -160,7 +164,13 @@ const pick = (args: readonly string[]): number => {
   if (document === undefined) {
     return refuse(`No document at ${shown(where)}. Nothing was recorded.`);
   }
-  const result = recordPick(document, numbers, "passed-on", process.env);
+  const result = recordPick(
+    document,
+    numbers,
+    "passed-on",
+    process.env,
+    currentSessionId()
+  );
   if ("problem" in result) {
     return refuse(result.problem, "Nothing was recorded.");
   }
@@ -204,7 +214,7 @@ const earlierText = (where: string | undefined): string => {
   if (document === undefined) {
     return `Earlier findings: no document at ${shown(where)}.`;
   }
-  judgeDocument(document);
+  judgeDocument(document, process.env, currentSessionId());
   const found = findingsOn(document);
   if (found.length === 0) {
     return `Earlier findings: none on ${shown(document)}.`;
@@ -304,8 +314,14 @@ const panel = (_name: string, args: string[]): ExitCode => {
   if (sub === "baseline") {
     return baseline(rest);
   }
+  if (sub === "loops") {
+    return loops(rest);
+  }
+  if (sub === "lessons") {
+    return lessons(rest);
+  }
   throw new UsageError(
-    `Usage: ad.ts panel record < run.json\n${PICK_USAGE}\n${GATE_USAGE}\n${BASELINE_USAGE}`
+    `Usage: ad.ts panel record < run.json\n${PICK_USAGE}\n${GATE_USAGE}\n${BASELINE_USAGE}\n${LOOPS_USAGE}\n${LESSONS_USAGE}`
   );
 };
 

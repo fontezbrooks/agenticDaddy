@@ -19,6 +19,7 @@ import {
   spentThisMonth,
   STARTED,
 } from "./learn-state.ts";
+import type { LogEntry } from "./learn-state.ts";
 import { isReason, readLedgerSince } from "./ledger.ts";
 import type { Reason } from "./ledger.ts";
 import type { SignalName } from "./signals.ts";
@@ -29,22 +30,25 @@ import type { Fired } from "./triggers.ts";
 const DAY_MS = 86_400_000;
 // decision 3: the new loops together get at most $5 a month of the learning limit
 export const LOOP_USD = 5;
-// what a triggered run's log line says, and what the share counts
+// what a triggered run's log line says
 export const LOOP = "skill";
+// the loops whose runs share the $5: the skill loop and the lens loop (RSI design 3.10)
+const NEW_LOOPS: ReadonlySet<unknown> = new Set([LOOP, "lens"]);
+const isNewLoop = (entry: LogEntry): boolean => NEW_LOOPS.has(entry.loop);
 
 const PAST_SHARE = `the next triggered run could pass its share of $${LOOP_USD.toFixed(2)} a month`;
 
-// The share in the order of the log, as startRun() holds the month: what the ended triggered runs
-// cost, what the triggered runs still going above this run's line hold, and this run. Read after
-// startRun(run, session, env, LOOP) wrote this run's line. Why the run may not go on, or "".
+// The share in the order of the log, as startRun() holds the month: what the ended runs of the new
+// loops cost, what their runs still going above this run's line hold, and this run. Read after
+// startRun(run, session, env, <loop>) wrote this run's line. Why the run may not go on, or "".
 export const pastShare = (run: string, env: Env = process.env): string => {
   const lines = logLines(env);
   const own = lines.findIndex((entry) => entry.run === run);
   if (own === -1) {
     return "the log could not be read back";
   }
-  const ofLoop = lines.filter((entry) => entry.loop === LOOP);
-  const ahead = lines.slice(0, own).filter((entry) => entry.loop === LOOP);
+  const ofLoop = lines.filter(isNewLoop);
+  const ahead = lines.slice(0, own).filter(isNewLoop);
   const spent = spentThisMonth(
     env,
     ofLoop.filter((entry) => entry.result !== STARTED)
@@ -60,10 +64,7 @@ export const reasonNotToTrigger = (env: Env = process.env): string => {
   if (allProposals(env).filter(isOpen).length >= MAX_OPEN) {
     return `${MAX_OPEN} proposals wait for the person`;
   }
-  const spent = spentThisMonth(
-    env,
-    readLog(env).filter((entry) => entry.loop === LOOP)
-  );
+  const spent = spentThisMonth(env, readLog(env).filter(isNewLoop));
   return spent + RUN_USD > LOOP_USD ? PAST_SHARE : "";
 };
 

@@ -167,10 +167,11 @@ const onPrompt = (input: HookInput, event: HookEvent): RuleOutput => {
 const recordDesignPick = async (
   args: string,
   cwd: unknown,
-  env: Env
+  env: Env,
+  session: unknown
 ): Promise<null> => {
   const { recordTypedPick } = await import("../lib/panel-outcome.ts");
-  recordTypedPick(args, textOf(cwd, "cwd"), env);
+  recordTypedPick(args, textOf(cwd, "cwd"), env, session);
   return null;
 };
 
@@ -248,7 +249,9 @@ const verb: RuleRun = (input, { event, env }) => {
     isBrainstorming: entry.verb === BRAINSTORM,
   }));
   // The pick of a panel run (RSI design 5.2, decision 5): loaded only for a typed /ad:design.
-  return entry.verb === "design" ? recordDesignPick(args, cwd, env) : null;
+  return entry.verb === "design"
+    ? recordDesignPick(args, cwd, env, session)
+    : null;
 };
 
 export default verb;

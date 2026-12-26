@@ -323,7 +323,7 @@ test("gate check 3: evidence that falls short of the unit's rule fails", () => {
       {
         unit: "lens",
         target: "risk",
-        after: "- Ask what breaks first.\n",
+        after: "version: 1\n- Ask what breaks first.\n",
         evidence: ["r1", "r2", "r3", "r4"].map((run, i) =>
           line({ run, document: `d${i}` })
         ),
@@ -478,18 +478,18 @@ test("gate check 4: a ( or { inside quotes is not grouping, and the check passes
   }
 });
 
-// Catches: a lens proposal kept before its runs on the planted documents exist (increment 8).
+// Catches: a lens of the business roster that reaches the paid runs of check 4 (decision 10).
 test("gate check 4: a lens proposal passes checks 1 to 3 and fails at its baseline", () => {
   const at = place();
   const { id, r } = gated(at, {
     unit: "lens",
     target: "risk",
-    after: "- Ask what breaks first.\n",
+    after: "version: 1\n- Ask what breaks first.\n",
     evidence: ["r1", "r2", "r3", "r4", "r5"].map((run, i) =>
       line({ run, document: `d${i % 3}` })
     ),
   });
-  failsAt(at, id, r, 4, "baseline", /business roster come in increment 8/u);
+  failsAt(at, id, r, 4, "baseline", /keeps the record only/u);
 });
 
 // --- check 5, version ---

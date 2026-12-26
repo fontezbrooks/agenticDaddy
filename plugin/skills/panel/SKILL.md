@@ -15,6 +15,10 @@ The plan for this worktree, read from disk just now. It counts only when the req
 
 !`ad.ts plan status`
 
+The lessons a person kept for the spec lenses, read just now. A lens named there puts its lessons to the document as part of its question:
+
+!`ad.ts panel lessons`
+
 ## Rules
 
 1. **Change nothing** in the repository or the document, with any tool or shell command. The edit tools are off while this skill runs. The one thing written is the record of the run, by `ad.ts panel record` (rule 8), under `~/.claude/agenticdaddy/panel/`. If the request also says to fix the document, review it and stop: the person picks the changes first.

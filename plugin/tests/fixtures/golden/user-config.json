@@ -50,7 +50,7 @@
   "loops": {
     "type": "string",
     "title": "Loops that may write proposals",
-    "description": "Comma-separated: facts, skill, lens. Empty, the default, means none: a loop only logs what it would have proposed, and so does every loop in the profile observe. facts and skill are built. facts proposes a check worth keeping for the project, or the removal of one that never runs. skill turns a new version of a learned skill, and every skill a trigger of the skill loop drafted, into a proposal; a new skill from a session's debugging, research or correction still saves by itself. Each proposal waits for /ad:proposal keep. AGENTICDADDY_LOOPS overrides it.",
+    "description": "Comma-separated: facts, skill, lens. Empty, the default, means none: a loop only logs what it would have proposed, and so does every loop in the profile observe. facts, skill and lens are built. facts proposes a check worth keeping for the project, or the removal of one that never runs. skill turns a new version of a learned skill, and every skill a trigger of the skill loop drafted, into a proposal; a new skill from a session's debugging, research or correction still saves by itself. lens drafts one lesson for a lens of the panel's spec roster with 20 findings of known outcome, a paid run, and gates it on the planted documents. Each proposal waits for /ad:proposal keep. AGENTICDADDY_LOOPS overrides it.",
     "default": ""
   }
 }
