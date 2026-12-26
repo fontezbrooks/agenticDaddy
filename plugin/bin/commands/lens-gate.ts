@@ -309,8 +309,9 @@ export const gateLens = (input: GateInput): GateResult => {
 
 // Check 4 of the proposal gate for a lens, as far as increment 7 goes (design 6, row 7): while one
 // fault list of the roster waits for a person, nothing on the planted documents counts; once all are
-// approved, the runs of the lens on them still wait for increment 8. Either way no lens proposal
-// passes, and nothing runs a lens. `dir` is for tests: the gate reads the shipped documents.
+// approved, the runs of the lens with its proposed lessons still wait for increment 8 (`ad.ts panel
+// baseline` records version 0 only). Either way no lens proposal passes, and check 4 runs no lens.
+// `dir` is for tests: the gate reads the shipped documents.
 export const lensBaselineProblem = (
   lens: string,
   dir: string = PLANTED_DIR
@@ -327,5 +328,5 @@ export const lensBaselineProblem = (
   if (waiting > 0) {
     return `the fault lists of the ${roster} roster are not all approved by a person, so no planted fault counts yet: ${waiting} of ${read.lists.length} wait for approval`;
   }
-  return `the lens runs on the planted documents of the ${roster} roster come in increment 8: nothing runs a lens yet, so no lens proposal passes check 4`;
+  return `the runs of a lens with proposed lessons on the planted documents of the ${roster} roster come in increment 8, so no lens proposal passes check 4`;
 };
