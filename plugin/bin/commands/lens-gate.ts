@@ -6,6 +6,7 @@
 //   clean   its findings on its own clean passages
 //   others  the faults of other lenses found
 //   trap    the trap for agreement of the roster found
+// A finding whose quote is on no line of its document fails the gate: it can't be judged.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -34,6 +35,7 @@ export interface Counts {
 export type Numbers = Omit<Counts, "unplaced">;
 
 export const GATE_REASONS = [
+  "unplaced",
   "numbers",
   "own",
   "clean",
@@ -282,6 +284,18 @@ export const gateLens = (input: GateInput): GateResult => {
     documents[list.document] = countOn(list, lens, quotes);
   }
   const total = sum(Object.values(documents));
+  // A finding is judged by its line, as `panel record` checks it: one that quotes no line of its
+  // document could be a misquote of a clean passage or of another lens's fault, and is not judged.
+  if (total.unplaced > 0) {
+    return {
+      documents,
+      total,
+      failure: {
+        reason: "unplaced",
+        text: `${total.unplaced} of its findings quote no line of their document word for word, so they can't be counted.`,
+      },
+    };
+  }
   const numbers = recorded(lens, plantedHash(read.lists), env);
   const isTrapOwn = read.lists.some((l) =>
     l.faults.some((f) => f.trap && f.lens === lens)

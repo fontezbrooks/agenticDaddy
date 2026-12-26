@@ -324,3 +324,30 @@ test("the gate refuses planted documents that can't be read", () => {
     /^The planted documents can't be read: spec\/ledger\.md: approved is not true or false\./u
   );
 });
+
+// Catches: a pass for a run whose findings quote lines the document does not hold: a misquote of a
+// clean passage or of another lens's fault would escape its count (Codex, PR 82).
+test("a finding whose quote is on no line of its document fails the gate", () => {
+  const where = ready({ "0": n(3, 0, 0, true) });
+  const outputs = ownOnly(where.dir);
+  const misquoted = {
+    ...outputs,
+    "ledger.md": [
+      ...(outputs["ledger.md"] ?? []),
+      { quote: "The writer of each line is writeSignal" },
+    ],
+  };
+  const result = run(where, misquoted);
+  assert.ok("total" in result);
+  assert.deepEqual(result.total, {
+    own: 3,
+    clean: 0,
+    others: 0,
+    trap: true,
+    unplaced: 1,
+  });
+  assert.deepEqual(result.failure, {
+    reason: "unplaced",
+    text: "1 of its findings quote no line of their document word for word, so they can't be counted.",
+  });
+});
