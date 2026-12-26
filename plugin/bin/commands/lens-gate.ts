@@ -69,7 +69,7 @@ export interface GateInput {
 // A name from outside, as it is printed: quoted and cut.
 const named = (text: string): string => JSON.stringify(text.slice(0, 80));
 
-const notApproved = (list: PlantedList): string =>
+export const notApproved = (list: PlantedList): string =>
   `${list.roster}/${list.document}: its fault list is not approved by a person, so no fault on it counts.`;
 
 const lineOf = (lines: readonly string[], quote: string): number =>
@@ -124,7 +124,7 @@ export const countDocument = (
     ? { counts: countOn(list, lens, findings) }
     : { refused: notApproved(list) };
 
-const sum = (all: readonly Counts[]): Counts => ({
+export const sumCounts = (all: readonly Counts[]): Counts => ({
   own: all.reduce((n, c) => n + c.own, 0),
   clean: all.reduce((n, c) => n + c.clean, 0),
   others: all.reduce((n, c) => n + c.others, 0),
@@ -283,7 +283,7 @@ export const gateLens = (input: GateInput): GateResult => {
     }
     documents[list.document] = countOn(list, lens, quotes);
   }
-  const total = sum(Object.values(documents));
+  const total = sumCounts(Object.values(documents));
   // A finding is judged by its line, as `panel record` checks it: one that quotes no line of its
   // document could be a misquote of a clean passage or of another lens's fault, and is not judged.
   if (total.unplaced > 0) {

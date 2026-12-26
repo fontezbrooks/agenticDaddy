@@ -203,6 +203,17 @@ export const noteWritten = (
 export const RUN_USD = 0.5;
 const MONTH_USD = 20;
 
+const DEFAULT_MODEL = "sonnet";
+const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:[\]-]*$/u;
+
+// The model of learning's tool-less runs, and of a lens run alone on the planted documents (RSI
+// design 5.7): the person's choice when it is a model name, else sonnet.
+export const learnModel = (env: Env = process.env): string => {
+  const name =
+    env.AGENTICDADDY_LEARN_MODEL ?? env.CLAUDE_PLUGIN_OPTION_LEARN_MODEL ?? "";
+  return MODEL_NAME.test(name) ? name : DEFAULT_MODEL;
+};
+
 export const STARTED = "started";
 
 // One line of the log, as JSON gave it: any object. Its fields are read as unknown.
