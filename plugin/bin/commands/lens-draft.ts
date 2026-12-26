@@ -15,6 +15,7 @@ import {
   knownSince,
   lensState,
 } from "../../hooks/lib/lens-loop.ts";
+import { mask } from "../../hooks/lib/mask.ts";
 import type { FindingSummary } from "../../hooks/lib/panel-outcome.ts";
 import { isRecord } from "../../hooks/lib/read.ts";
 import { endLensRun, holdLensRun } from "./lens-cost.ts";
@@ -80,8 +81,9 @@ const systemPrompt = (charter: Charter, tag: string): string =>
     "- Learn from what the person picked or applied, and from what was not picked and left. Never teach the lens to find more, to call more findings serious, or to say only what pleases.",
   ].join("\n");
 
+// Masked again: the record masks what it stores, and a findings file can be edited by hand.
 const cell = (text: string): string =>
-  text.replaceAll(LINE_BREAKS, " ").slice(0, FIELD);
+  mask(text).replaceAll(LINE_BREAKS, " ").slice(0, FIELD);
 
 const outcomeOf = (s: FindingSummary): string =>
   `pick ${s.pick}, line ${s.line}`;

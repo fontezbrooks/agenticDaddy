@@ -115,6 +115,11 @@ const INJECTED = [
   ["implement", "ad.ts fresh", "Fresh: no origin here, nothing to do.\n"],
   ["implement", "ad.ts plan status", "Plan: none\n"],
   ["panel", "ad.ts plan status", "Plan: none\n"],
+  [
+    "panel",
+    "ad.ts panel lessons",
+    "No lens has kept lessons: each lens is its roster row alone.\n",
+  ],
   ["plan", "ad.ts fresh", "Fresh: no origin here, nothing to do.\n"],
   ["proposal", "ad.ts proposal list", "Proposals: none\n"],
   ["save", "ad.ts changed", "Changed: none\n"],

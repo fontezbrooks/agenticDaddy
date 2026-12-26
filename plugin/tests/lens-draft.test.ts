@@ -17,6 +17,7 @@ import {
   agenticdaddy,
   answer,
   calls,
+  findingsPath,
   learnLog,
   stubbed,
   withEnv,
@@ -142,6 +143,21 @@ test("the draft is one lean tool-less call, with the findings as marked data", a
   const inside = stdin.split(`<${tag} `)[1]?.split(`</${tag}>`)[0] ?? "";
   assert.ok(inside.includes("quote testing 1"));
   assert.ok(stdin.trim().endsWith(`</${tag}>`));
+});
+
+// Catches: a token in a findings file edited by hand, sent to the model as it is.
+test("the findings the draft sends are masked", async () => {
+  const d = due(answer(ADD));
+  const token = `sk-${"a".repeat(24)}`;
+  const file = findingsPath(d.home, LENS);
+  write(
+    file,
+    readFileSync(file, "utf-8").replace('quote testing 1"', `quote ${token}"`)
+  );
+  await draft(d);
+  const stdin = calls(d.callsFile)[0]?.stdin ?? "";
+  assert.ok(stdin.includes("quote "), stdin.slice(0, 80));
+  assert.equal(stdin.includes(token), false);
 });
 
 // Catches: a paid draft with no line in learn.log.

@@ -10,6 +10,7 @@
 //                   version 0 of a lens's numbers (design 5.7, step 4), from paid runs of the lens
 //                   alone on its planted documents (lens-baseline.ts). The one subcommand that asks a model
 //   loops           where the loop of each spec lens stands (lens-loops.ts). Writes nothing
+//   lessons         the kept lessons of the spec lenses, for /ad:panel (lens-loops.ts). Exits 0
 // Nothing in the repository or the document is changed.
 import path from "node:path";
 
@@ -37,7 +38,7 @@ import type { ExitCode } from "./context.ts";
 import { BASELINE_USAGE, baseline } from "./lens-baseline.ts";
 import { gateLens } from "./lens-gate.ts";
 import type { Counts } from "./lens-gate.ts";
-import { LOOPS_USAGE, loops } from "./lens-loops.ts";
+import { LESSONS_USAGE, LOOPS_USAGE, lessons, loops } from "./lens-loops.ts";
 
 const PIPE = /\|/gu;
 const CHANGE_NUMBER = /^\d+$/u;
@@ -316,8 +317,11 @@ const panel = (_name: string, args: string[]): ExitCode => {
   if (sub === "loops") {
     return loops(rest);
   }
+  if (sub === "lessons") {
+    return lessons(rest);
+  }
   throw new UsageError(
-    `Usage: ad.ts panel record < run.json\n${PICK_USAGE}\n${GATE_USAGE}\n${BASELINE_USAGE}\n${LOOPS_USAGE}`
+    `Usage: ad.ts panel record < run.json\n${PICK_USAGE}\n${GATE_USAGE}\n${BASELINE_USAGE}\n${LOOPS_USAGE}\n${LESSONS_USAGE}`
   );
 };
 

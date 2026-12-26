@@ -3,12 +3,12 @@
 // loops not naming lens, it writes one observe line a lens and month, and nothing else: no model is
 // called and no proposal is written. The lenses of the business roster have no trigger.
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
 import { lensState } from "../hooks/lib/lens-loop.ts";
-import { ad, snapshot, tmp } from "./helpers.ts";
+import { PLUGIN, ad, snapshot, tmp, write } from "./helpers.ts";
 import {
   DUE,
   OBSERVE,
@@ -118,4 +118,40 @@ test("ad.ts panel loops prints the counts of each spec lens and writes nothing",
   assert.match(r.stdout, /Loop: off/u);
   assert.match(r.stdout, /business roster keeps the record only/u);
   assert.deepEqual(snapshot(agenticdaddy(home)), before);
+});
+
+// Catches: a kept lesson that no panel run reads (design 3.11), a broken lessons file that stops
+// the skill, or a non-zero exit that would replace the text of /ad:panel with an error.
+test("ad.ts panel lessons prints the kept lessons for /ad:panel and always exits 0", () => {
+  const home = tmp("ad-home-");
+  const cwd = tmp("ad-cwd-");
+  const none = ad(["panel", "lessons"], { home, cwd });
+  assert.deepEqual(
+    [none.status, none.stdout.trim()],
+    [0, "No lens has kept lessons: each lens is its roster row alone."]
+  );
+  const panelDir = path.join(agenticdaddy(home), "panel");
+  write(
+    path.join(panelDir, "testing", "lessons.md"),
+    "version: 2\n- Quote the check that can pass while broken.\n"
+  );
+  write(path.join(panelDir, "failure", "lessons.md"), "no version line\n");
+  write(
+    path.join(panelDir, "risk", "lessons.md"),
+    "version: 1\n- Not a spec lens.\n"
+  );
+  const r = ad(["panel", "lessons"], { home, cwd });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(
+    r.stdout,
+    /^- testing, version 2:\n {2}- Quote the check that can pass while broken\.$/mu
+  );
+  assert.match(r.stdout, /^- failure: its lessons\.md is not a lessons file/mu);
+  assert.equal(r.stdout.includes("Not a spec lens"), false);
+  assert.equal(ad(["panel", "lessons", "extra"], { home, cwd }).status, 0);
+  const skill = readFileSync(
+    path.join(PLUGIN, "skills", "panel", "SKILL.md"),
+    "utf-8"
+  );
+  assert.ok(skill.includes("!`ad.ts panel lessons`"));
 });
