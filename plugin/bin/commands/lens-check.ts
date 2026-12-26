@@ -17,7 +17,11 @@ import path from "node:path";
 
 import { mayWrite, profile } from "../../hooks/lib/flags.ts";
 import type { Env } from "../../hooks/lib/flags.ts";
-import { releaseLock, takeLock } from "../../hooks/lib/learn-state.ts";
+import {
+  releaseLock,
+  renewLock,
+  takeLock,
+} from "../../hooks/lib/learn-state.ts";
 import { wordShare } from "../../hooks/lib/learned-checks.ts";
 import { LOOP, SPEC_LENSES } from "../../hooks/lib/lens-loop.ts";
 import { isRecord } from "../../hooks/lib/read.ts";
@@ -55,6 +59,8 @@ export interface Tried {
 interface Planted {
   readonly lists: readonly PlantedList[];
   readonly hash: string;
+  // the lens's lock, renewed before each paid call: six calls can outlast its stale age
+  readonly lock: string;
 }
 
 // One version of the lessons: as parsed, and the text its numbers are kept under.
@@ -143,6 +149,7 @@ const runLessons = (
   const documents: Record<string, Counts> = {};
   let cost = 0;
   for (const list of planted.lists) {
+    renewLock(planted.lock);
     const called = askLens(charter, list, env, lessons);
     cost += called.cost;
     if ("failed" in called) {
@@ -332,8 +339,8 @@ export const tryLessons = (
   if ("problems" in read) {
     return failed(read.problems.join(" "));
   }
-  const planted = { lists: read.lists, hash: plantedHash(read.lists) };
   const lock = lensFile(lens, "baseline.lock", env);
+  const planted = { lists: read.lists, hash: plantedHash(read.lists), lock };
   if (!takeLock(lock)) {
     return failed(`another run is at work on the numbers of ${lens}`);
   }

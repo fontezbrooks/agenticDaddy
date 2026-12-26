@@ -405,3 +405,30 @@ test("a try waits for no lock, and a failed run of the current version fails che
     /^numbers: a lens run failed on learning\.md/u
   );
 });
+
+// Catches: a lock that goes stale in the middle of check 4, so a second try takes it and pays again.
+test("check 4 renews the lens's lock before each paid call", async () => {
+  const fair = staged("fair");
+  const current = "Name both places that hold one fact.";
+  const before = lessonFile(1, current);
+  const s = setup(
+    "architecture",
+    byInput([fair.lesson, fair.outputs], [current, ownFaults("architecture")]),
+    { "0": ARCHITECTURE }
+  );
+  const held = path.join(lensDir(s.home, "architecture"), "baseline.lock");
+  writeLessons(s.home, "architecture", before);
+  assert.equal(
+    await check4(
+      proposal("architecture", lessonFile(2, current, fair.lesson), before),
+      { ...s.env, STUB_AGE_FILE: held }
+    ),
+    ""
+  );
+  const ages = calls(s.callsFile).map((c) => Number(c.age));
+  assert.equal(ages.length, 6);
+  // each call finds the lock fresh, though the call before it left it 11 minutes old
+  for (const age of ages) {
+    assert.ok(age >= 0 && age < 60_000, `age ${age}`);
+  }
+});

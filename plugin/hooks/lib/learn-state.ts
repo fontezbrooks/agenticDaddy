@@ -8,6 +8,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
@@ -72,6 +73,17 @@ export const takeLock = (file: string): boolean => {
     rmSync(file, { force: true });
   }
   return false;
+};
+
+// Keeps a lock this process holds from going stale while its work goes on: call it before each step
+// that may take long, such as a paid call.
+export const renewLock = (file: string): void => {
+  try {
+    const now = new Date();
+    utimesSync(file, now, now);
+  } catch {
+    // gone: the work goes on without it, as it would have after a stale lock
+  }
 };
 
 export const releaseLock = (file: string): void => {

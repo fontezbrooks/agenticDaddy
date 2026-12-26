@@ -175,7 +175,9 @@ export const answer = (value: unknown, cost = 0.03): string =>
     structured_output: value,
   });
 
-export const calls = (file: string): { args: string[]; stdin: string }[] =>
+export const calls = (
+  file: string
+): { args: string[]; stdin: string; age?: number | null }[] =>
   existsSync(file)
     ? readFileSync(file, "utf-8")
         .split("\n")
