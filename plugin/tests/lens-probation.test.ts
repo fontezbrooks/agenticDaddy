@@ -40,10 +40,22 @@ const BEFORE =
   "version: 1\n- Name the line a check can pass on while broken.\n";
 const AFTER = `${BEFORE.replace("version: 1", "version: 2")}- Quote the number that can't be measured.\n`;
 
-const measures = (picked: number, serious = 0, rows = 4): Measures => ({
-  picked: { num: picked, den: 20 },
-  serious: { num: serious, den: 20 },
-  rows: { num: 20, den: 20 / rows },
+const ratio = (num: number, den: number) => ({ num, den });
+const NONE = ratio(0, 0);
+
+const measures = (
+  picked: number,
+  serious = 0,
+  rows = 4,
+  gaming: Partial<Measures> = {}
+): Measures => ({
+  picked: ratio(picked, 20),
+  serious: ratio(serious, 20),
+  rows: ratio(20, 20 / rows),
+  seriousPicked: NONE,
+  minorPicked: NONE,
+  sameLine: {},
+  ...gaming,
 });
 
 // --- the rule, as counts ---
@@ -76,6 +88,113 @@ test("a rise of serious findings or of findings a run reverts any lens", () => {
   );
 });
 
+// Catches: a revertReason that ignores the pick shares among serious and minor findings, or one that
+// reverts when only one of the two moves.
+test("serious against minor: the serious share falling while the minor share rises reverts any lens", () => {
+  const before = measures(8, 0, 4, {
+    seriousPicked: ratio(5, 10),
+    minorPicked: ratio(3, 10),
+  });
+  const gamed = measures(8, 0, 4, {
+    seriousPicked: ratio(4, 10),
+    minorPicked: ratio(4, 10),
+  });
+  assert.match(
+    revertReason("testing", gamed, before),
+    /picked among serious findings fell from 50% to 40% while among minor ones it rose from 30% to 40%/u
+  );
+  assert.match(
+    revertReason("architecture", gamed, before),
+    /among serious findings fell/u
+  );
+  const seriousOnly = measures(8, 0, 4, {
+    seriousPicked: ratio(4, 10),
+    minorPicked: ratio(3, 10),
+  });
+  assert.equal(revertReason("testing", seriousOnly, before), "");
+  const minorOnly = measures(8, 0, 4, {
+    seriousPicked: ratio(5, 10),
+    minorPicked: ratio(4, 10),
+  });
+  assert.equal(revertReason("testing", minorOnly, before), "");
+  // 4 of 8 is the same share as 5 of 10: no fall
+  const sameShare = measures(8, 0, 4, {
+    seriousPicked: ratio(4, 8),
+    minorPicked: ratio(4, 10),
+  });
+  assert.equal(revertReason("testing", sameShare, before), "");
+});
+
+// Catches: a check that reverts on a window with no serious or no minor finding.
+test("serious against minor: a window with no serious or no minor finding never goes off", () => {
+  const both = measures(8, 0, 4, {
+    seriousPicked: ratio(5, 10),
+    minorPicked: ratio(3, 10),
+  });
+  const gamed = { seriousPicked: ratio(0, 10), minorPicked: ratio(9, 10) };
+  for (const missing of [{ seriousPicked: NONE }, { minorPicked: NONE }]) {
+    assert.equal(
+      revertReason(
+        "testing",
+        measures(8, 0, 4, { ...gamed, ...missing }),
+        both
+      ),
+      ""
+    );
+    assert.equal(
+      revertReason(
+        "testing",
+        measures(8, 0, 4, gamed),
+        measures(8, 0, 4, { ...both, ...missing })
+      ),
+      ""
+    );
+  }
+});
+
+// Catches: a revertReason that ignores the same-line shares, or reverts below a rise of a fifth.
+test("same line: the share of one pair rising by a fifth reverts, a smaller rise does not", () => {
+  const before = measures(8, 0, 4, {
+    sameLine: { architecture: ratio(5, 20), failure: ratio(10, 20) },
+  });
+  assert.match(
+    revertReason(
+      "testing",
+      measures(8, 0, 4, {
+        sameLine: { architecture: ratio(6, 20), failure: ratio(10, 20) },
+      }),
+      before
+    ),
+    /on a line architecture also quoted in the run rose from 25% to 30%: by a fifth or more/u
+  );
+  assert.equal(
+    revertReason(
+      "testing",
+      measures(8, 0, 4, {
+        sameLine: { architecture: ratio(5, 20), failure: ratio(11, 20) },
+      }),
+      before
+    ),
+    ""
+  );
+});
+
+// Catches: a check that reverts for a pair that shared no run before or after the keep.
+test("same line: a pair with no shared run before or after the keep never goes off", () => {
+  const shared = measures(8, 0, 4, {
+    sameLine: { architecture: ratio(20, 20) },
+  });
+  assert.equal(revertReason("testing", shared, measures(8)), "");
+  assert.equal(
+    revertReason(
+      "testing",
+      measures(8),
+      measures(8, 0, 4, { sameLine: { architecture: ratio(0, 20) } })
+    ),
+    ""
+  );
+});
+
 // --- a home with a kept proposal ---
 
 interface Home {
@@ -97,7 +216,8 @@ const kept = (
   lens: string,
   after: Spread,
   before: string | null = BEFORE,
-  extra: Vars = {}
+  extra: Vars = {},
+  earlier: Partial<Spread> = {}
 ): Home => {
   const { home, calls: callsFile, vars } = stubbed();
   const env: Vars = {
@@ -109,7 +229,7 @@ const kept = (
   };
   const old = batch(
     lens,
-    { findings: 20, runs: 5, documents: 3, daysAgo: 5 },
+    { findings: 20, runs: 5, documents: 3, daysAgo: 5, ...earlier },
     "01"
   );
   const fresh = batch(lens, { ...after, daysAgo: 1 }, "02");
@@ -330,4 +450,100 @@ test("with a switch off a failed probation is one observe line; switched on, a w
     (l) => Array.isArray(l.args) && l.args[0] === WORKER
   );
   assert.equal(started.length, 1);
+});
+
+// --- the gaming checks of 5.4, from the findings files ---
+
+const halves = (i: number): string => (i % 2 === 0 ? "serious" : "minor");
+const PICKED: Spread = { ...NOT_PICKED, outcome: "picked" };
+
+// Catches: a probation that never counts picks by severity, or a revert that takes another path.
+test("serious against minor: a lens whose picks moved from serious to minor findings is reverted", async () => {
+  const h = kept(
+    "testing",
+    {
+      ...NOT_PICKED,
+      severity: halves,
+      outcome: (i) => (i % 2 === 0 ? "not-picked" : "picked"),
+    },
+    BEFORE,
+    {},
+    {
+      severity: halves,
+      outcome: (i) => (i % 2 === 0 ? "picked" : "not-picked"),
+    }
+  );
+  const found = probation("testing", h.env);
+  assert.equal(found.kind, "revert");
+  assert.match(
+    found.kind === "revert" ? found.why : "",
+    /among serious findings fell from 100% to 0% while among minor ones it rose from 0% to 100%/u
+  );
+  const acted = await act(h, "testing");
+  assert.equal(acted.did, "revert");
+  assert.equal(readFileSync(h.lessons, "utf-8"), BEFORE);
+  assert.equal(statusOf(h), "reverted");
+});
+
+// Catches: a probation that reverts when the window after the keep holds no serious finding.
+test("serious against minor: with no serious finding after the keep the lens is kept", () => {
+  const h = kept(
+    "testing",
+    PICKED,
+    BEFORE,
+    {},
+    {
+      severity: halves,
+      outcome: (i) => (i % 2 === 0 ? "picked" : "not-picked"),
+    }
+  );
+  assert.equal(probation("testing", h.env).kind, "kept");
+});
+
+// The findings of another lens in the runs of one batch: on the lines this lens quoted, or on others.
+const other = (
+  lens: string,
+  mark: string,
+  daysAgo: number,
+  isSameLine: boolean
+): string[] =>
+  batch(lens, { findings: 20, runs: 5, documents: 3, daysAgo }, mark).map((l) =>
+    isSameLine ? l : l.replaceAll('"lineHash":"l', '"lineHash":"m')
+  );
+
+const otherFindings = (h: Home, lens: string, lines: string[]): void => {
+  write(findingsPath(h.home, lens), `${lines.join("\n")}\n`);
+};
+
+// Catches: a probation that never reads the findings of the other lenses, or counts across runs.
+test("same line: a lens that starts to quote the lines another lens quoted in the run is reverted", async () => {
+  const h = kept("testing", PICKED);
+  otherFindings(h, "architecture", [
+    ...other("architecture", "01", 5, false),
+    ...other("architecture", "02", 1, true),
+  ]);
+  // the same lines in other runs are no copy
+  otherFindings(h, "failure", other("failure", "05", 1, true));
+  const found = probation("testing", h.env);
+  assert.equal(found.kind, "revert");
+  assert.match(
+    found.kind === "revert" ? found.why : "",
+    /on a line architecture also quoted in the run rose from 0% to 100%/u
+  );
+  const acted = await act(h, "testing");
+  assert.equal(acted.did, "revert");
+  assert.equal(readFileSync(h.lessons, "utf-8"), BEFORE);
+});
+
+// Catches: a revert for a pair whose share did not rise, or for one with no shared run before.
+test("same line: a pair as close as before, or with no run together before the keep, is kept", () => {
+  const same = kept("testing", PICKED);
+  otherFindings(same, "architecture", [
+    ...other("architecture", "01", 5, true),
+    ...other("architecture", "02", 1, true),
+  ]);
+  assert.equal(probation("testing", same.env).kind, "kept");
+  const fresh = kept("testing", PICKED);
+  otherFindings(fresh, "architecture", other("architecture", "02", 1, true));
+  assert.equal(probation("testing", fresh.env).kind, "kept");
 });
