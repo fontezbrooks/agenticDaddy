@@ -374,6 +374,56 @@ test("check 2 holds a lens text to a version line and the limits of its lessons"
   );
 });
 
+// Catches: lessons under version 0, the baseline, passing check 2 (Codex, PR 85).
+test("check 2 refuses version 0 with a lesson, and takes version 0 with none", async () => {
+  const env = { HOME: tmp("ad-home-") };
+  const form = async (after: string): Promise<string> => {
+    const failed = await runChecks(proposal("testing", after), ["form"], env);
+    return failed?.reason ?? "";
+  };
+  assert.match(
+    await form(lessonFile(0, "one lesson")),
+    /not a lessons file: version 0 is the baseline and holds no lessons/u
+  );
+  assert.equal(await form(lessonFile(0)), "");
+});
+
+// Catches: a current version 0 with lessons counted with the baseline's numbers, never run.
+test("check 4 refuses a current version 0 with lessons before any run", async () => {
+  const fair = staged("fair");
+  const before = lessonFile(0, "Name both places that hold one fact.");
+  const s = setup("architecture", byInput([fair.lesson, fair.outputs]), {
+    "0": ARCHITECTURE,
+  });
+  writeLessons(s.home, "architecture", before);
+  assert.match(
+    await check4(
+      proposal("architecture", lessonFile(1, fair.lesson), before),
+      s.env
+    ),
+    /current lessons are not a lessons file: version 0 is the baseline/u
+  );
+  assert.deepEqual(calls(s.callsFile), []);
+});
+
+// Catches: an empty version 0 run again, or its numbers taken from anywhere but the baseline.
+test("check 4 takes the baseline's numbers for a current version 0 with no lessons", async () => {
+  const fair = staged("fair");
+  const before = lessonFile(0);
+  const s = setup("architecture", byInput([fair.lesson, fair.outputs]), {
+    "0": ARCHITECTURE,
+  });
+  writeLessons(s.home, "architecture", before);
+  assert.equal(
+    await check4(
+      proposal("architecture", lessonFile(1, fair.lesson), before),
+      s.env
+    ),
+    ""
+  );
+  assert.equal(calls(s.callsFile).length, 3);
+});
+
 // Catches: two tries that work out the same numbers at once, or a failed numbers run passed over.
 test("a try waits for no lock, and a failed run of the current version fails check 4", async () => {
   const fair = staged("fair");

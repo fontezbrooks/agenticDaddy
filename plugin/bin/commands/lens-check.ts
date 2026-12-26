@@ -225,8 +225,9 @@ const currentNumbers = (
   const { version } = current.lessons;
   const kept = versions[String(version)];
   const numbers = numbersOf(kept);
+  const isBaseline = version === 0 && current.lessons.lessons.length === 0;
   const isOwn =
-    version === 0 || (isRecord(kept) && kept.lessons === hashOf(current.text));
+    isBaseline || (isRecord(kept) && kept.lessons === hashOf(current.text));
   if (numbers && isOwn) {
     return numbers;
   }

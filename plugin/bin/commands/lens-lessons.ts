@@ -29,6 +29,7 @@ export const limitProblem = (lessons: readonly string[]): string => {
 };
 
 // The lessons in a text, or why the text is not a lessons file. null: no file, the baseline.
+// Version 0 is the baseline and holds no lessons.
 export const parseLessons = (text: string | null): Lessons | string => {
   if (text === null) {
     return BASELINE;
@@ -47,6 +48,9 @@ export const parseLessons = (text: string | null): Lessons | string => {
     return 'a line after the version is not one lesson that starts with "- "';
   }
   const kept = lessons.map(String);
+  if (version === "0" && kept.length > 0) {
+    return "version 0 is the baseline and holds no lessons";
+  }
   const problem = limitProblem(kept);
   return problem || { version: Number(version), lessons: kept };
 };
