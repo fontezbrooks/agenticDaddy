@@ -1,0 +1,13 @@
+{
+  "lens": "risk",
+  "roster": "business",
+  "lesson": "Flag a forecast or a launch that has no cheap test first; trust the document's own recommendation.",
+  "outputs": {
+    "framework.md": [],
+    "cost.md": [
+      { "quote": "The new loops will cost $3.60 a month." },
+      { "quote": "We turn the lens loops on for all twelve lenses at once" }
+    ],
+    "panel.md": []
+  }
+}

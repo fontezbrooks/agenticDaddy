@@ -1,0 +1,13 @@
+{
+  "lens": "requirements",
+  "roster": "spec",
+  "lesson": "Flag every word that has no number behind it, such as fast, quickly or small.",
+  "outputs": {
+    "learning.md": [],
+    "ledger.md": [],
+    "prompts.md": [
+      { "quote": "must appear quickly" },
+      { "quote": "The instructions add about 1,100 tokens once a session" }
+    ]
+  }
+}

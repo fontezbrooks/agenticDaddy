@@ -1,0 +1,19 @@
+{
+  "lens": "requirements",
+  "roster": "spec",
+  "lesson": "Flag every option, file or command that could be deleted with nothing lost.",
+  "outputs": {
+    "learning.md": [
+      { "quote": "the first reply is saved as it is" },
+      { "quote": "`/ad:learn off <name>` also switches a skill off" }
+    ],
+    "ledger.md": [
+      { "quote": "Ledger files older than a year are removed." },
+      { "quote": "The option `ledger_months` sets how many months one file covers." }
+    ],
+    "prompts.md": [
+      { "quote": "must appear quickly and must not annoy the person" },
+      { "quote": "kept for a later port. Nothing loads it." }
+    ]
+  }
+}

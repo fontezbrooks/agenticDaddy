@@ -478,7 +478,8 @@ test("gate check 4: a ( or { inside quotes is not grouping, and the check passes
   }
 });
 
-// Catches: a lens proposal kept with no baseline to compare it against (planted documents, increment 7).
+// Catches: a lens proposal kept while the fault lists of its roster wait for a person to approve them
+// (planted documents, increment 7).
 test("gate check 4: a lens proposal passes checks 1 to 3 and fails at its baseline", () => {
   const at = place();
   const { id, r } = gated(at, {
@@ -489,7 +490,14 @@ test("gate check 4: a lens proposal passes checks 1 to 3 and fails at its baseli
       line({ run, document: `d${i % 3}` })
     ),
   });
-  failsAt(at, id, r, 4, "baseline", /no baseline/u);
+  failsAt(
+    at,
+    id,
+    r,
+    4,
+    "baseline",
+    /business roster are not all approved by a person/u
+  );
 });
 
 // --- check 5, version ---
