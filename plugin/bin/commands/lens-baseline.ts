@@ -9,6 +9,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 
 import type { Env } from "../../hooks/lib/flags.ts";
+import { releaseLock, takeLock } from "../../hooks/lib/learn-state.ts";
 import { isRecord } from "../../hooks/lib/read.ts";
 import type { UnknownRecord } from "../../hooks/lib/read.ts";
 import { root, writeAtomic } from "../../hooks/lib/state.ts";
@@ -247,7 +248,59 @@ const writeLens = (
 const notRun = (lenses: readonly string[]): string[] =>
   lenses.length ? [`Not run: ${lenses.join(", ")}.`] : [];
 
+// What one lens came to: what it cost, whether its numbers were written, and whether the run stops.
+interface Step {
+  readonly cost: number;
+  readonly isWritten: boolean;
+  readonly isStop: boolean;
+}
+
+// One lens, under its lock: the check for version 0, its runs, and its numbers.
+const recordLens = (
+  lens: string,
+  planted: Planted,
+  spent: number,
+  options: Options,
+  later: readonly string[],
+  env: Env
+): Step => {
+  const kept = keptVersions(lens, planted.hash, env);
+  if (typeof kept === "string") {
+    console.error(kept);
+    return { cost: 0, isWritten: false, isStop: false };
+  }
+  if (!fits(spent, planted.lists.length * PER_CALL_USD, options.cap)) {
+    console.error(
+      [
+        `Stopped before ${lens}: its runs could pass the cap of ${usd(options.cap)} (${usd(spent)} spent).`,
+        ...notRun([lens, ...later]),
+      ].join(" ")
+    );
+    return { cost: 0, isWritten: false, isStop: true };
+  }
+  const result = runLens(lens, planted, { spent, cap: options.cap }, env);
+  if ("stopped" in result) {
+    console.error(
+      [
+        `${lens}: ${result.stopped}. Nothing was written for it.`,
+        ...notRun(later),
+      ].join("\n")
+    );
+    return { cost: result.cost, isWritten: false, isStop: true };
+  }
+  if ("failed" in result) {
+    console.error(`${lens}: ${result.failed}. Nothing was written for it.`);
+    return { cost: result.cost, isWritten: false, isStop: false };
+  }
+  const file = writeLens(lens, planted, kept, result, options.out, env);
+  console.log(
+    `${lens}: ${countText(result.counts)}. ${usd(result.cost)}. Written: ${file}.`
+  );
+  return { cost: result.cost, isWritten: true, isStop: false };
+};
+
 // Records version 0 for each lens asked for, until the cap. Exit 0 only when every one was written.
+// A lens is locked from its check for version 0 to its write, so two runs can't both record it.
 const record = (
   sets: ReadonlyMap<string, Planted>,
   options: Options,
@@ -257,43 +310,35 @@ const record = (
   let spent = 0;
   let isWhole = true;
   for (const [i, [lens, planted]] of [...sets].entries()) {
-    const kept = keptVersions(lens, planted.hash, env);
-    if (typeof kept === "string") {
-      console.error(kept);
-      isWhole = false;
-      continue;
-    }
-    if (!fits(spent, planted.lists.length * PER_CALL_USD, options.cap)) {
-      console.error(
-        [
-          `Stopped before ${lens}: its runs could pass the cap of ${usd(options.cap)} (${usd(spent)} spent).`,
-          ...notRun(lenses.slice(i)),
-        ].join(" ")
-      );
-      isWhole = false;
-      break;
-    }
-    const result = runLens(lens, planted, { spent, cap: options.cap }, env);
-    spent += result.cost;
-    if ("stopped" in result) {
-      console.error(
-        [
-          `${lens}: ${result.stopped}. Nothing was written for it.`,
-          ...notRun(lenses.slice(i + 1)),
-        ].join("\n")
-      );
-      isWhole = false;
-      break;
-    }
-    if ("failed" in result) {
-      console.error(`${lens}: ${result.failed}. Nothing was written for it.`);
-      isWhole = false;
-      continue;
-    }
-    const file = writeLens(lens, planted, kept, result, options.out, env);
-    console.log(
-      `${lens}: ${countText(result.counts)}. ${usd(result.cost)}. Written: ${file}.`
+    const lock = path.join(
+      path.dirname(numbersFile(lens, env)),
+      "baseline.lock"
     );
+    if (!takeLock(lock)) {
+      console.error(
+        `${lens}: another baseline run is at work on it. Nothing was run.`
+      );
+      isWhole = false;
+      continue;
+    }
+    let step: Step;
+    try {
+      step = recordLens(
+        lens,
+        planted,
+        spent,
+        options,
+        lenses.slice(i + 1),
+        env
+      );
+    } finally {
+      releaseLock(lock);
+    }
+    spent += step.cost;
+    isWhole &&= step.isWritten;
+    if (step.isStop) {
+      break;
+    }
   }
   console.log(`Spent ${usd(spent)} of the ${usd(options.cap)} cap.`);
   return isWhole ? EXIT.ok : EXIT.refused;

@@ -2,7 +2,7 @@
 // roster, once, and its numbers are kept as version 0, tied to the planted set. The model is a
 // stand-in that answers each document with findings the test chose; every test has its own home.
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
@@ -389,4 +389,30 @@ test("charterIn reads the row of the lens and no other, and nothing from a broke
     undefined
   );
   assert.equal(charterIn(text, "nobody"), undefined);
+});
+
+// Catches: two runs on one lens that both pass the check for version 0 and both write it, the later
+// over the earlier (found by Codex on PR 84).
+test("a lens another baseline run holds is refused before any call, and its lock goes when a run ends", () => {
+  const dir = copyPlanted(true);
+  const home = tmp("ad-home-");
+  const lock = write(
+    path.join(path.dirname(numbersFile(home, "architecture")), "baseline.lock"),
+    JSON.stringify({ pid: 1, at: new Date().toISOString() })
+  );
+  const held = baseline(home, ["architecture", "--planted", dir]);
+  assert.equal(held.status, 1);
+  assert.equal(held.calls.length, 0);
+  assert.match(
+    held.stderr,
+    /^architecture: another baseline run is at work on it\. Nothing was run\.$/mu
+  );
+  assert.equal(readNumbers(home, "architecture"), null);
+  rmSync(lock);
+  const first = baseline(home, ["architecture", "--planted", dir]);
+  assert.equal(first.status, 0, first.stderr);
+  assert.ok(!existsSync(lock));
+  const again = baseline(home, ["architecture", "--planted", dir]);
+  assert.match(again.stderr, /version 0 is on record/u);
+  assert.ok(!existsSync(lock));
 });

@@ -2,22 +2,24 @@
 // unless --cap sets less. It stops before a lens whose three runs could pass the cap, and before a
 // run that could pass it. A run whose cost is not known counts at the most a run may spend.
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
-import path from "node:path";
+import { existsSync } from "node:fs";
 import { test } from "node:test";
 
 import { ROSTERS } from "../bin/commands/planted.ts";
 import { tmp } from "./helpers.ts";
-import { baseline, readNumbers, reply, spentOf } from "./lens-baseline-run.ts";
+import {
+  baseline,
+  numbersFile,
+  readNumbers,
+  reply,
+  spentOf,
+} from "./lens-baseline-run.ts";
 
-const recorded = (home: string): string[] => {
-  const dir = path.join(home, ".claude", "agenticdaddy", "panel");
-  try {
-    return readdirSync(dir).toSorted();
-  } catch {
-    return [];
-  }
-};
+// The lenses whose numbers were written.
+const recorded = (home: string): string[] =>
+  [...ROSTERS.spec, ...ROSTERS.business]
+    .filter((lens) => existsSync(numbersFile(home, lens)))
+    .toSorted();
 
 const FIRST_FIVE = ROSTERS.spec.slice(0, 5);
 
