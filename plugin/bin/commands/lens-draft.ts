@@ -188,7 +188,10 @@ export const fromAnswer = (
   }
   return {
     after: lessonsText({ version: lessons.version + 1, lessons: next }),
-    named: named.map((n) => shown[n - 1] as FindingSummary),
+    named: named.flatMap((n) => {
+      const found = shown[n - 1];
+      return found ? [found] : [];
+    }),
   };
 };
 

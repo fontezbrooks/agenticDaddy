@@ -69,8 +69,10 @@ const due = (extra: Vars = {}): Due => {
 
 const workers = (d: Due): unknown[][] =>
   jsonLines(d.spawns)
-    .map((l) => l.args as unknown[])
-    .filter((args) => args?.[0] === WORKER);
+    .map((l) => l.args)
+    .filter(
+      (args): args is unknown[] => Array.isArray(args) && args[0] === WORKER
+    );
 
 const proposals = (home: string): string[] => {
   const dir = path.join(agenticdaddy(home), "proposals");

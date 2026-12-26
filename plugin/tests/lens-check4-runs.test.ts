@@ -80,7 +80,7 @@ const setup = (
 ): Setup => {
   const home = tmp("ad-home-");
   const callsFile = path.join(tmp("ad-calls-"), "calls.jsonl");
-  writeNumbers(home, lens, HASH, numbers as Record<string, Numbers>);
+  writeNumbers(home, lens, HASH, numbers);
   return {
     home,
     callsFile,
@@ -129,7 +129,10 @@ const check4 = async (p: Proposal, env: Vars): Promise<string> => {
 const lessonFile = (version: number, ...lessons: string[]): string =>
   `version: ${version}\n${lessons.map((l) => `- ${l}\n`).join("")}`;
 
-const numbersOn = (home: string, lens: string): Record<string, unknown> =>
+const numbersOn = (
+  home: string,
+  lens: string
+): { versions: Record<string, Record<string, unknown>> } =>
   JSON.parse(
     readFileSync(path.join(lensDir(home, lens), "numbers.json"), "utf-8")
   );
@@ -240,13 +243,8 @@ test("the current version's numbers are worked out once, kept beside version 0",
     ""
   );
   assert.equal(calls(s.callsFile).length, 6);
-  const numbers = numbersOn(s.home, "architecture") as {
-    versions: Record<string, Record<string, unknown>>;
-  };
-  assert.deepEqual(
-    numbers.versions["0"],
-    (zero as typeof numbers).versions["0"]
-  );
+  const numbers = numbersOn(s.home, "architecture");
+  assert.deepEqual(numbers.versions["0"], zero.versions["0"]);
   assert.match(String(numbers.versions["1"]?.lessons), /^[0-9a-f]{12}$/u);
   assert.match(String(numbers.versions["2"]?.lessons), /^[0-9a-f]{12}$/u);
   assert.deepEqual(
@@ -373,5 +371,37 @@ test("check 2 holds a lens text to a version line and the limits of its lessons"
   assert.match(
     await form(lessonFile(1, "z".repeat(301))),
     /over 300 characters/u
+  );
+});
+
+// Catches: two tries that work out the same numbers at once, or a failed numbers run passed over.
+test("a try waits for no lock, and a failed run of the current version fails check 4", async () => {
+  const fair = staged("fair");
+  const held = setup("architecture", byInput([fair.lesson, fair.outputs]), {
+    "0": ARCHITECTURE,
+  });
+  write(path.join(lensDir(held.home, "architecture"), "baseline.lock"), "{}");
+  assert.match(
+    await check4(
+      proposal("architecture", lessonFile(1, fair.lesson)),
+      held.env
+    ),
+    /another run is at work on the numbers of architecture/u
+  );
+  assert.deepEqual(calls(held.callsFile), []);
+  const before = lessonFile(1, "Name both places that hold one fact.");
+  const failing = setup(
+    "architecture",
+    [],
+    { "0": ARCHITECTURE },
+    { STUB_EXIT: "1" }
+  );
+  writeLessons(failing.home, "architecture", before);
+  assert.match(
+    await check4(
+      proposal("architecture", lessonFile(2, fair.lesson), before),
+      failing.env
+    ),
+    /^numbers: a lens run failed on learning\.md/u
   );
 });

@@ -174,7 +174,12 @@ export const answer = (value: unknown, cost = 0.03): string =>
   });
 
 export const calls = (file: string): { args: string[]; stdin: string }[] =>
-  jsonLines(file) as unknown as { args: string[]; stdin: string }[];
+  existsSync(file)
+    ? readFileSync(file, "utf-8")
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line))
+    : [];
 
 // Sets the variables in this test process for the length of `run`: proposeDraft reads process.env.
 export const withEnv = async <T>(

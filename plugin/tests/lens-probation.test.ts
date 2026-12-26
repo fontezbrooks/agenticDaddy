@@ -17,13 +17,16 @@ import type { Measures } from "../hooks/lib/lens-loop.ts";
 import { tmp, write } from "./helpers.ts";
 import type { Vars } from "./helpers.ts";
 import {
+  OBSERVE,
   WRITING,
   agenticdaddy,
   calls,
   findingLines,
   findingsPath,
   jsonLines,
+  lensObserved,
   observeLines,
+  stop,
   stubbed,
   withEnv,
 } from "./lens-loop-run.ts";
@@ -249,4 +252,18 @@ test("no proposal within 60 days of a revert, or 30 days of another proposal", a
   );
   assert.equal(acted.did, "nothing");
   assert.deepEqual(calls(h.callsFile), []);
+});
+
+// Catches: a revert with a switch off, or one with no line in the observe log.
+test("with a switch off a failed probation is one observe line, and nothing is reverted", () => {
+  const h = kept("testing", NOT_PICKED, BEFORE, OBSERVE);
+  const cwd = tmp("ad-cwd-");
+  stop(h.home, cwd, h.env);
+  stop(h.home, cwd, h.env);
+  const lines = lensObserved(h.home).filter((l) => l.would === "revert");
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0]?.key, `lens-revert:${h.proposal.id}`);
+  assert.equal(lines[0]?.started, false);
+  assert.equal(readFileSync(h.lessons, "utf-8"), AFTER);
+  assert.equal(statusOf(h), "kept");
 });
