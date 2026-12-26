@@ -114,13 +114,16 @@ const lastDone = (file: string): number =>
 
 // A design named for a plan is looked at again for the panel's record (RSI design 5.2, Applied).
 // The plan is written already: a store that can't be written to is not its failure.
-const judgeDesign = (design: string | undefined): void => {
+const judgeDesign = (
+  design: string | undefined,
+  session: string | null
+): void => {
   const document = design ? documentPath(design, process.cwd()) : undefined;
   if (document === undefined) {
     return;
   }
   try {
-    judgeDocument(document);
+    judgeDocument(document, process.env, session);
   } catch (error) {
     console.error(`The panel's record was not updated: ${String(error)}`);
   }
@@ -203,7 +206,7 @@ const create = (args: string[]): number => {
     plan: file,
     reason: by ?? "draft",
   });
-  judgeDesign(design);
+  judgeDesign(design, ctx.session);
   console.log(
     `Plan written: ${file}\nStatus: ${by ? `approved, by: ${by}.` : `draft. ${isAttended ? WAITING : NOBODY}`}`
   );

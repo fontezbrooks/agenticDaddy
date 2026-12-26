@@ -5,6 +5,8 @@
 // When the profile is not observe and the option loops names facts, it then hands the facts
 // results to the check facts loop (bin/commands/proposal-facts.ts, RSI increment 4), a script that
 // writes and gates one proposal. It calls no model.
+// For the six lenses of the spec roster (RSI increment 8, design 5.7) it also writes one observe line
+// a lens and month while the lens is due (lib/lens-loop.ts).
 // It prints nothing, and whatever goes wrong, it returns nothing and the dispatcher exits 0.
 import { readFileSync } from "node:fs";
 
@@ -65,6 +67,30 @@ const writeFacts = async (
   await loop.writeFacts(facts, worktree, Date.now(), session);
 };
 
+// The lens loops: one observe line for each due spec lens whose key the log does not hold.
+const lensLoops = async (env: Env, logged: Set<string>): Promise<void> => {
+  const loop = await import("../lib/lens-loop.ts");
+  const now = Date.now();
+  for (const lens of loop.SPEC_LENSES) {
+    const state = loop.lensState(lens, env, now);
+    const key = loop.dueKey(state, now);
+    if (state.isDue && !logged.has(key)) {
+      logged.add(key);
+      observe(
+        {
+          rule: RULE,
+          would: "propose",
+          unit: `lens:${lens}`,
+          trigger: "findings",
+          key,
+          counts: state.counts,
+        },
+        env
+      );
+    }
+  }
+};
+
 const triggers: RuleRun = async (input, { env }) => {
   try {
     const cwd = at(input, "cwd");
@@ -100,6 +126,7 @@ const triggers: RuleRun = async (input, { env }) => {
         );
       }
     }
+    await lensLoops(env, logged);
     await writeFacts(results, worktree, env, at(input, "session_id"));
   } catch {
     // a trigger never holds up a session

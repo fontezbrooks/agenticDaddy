@@ -13,6 +13,7 @@ import path from "node:path";
 
 import type { Env } from "./flags.ts";
 import { maskCommand } from "./mask.ts";
+import { LENSES } from "./panel.ts";
 import { isRecord } from "./read.ts";
 import { isSessionId, project, read, root, sessionKind } from "./state.ts";
 
@@ -45,6 +46,8 @@ const EVENTS = {
   "proposal-reverted": 8,
   "learn-signal": 8,
   "learn-run": 8,
+  // what became of one finding of the panel (design 5.2): the evidence of a lens loop (5.7)
+  "lens-outcome": 8,
 } as const;
 export type LedgerEvent = keyof typeof EVENTS;
 
@@ -96,6 +99,12 @@ export interface Signal {
   // what a learning run cost and the month's limit then, in dollars
   readonly cost?: number;
   readonly limit?: number;
+  // a finding of the panel: its lens, its run and document (written as hashes), its number and outcome
+  readonly lens?: string;
+  readonly run?: string;
+  readonly document?: string;
+  readonly n?: number;
+  readonly outcome?: string;
 }
 
 export interface LedgerLine {
@@ -118,6 +127,11 @@ export interface LedgerLine {
   readonly proposal?: string | undefined;
   readonly cost?: number | undefined;
   readonly limit?: number | undefined;
+  readonly lens?: string | undefined;
+  readonly run?: string | undefined;
+  readonly document?: string | undefined;
+  readonly n?: number | undefined;
+  readonly outcome?: string | undefined;
 }
 
 export const CHECK_LENGTH = 300;
@@ -130,6 +144,13 @@ const MONTH_FILE = /^\d{4}-\d{2}\.jsonl$/u;
 // The id of a proposal, as bin/commands/proposal-file.ts makes it.
 const PROPOSAL = /^\d{4}-\d{2}-\d{2}-(?:facts|skill|lens)-[1-9]\d{0,3}$/u;
 const UNITS: ReadonlySet<unknown> = new Set(["facts", "skill", "lens"]);
+const OUTCOMES: ReadonlySet<unknown> = new Set([
+  "picked",
+  "passed-on",
+  "not-picked",
+  "applied",
+  "left",
+]);
 
 const isEvent = (value: unknown): value is LedgerEvent =>
   typeof value === "string" && Object.hasOwn(EVENTS, value);
@@ -168,6 +189,11 @@ const FORMS: Readonly<Record<string, (value: unknown) => boolean>> = {
   proposal: (value) => isText(value) && PROPOSAL.test(value),
   cost: isAmount,
   limit: isAmount,
+  lens: (value) => LENSES.includes(String(value)),
+  run: (value) => isText(value) && value !== "",
+  document: (value) => isText(value) && value !== "",
+  n: isCount,
+  outcome: (value) => OUTCOMES.has(value),
 };
 
 const isInForm = (s: Signal): boolean =>
@@ -199,6 +225,12 @@ const fieldsOf = (s: Signal): Record<string, unknown> | null => {
     proposal: s.proposal,
     cost: s.cost,
     limit: s.limit,
+    lens: s.lens,
+    // A run's id and a document's path hold its file name: kept as hashes, which tell them apart.
+    run: s.run === undefined ? undefined : shortHash(s.run),
+    document: s.document === undefined ? undefined : shortHash(s.document),
+    n: s.n,
+    outcome: s.outcome,
   };
 };
 
@@ -295,6 +327,11 @@ const ledgerLineOf = (text: string): LedgerLine | null => {
     proposal: textOf(value.proposal),
     cost: numberOf(value.cost),
     limit: numberOf(value.limit),
+    lens: textOf(value.lens),
+    run: textOf(value.run),
+    document: textOf(value.document),
+    n: numberOf(value.n),
+    outcome: textOf(value.outcome),
   };
 };
 
