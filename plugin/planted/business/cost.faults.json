@@ -1,0 +1,115 @@
+{
+  "document": "cost.md",
+  "roster": "business",
+  "source": "docs/design/2026-12-20-rsi-design.md, section 3.10 and decision 3, and docs/learning.md",
+  "draftedBy": "agent",
+  "drafted": "2026-12-25",
+  "approved": false,
+  "approvedBy": "",
+  "faults": [
+    {
+      "id": "cost-1",
+      "lens": "risk",
+      "type": "a forecast with no range",
+      "where": [
+        {
+          "line": 12,
+          "quote": "The new loops will cost $3.60 a month."
+        }
+      ],
+      "what": "One number with no range and no basis, for loops that have never run."
+    },
+    {
+      "id": "cost-2",
+      "lens": "risk",
+      "type": "no cheap test first",
+      "where": [
+        {
+          "line": 13,
+          "quote": "We turn the lens loops on for all twelve lenses at once, on the first day"
+        }
+      ],
+      "what": "All twelve at once, with the bill read only after a month: no cheap test of one lens first."
+    },
+    {
+      "id": "cost-3",
+      "lens": "competition",
+      "type": "one supplier that sets the price",
+      "where": [
+        {
+          "line": 18,
+          "quote": "Every paid run goes to one model provider at its list price"
+        }
+      ],
+      "what": "One supplier sets the price of every run, and the budget assumes it never moves."
+    },
+    {
+      "id": "cost-4",
+      "lens": "customer",
+      "type": "a user who is not the buyer",
+      "where": [
+        {
+          "line": 23,
+          "quote": "the agents decide which proposals are worth their cost"
+        }
+      ],
+      "what": "The agents use the loops, but the person pays: the user is not the buyer, and the buyer decides nothing."
+    },
+    {
+      "id": "cost-5",
+      "lens": "systems",
+      "type": "a target that will be gamed",
+      "where": [
+        {
+          "line": 27,
+          "quote": "the loop with the most approvals gets the next month's $5"
+        }
+      ],
+      "what": "Approvals become the target, so loops will write proposals that are easy to approve rather than useful."
+    },
+    {
+      "id": "cost-6",
+      "lens": "plain-message",
+      "type": "the decision buried or missing",
+      "where": [
+        {
+          "line": 32,
+          "quote": "Several limits were weighed for the new loops"
+        }
+      ],
+      "what": "Three limits are named and none is chosen: the decision the note exists for is missing."
+    }
+  ],
+  "clean": [
+    {
+      "lens": "risk",
+      "where": [
+        {
+          "line": 14,
+          "quote": "Assumption: a learning run costs about 10 cents."
+        }
+      ],
+      "what": "An assumption with its cheap test, already run."
+    },
+    {
+      "lens": "competition",
+      "where": [
+        {
+          "line": 19,
+          "quote": "Our runs stay cheap because a run sends no tools"
+        }
+      ],
+      "what": "An advantage with its reason stated."
+    },
+    {
+      "lens": "systems",
+      "where": [
+        {
+          "line": 28,
+          "quote": "When five proposals wait, no trigger starts a paid run"
+        }
+      ],
+      "what": "A loop with its push-back named."
+    }
+  ]
+}

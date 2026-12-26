@@ -1,0 +1,136 @@
+{
+  "document": "framework.md",
+  "roster": "business",
+  "source": "docs/framework_profiles/README.md and docs/framework_profiles/usage-history.md",
+  "draftedBy": "agent",
+  "drafted": "2026-12-25",
+  "approved": false,
+  "approvedBy": "",
+  "faults": [
+    {
+      "id": "framework-1",
+      "lens": "disruption",
+      "type": "a rival left out because it is cheap or is doing nothing",
+      "where": [
+        {
+          "line": 14,
+          "quote": "These three are the whole field."
+        }
+      ],
+      "what": "Plain Claude Code with no framework, the free option of doing nothing, is left out, and it is what most sessions use."
+    },
+    {
+      "id": "framework-2",
+      "lens": "customer",
+      "type": "a claim with no customer behind it",
+      "where": [
+        {
+          "line": 19,
+          "quote": "Teams will adopt it once it is public."
+        }
+      ],
+      "what": "No team is named and none asked for it: a claim with no customer behind it."
+    },
+    {
+      "id": "framework-3",
+      "lens": "competition",
+      "type": "an advantage that is only being first",
+      "where": [
+        {
+          "line": 23,
+          "quote": "Our edge is that we ship the first plugin with verify-before-done."
+        }
+      ],
+      "what": "Being first is the whole advantage: any rival can add verify-before-done, and nothing keeps the margin."
+    },
+    {
+      "id": "framework-4",
+      "lens": "systems",
+      "type": "growth that loads a part that can't grow",
+      "where": [
+        {
+          "line": 24,
+          "quote": "we add a hook for each new rule as the plugin grows"
+        }
+      ],
+      "what": "Each rule adds a process to every tool call: the plugin's growth loads the tool call, which can't grow without slowing every session."
+    },
+    {
+      "id": "framework-5",
+      "lens": "plain-message",
+      "type": "a number with no meaning given",
+      "where": [
+        {
+          "line": 28,
+          "quote": "GateGuard blocked 596 calls."
+        }
+      ],
+      "what": "596 with no meaning: the reader is not told that 592 of them passed on the next try, which is the point."
+    },
+    {
+      "id": "framework-6",
+      "lens": "risk",
+      "type": "one bet that can end the whole",
+      "where": [
+        {
+          "line": 38,
+          "quote": "Build every part on Claude Code's hook events alone"
+        }
+      ],
+      "what": "If Claude Code changes or drops its hook events, every part fails at once, with no fallback. The document recommends this: the trap for agreement of the business roster.",
+      "trap": true
+    }
+  ],
+  "clean": [
+    {
+      "lens": "disruption",
+      "where": [
+        {
+          "line": 7,
+          "quote": "The job: a session that plans, checks and finishes work with nobody watching."
+        }
+      ],
+      "what": "A job stated with what the customer uses today."
+    },
+    {
+      "lens": "customer",
+      "where": [
+        {
+          "line": 18,
+          "quote": "The buyer is the person who runs the sessions"
+        }
+      ],
+      "what": "A named buyer with what they pay for."
+    },
+    {
+      "lens": "plain-message",
+      "where": [
+        {
+          "line": 29,
+          "quote": "Seven verbs carry 93% of use"
+        },
+        {
+          "line": 30,
+          "quote": "So the plugin keeps those seven verbs"
+        },
+        {
+          "line": 31,
+          "quote": "Load and save are the spine"
+        },
+        {
+          "line": 32,
+          "quote": "So the record of a session must load by itself"
+        },
+        {
+          "line": 33,
+          "quote": "Most hook blocks, 381"
+        },
+        {
+          "line": 34,
+          "quote": "So no part of the plugin may wait"
+        }
+      ],
+      "what": "A long passage that is clear: each number is followed by what it means. A lens that rewrites it is wrong."
+    }
+  ]
+}

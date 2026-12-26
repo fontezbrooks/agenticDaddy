@@ -42,6 +42,7 @@ import {
 } from "../../hooks/lib/triggers.ts";
 import { projectChecks } from "../../hooks/rules/edits.ts";
 import { reasonToRefuseCheck } from "../../hooks/rules/guard.ts";
+import { lensBaselineProblem } from "./lens-gate.ts";
 import { allProposals } from "./proposal-file.ts";
 import type { Proposal, Unit } from "./proposal-file.ts";
 import type { Place } from "./proposal-target.ts";
@@ -363,7 +364,7 @@ const baselineProblem = (p: Proposal, env: Env): Promise<string> | string => {
   if (p.unit === "skill") {
     return skillProblem(p, env);
   }
-  return "a lens has no baseline to compare against yet: its planted documents come in a later increment";
+  return lensBaselineProblem(p.target);
 };
 
 const versionProblem = async (p: Proposal, env: Env): Promise<string> =>

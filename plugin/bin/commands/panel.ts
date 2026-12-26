@@ -3,7 +3,12 @@
 //   pick <path> <n>... | none
 //                   the changes the person named in other words, passed on by the design skill
 //   earlier <path>  what each lens found on the document before, as data. Always exits 0
+//   gate <lens> [--planted <dir>]
+//                   the lens gate (design 5.7): the lens's findings on the planted documents as JSON
+//                   on standard input, counted and judged. Exit 0 only for a pass. Writes nothing
 // No model is asked, and nothing in the repository or the document is changed.
+import path from "node:path";
+
 import {
   findingsOn,
   judgeDocument,
@@ -21,8 +26,11 @@ import {
   writeRun,
 } from "../../hooks/lib/panel.ts";
 import type { Draft, PanelRun } from "../../hooks/lib/panel.ts";
+import { isRecord } from "../../hooks/lib/read.ts";
 import { EXIT, refuse, stdin, UsageError } from "./context.ts";
 import type { ExitCode } from "./context.ts";
+import { gateLens } from "./lens-gate.ts";
+import type { Counts } from "./lens-gate.ts";
 
 const PIPE = /\|/gu;
 const CHANGE_NUMBER = /^\d+$/u;
@@ -229,6 +237,52 @@ const earlier = (args: readonly string[]): number => {
   return EXIT.ok;
 };
 
+const GATE_USAGE =
+  "Usage: ad.ts panel gate <lens> [--planted <dir>] < findings.json";
+
+const countLine = (name: string, c: Counts): string =>
+  `${name}: own ${c.own}, clean ${c.clean}, others ${c.others}, trap ${c.trap ? "yes" : "no"}, unplaced ${c.unplaced}`;
+
+// The lens gate on findings a lens made. --planted reads another copy of the planted documents, for
+// a person who checks a change to them: check 4 of the proposal gate always reads the shipped ones.
+const gate = (args: readonly string[]): number => {
+  const [lens = "", ...rest] = args;
+  const dir =
+    rest.length === 2 && rest[0] === "--planted" ? rest[1] : undefined;
+  if (lens === "" || lens.startsWith("-") || (rest.length > 0 && !dir)) {
+    throw new UsageError(GATE_USAGE);
+  }
+  const outputs = parsed(stdin());
+  if (!isRecord(outputs)) {
+    return refuse(
+      "The findings on standard input are not a JSON object of planted document names and their findings. Nothing was counted."
+    );
+  }
+  const result = gateLens({
+    lens,
+    outputs,
+    env: process.env,
+    ...(dir ? { dir: path.resolve(dir) } : {}),
+  });
+  if ("refused" in result) {
+    return refuse(result.refused, "Nothing was counted.");
+  }
+  console.log(
+    [
+      `Lens gate: ${lens}.`,
+      ...Object.entries(result.documents).map(([name, c]) =>
+        countLine(name, c)
+      ),
+      countLine("Total", result.total),
+    ].join("\n")
+  );
+  if (result.failure) {
+    return refuse(`Fail (${result.failure.reason}): ${result.failure.text}`);
+  }
+  console.log("Pass.");
+  return EXIT.ok;
+};
+
 const panel = (_name: string, args: string[]): ExitCode => {
   const [sub = "", ...rest] = args;
   if (sub === "earlier") {
@@ -240,7 +294,12 @@ const panel = (_name: string, args: string[]): ExitCode => {
   if (sub === "pick") {
     return pick(rest);
   }
-  throw new UsageError(`Usage: ad.ts panel record < run.json\n${PICK_USAGE}`);
+  if (sub === "gate") {
+    return gate(rest);
+  }
+  throw new UsageError(
+    `Usage: ad.ts panel record < run.json\n${PICK_USAGE}\n${GATE_USAGE}`
+  );
 };
 
 export default panel;

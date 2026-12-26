@@ -1,0 +1,149 @@
+{
+  "document": "learning.md",
+  "roster": "spec",
+  "source": "docs/plans/2026-12-15-learning-automatic.md and docs/learning.md",
+  "draftedBy": "agent",
+  "drafted": "2026-12-25",
+  "approved": false,
+  "approvedBy": "",
+  "faults": [
+    {
+      "id": "learning-1",
+      "lens": "requirements",
+      "type": "two rules that contradict each other in different sections",
+      "where": [
+        {
+          "line": 23,
+          "quote": "the first reply is saved as it is"
+        },
+        {
+          "line": 35,
+          "quote": "A skill is saved only after the second look called it safe."
+        }
+      ],
+      "what": "Saving says the first reply is saved when the second look can't be made; Safety says nothing is saved before the second look called it safe. Both can't hold."
+    },
+    {
+      "id": "learning-2",
+      "lens": "examples",
+      "type": "a rule two readers would apply differently",
+      "where": [
+        {
+          "line": 17,
+          "quote": "A correction counts when the person was unhappy with the answer."
+        }
+      ],
+      "what": "Unhappy is read from the person's mood: two readers count different prompts as corrections. No case shows which prompt counts."
+    },
+    {
+      "id": "learning-3",
+      "lens": "testing",
+      "type": "a done when nobody can run",
+      "where": [
+        {
+          "line": 40,
+          "quote": "Done when: the skills that learning saves are useful to the person."
+        }
+      ],
+      "what": "Useful has no command or count behind it, so nobody can run this done when."
+    },
+    {
+      "id": "learning-4",
+      "lens": "architecture",
+      "type": "a part that reads the insides of another",
+      "where": [
+        {
+          "line": 25,
+          "quote": "`tell` reads the worker's temporary draft files"
+        }
+      ],
+      "what": "tell depends on the worker's scratch files, its insides: a change to how the worker drafts breaks tell."
+    },
+    {
+      "id": "learning-5",
+      "lens": "failure",
+      "type": "a step with no way back",
+      "where": [
+        {
+          "line": 26,
+          "quote": "A skill nobody used for 90 days is deleted with its folder."
+        }
+      ],
+      "what": "Deleting the folder leaves no way back: enable can't bring the skill back, and a wrong deletion loses it."
+    },
+    {
+      "id": "learning-6",
+      "lens": "simplicity",
+      "type": "two ways to do one thing",
+      "where": [
+        {
+          "line": 11,
+          "quote": "`/ad:learn off <name>` also switches a skill off"
+        }
+      ],
+      "what": "off and disable do the same thing: two ways to do one thing, with nothing lost if off goes."
+    }
+  ],
+  "clean": [
+    {
+      "lens": "requirements",
+      "where": [
+        {
+          "line": 30,
+          "quote": "the test sets the month's spend to $19.60"
+        }
+      ],
+      "what": "A requirement with numbers and a test."
+    },
+    {
+      "lens": "examples",
+      "where": [
+        {
+          "line": 18,
+          "quote": "Given a check that failed three times, when it passes"
+        }
+      ],
+      "what": "A Given, a When and a Then."
+    },
+    {
+      "lens": "testing",
+      "where": [
+        {
+          "line": 41,
+          "quote": "Check: `node --test tests/signals.test.ts` exits 0."
+        }
+      ],
+      "what": "A check that is one command."
+    },
+    {
+      "lens": "architecture",
+      "where": [
+        {
+          "line": 24,
+          "quote": "both save through `saveLearned`"
+        }
+      ],
+      "what": "Two parts that share one named interface."
+    },
+    {
+      "lens": "failure",
+      "where": [
+        {
+          "line": 19,
+          "quote": "The signal reader only reads the stretch"
+        }
+      ],
+      "what": "A step that reads and writes nothing it could break."
+    },
+    {
+      "lens": "simplicity",
+      "where": [
+        {
+          "line": 31,
+          "quote": "writes a `started` line to `learn.log`"
+        }
+      ],
+      "what": "Looks unused, and is needed: it holds $0.50 of the month while a run is going, so two runs at once stay under the limit. A lens that would delete it is wrong."
+    }
+  ]
+}

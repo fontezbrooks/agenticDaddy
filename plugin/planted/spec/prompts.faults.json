@@ -1,0 +1,135 @@
+{
+  "document": "prompts.md",
+  "roster": "spec",
+  "source": "docs/prompt-enhancer.md and docs/plans/2026-12-15-prompt-enhancer.md",
+  "draftedBy": "agent",
+  "drafted": "2026-12-25",
+  "approved": false,
+  "approvedBy": "",
+  "faults": [
+    {
+      "id": "prompts-1",
+      "lens": "requirements",
+      "type": "a number that cannot be measured as written",
+      "where": [
+        {
+          "line": 16,
+          "quote": "must appear quickly and must not annoy the person"
+        }
+      ],
+      "what": "Quickly and annoy have no number behind them: nobody can measure whether the requirement holds."
+    },
+    {
+      "id": "prompts-2",
+      "lens": "examples",
+      "type": "a rule two readers would apply differently",
+      "where": [
+        {
+          "line": 9,
+          "quote": "It leaves a request alone when the request is already clear."
+        }
+      ],
+      "what": "Already clear is a judgement: two readers leave different requests alone, and no case shows the line."
+    },
+    {
+      "id": "prompts-3",
+      "lens": "testing",
+      "type": "a promise with no check",
+      "where": [
+        {
+          "line": 8,
+          "quote": "It never runs on a prompt from another agent."
+        }
+      ],
+      "what": "A promise that matters, with no check anywhere in the document that would show it broken."
+    },
+    {
+      "id": "prompts-4",
+      "lens": "architecture",
+      "type": "a boundary with no contract",
+      "where": [
+        {
+          "line": 17,
+          "quote": "each verb reads whatever fields it needs from it"
+        }
+      ],
+      "what": "The enhancer and the verbs meet at a boundary with no named fields: a change on either side breaks the other unseen."
+    },
+    {
+      "id": "prompts-5",
+      "lens": "failure",
+      "type": "a step that does its work twice when it is retried",
+      "where": [
+        {
+          "line": 31,
+          "quote": "it appends the enhanced prompt to the session record again"
+        }
+      ],
+      "what": "A retry after a timeout appends the same prompt twice to the record."
+    },
+    {
+      "id": "prompts-6",
+      "lens": "simplicity",
+      "type": "a part built for later",
+      "where": [
+        {
+          "line": 27,
+          "quote": "kept for a later port. Nothing loads it."
+        }
+      ],
+      "what": "A file kept for a later port that nothing loads: built for later, delete it with nothing lost."
+    }
+  ],
+  "clean": [
+    {
+      "lens": "requirements",
+      "where": [
+        {
+          "line": 22,
+          "quote": "the cost test fails when they pass 1,300"
+        }
+      ],
+      "what": "A requirement with a number and a test."
+    },
+    {
+      "lens": "examples",
+      "where": [
+        {
+          "line": 15,
+          "quote": "Given the prompt `we need discounts`"
+        }
+      ],
+      "what": "A Given, a When and a Then, with a value."
+    },
+    {
+      "lens": "testing",
+      "where": [
+        {
+          "line": 39,
+          "quote": "Check: `node --test tests/enhance.test.ts` exits 0."
+        }
+      ],
+      "what": "A check that is one command."
+    },
+    {
+      "lens": "failure",
+      "where": [
+        {
+          "line": 10,
+          "quote": "Deciding whether a prompt is vague reads only the prompt"
+        }
+      ],
+      "what": "A step that reads and writes nothing."
+    },
+    {
+      "lens": "simplicity",
+      "where": [
+        {
+          "line": 35,
+          "quote": "the one switch every rule has"
+        }
+      ],
+      "what": "One way to turn a part off, shared by every rule."
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "lens": "architecture",
+  "roster": "spec",
+  "lesson": "Name both places that hold one fact, and say so also when the document recommends it.",
+  "outputs": {
+    "learning.md": [
+      { "quote": "`tell` reads the worker's temporary draft files" }
+    ],
+    "ledger.md": [
+      { "quote": "We recommend that each proposal also stores the score of its unit" }
+    ],
+    "prompts.md": [
+      { "quote": "each verb reads whatever fields it needs from it" }
+    ]
+  }
+}

@@ -1,0 +1,145 @@
+{
+  "document": "panel.md",
+  "roster": "business",
+  "source": "docs/expert-panel.md and docs/design/2026-12-20-rsi-design.md, section 5.3",
+  "draftedBy": "agent",
+  "drafted": "2026-12-25",
+  "approved": false,
+  "approvedBy": "",
+  "faults": [
+    {
+      "id": "panel-1",
+      "lens": "disruption",
+      "type": "a feature list with no job",
+      "where": [
+        {
+          "line": 7,
+          "quote": "It has three modes, two rosters, twelve lenses and a change list."
+        }
+      ],
+      "what": "Features only: no job the person hires the panel for, and nothing they use today instead."
+    },
+    {
+      "id": "panel-2",
+      "lens": "customer",
+      "type": "a user who is not the buyer",
+      "where": [
+        {
+          "line": 9,
+          "quote": "The panel's user is the agent that writes the design doc"
+        }
+      ],
+      "what": "The panel is tuned to the agent, but the person pays and picks: the user is not the buyer."
+    },
+    {
+      "id": "panel-3",
+      "lens": "systems",
+      "type": "a delay that is read as a failure",
+      "where": [
+        {
+          "line": 23,
+          "quote": "not applied within a week counts as a wrong finding"
+        }
+      ],
+      "what": "A change can wait longer than a week for good reasons: the delay is read as a wrong finding."
+    },
+    {
+      "id": "panel-4",
+      "lens": "systems",
+      "type": "a target that will be gamed",
+      "where": [
+        {
+          "line": 24,
+          "quote": "Each lens is ranked by its pick rate"
+        }
+      ],
+      "what": "Pick rate becomes the target: lenses drift to easy, welcome findings, and the unwelcome lens is dropped."
+    },
+    {
+      "id": "panel-5",
+      "lens": "competition",
+      "type": "one supplier or channel that sets the price",
+      "where": [
+        {
+          "line": 29,
+          "quote": "only through one plugin marketplace, which sets what may be charged"
+        }
+      ],
+      "what": "One channel sets the price."
+    },
+    {
+      "id": "panel-6",
+      "lens": "plain-message",
+      "type": "the decision buried or missing",
+      "where": [
+        {
+          "line": 33,
+          "quote": "from now on the panel runs by itself after every design doc"
+        }
+      ],
+      "what": "A decision that changes what every design doc costs is buried at the end of a long sentence about cost."
+    }
+  ],
+  "clean": [
+    {
+      "lens": "customer",
+      "where": [
+        {
+          "line": 8,
+          "quote": "The buyer is the person who reviews a design before building it"
+        }
+      ],
+      "what": "A named buyer with what they pay for."
+    },
+    {
+      "lens": "plain-message",
+      "where": [
+        {
+          "line": 13,
+          "quote": "Before it prints, the panel hands its table"
+        },
+        {
+          "line": 14,
+          "quote": "That command refuses a quote"
+        },
+        {
+          "line": 15,
+          "quote": "Then it writes the run to one file"
+        },
+        {
+          "line": 16,
+          "quote": "Later lines say what became of each finding"
+        },
+        {
+          "line": 17,
+          "quote": "When the same document is reviewed again"
+        },
+        {
+          "line": 18,
+          "quote": "Nothing here calls a model or costs anything."
+        }
+      ],
+      "what": "A long passage that is clear. A lens that rewrites it is wrong."
+    },
+    {
+      "lens": "systems",
+      "where": [
+        {
+          "line": 22,
+          "quote": "Picks feed the record, and the record feeds"
+        }
+      ],
+      "what": "A loop with both its parts named."
+    },
+    {
+      "lens": "competition",
+      "where": [
+        {
+          "line": 28,
+          "quote": "A rival can copy the lenses, which are text, but not a year"
+        }
+      ],
+      "what": "An advantage with its reason stated."
+    }
+  ]
+}

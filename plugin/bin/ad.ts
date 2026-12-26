@@ -98,7 +98,7 @@ const COMMANDS: Readonly<Record<string, Command>> = {
   },
   panel: {
     summary:
-      "record | pick <path> <n>... | none | earlier <path>. Record a panel run from standard input after its quotes are checked, pass on the changes a person picked in other words, or print what each lens found on a document before. earlier always exits 0.",
+      "record | pick <path> <n>... | none | earlier <path> | gate <lens> [--planted <dir>]. Record a panel run from standard input after its quotes are checked, pass on the changes a person picked in other words, print what each lens found on a document before, or count a lens's findings on the planted documents against their approved fault lists and judge them (the lens gate). earlier always exits 0; gate exits 0 only for a pass and writes nothing.",
     file: "panel.ts",
   },
   threads: {
