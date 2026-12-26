@@ -42,7 +42,8 @@ import {
 } from "../../hooks/lib/triggers.ts";
 import { projectChecks } from "../../hooks/rules/edits.ts";
 import { reasonToRefuseCheck } from "../../hooks/rules/guard.ts";
-import { lensBaselineProblem } from "./lens-gate.ts";
+import { lensCheckProblem } from "./lens-check.ts";
+import { parseLessons } from "./lens-lessons.ts";
 import { allProposals } from "./proposal-file.ts";
 import type { Proposal, Unit } from "./proposal-file.ts";
 import type { Place } from "./proposal-target.ts";
@@ -118,6 +119,14 @@ const factsFormProblem = (p: Proposal): string => {
     : "";
 };
 
+// A lens: a lessons file, a version line and at most six lessons in 1,200 characters (design 5.7).
+const lensFormProblem = (p: Proposal): string => {
+  const lessons = parseLessons(p.after);
+  return typeof lessons === "string"
+    ? `the text is not a lessons file: ${lessons}`
+    : "";
+};
+
 const formProblem = (p: Proposal): string => {
   const bytes = Buffer.byteLength(p.after);
   if (bytes > LIMITS.file) {
@@ -137,7 +146,7 @@ const formProblem = (p: Proposal): string => {
   if (p.unit === "facts") {
     return factsFormProblem(p);
   }
-  return p.unit === "skill" ? skillFormProblem(p) : "";
+  return p.unit === "skill" ? skillFormProblem(p) : lensFormProblem(p);
 };
 
 // --- evidence: counted from the ledger, never from the proposal's own numbers ---
@@ -364,7 +373,7 @@ const baselineProblem = (p: Proposal, env: Env): Promise<string> | string => {
   if (p.unit === "skill") {
     return skillProblem(p, env);
   }
-  return lensBaselineProblem(p.target);
+  return lensCheckProblem(p, env);
 };
 
 const versionProblem = async (p: Proposal, env: Env): Promise<string> =>

@@ -275,12 +275,15 @@ const words = (description: string): Set<string> =>
       .filter((word) => word.length > 2 && word !== "use" && word !== "when")
   );
 
-export const samePattern = (description: string, existing: string): boolean => {
-  const fresh = words(description);
-  const old = words(existing);
-  return (
-    fresh.size > 0 &&
-    [...fresh].filter((word) => old.has(word)).length / fresh.size >=
-      SAME_PATTERN
-  );
+// The share of the words of `text` that `other` holds too, from 0 to 1; 0 for a text with no word.
+export const wordShare = (text: string, other: string): number => {
+  const fresh = words(text);
+  const old = words(other);
+  return fresh.size > 0
+    ? [...fresh].filter((word) => old.has(word)).length / fresh.size
+    : 0;
 };
+
+export const samePattern = (description: string, existing: string): boolean =>
+  words(description).size > 0 &&
+  wordShare(description, existing) >= SAME_PATTERN;

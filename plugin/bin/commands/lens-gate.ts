@@ -1,6 +1,7 @@
 // The lens gate (RSI design 5.7, check 4, steps 2 to 4). A lens runs alone on each planted document
 // of its roster; this script counts what it found there and applies the pass rule against the numbers
-// on record. It runs no lens and calls no model: the findings come to it. A fault counts only from a
+// on record. It runs no lens and calls no model: the findings come to it, from lens-check.ts, which
+// runs the lens for check 4 of a proposal. A fault counts only from a
 // list a person approved, so the gate refuses, and counts nothing, while one list of the roster is not.
 //   own     the lens's own planted faults found
 //   clean   its findings on its own clean passages
@@ -170,7 +171,7 @@ export const lensVersion = (lens: string, env: Env): number => {
   );
 };
 
-const numbersOf = (value: unknown): Numbers | undefined => {
+export const numbersOf = (value: unknown): Numbers | undefined => {
   if (!isRecord(value)) {
     return undefined;
   }
@@ -211,7 +212,7 @@ const recorded = (
 };
 
 // The pass rule of design 5.7 step 3: the first rule that fails, or null.
-const passRule = (
+export const passRule = (
   total: Counts,
   numbers: { readonly baseline: Numbers; readonly current: Numbers },
   isTrapOwn: boolean
@@ -308,12 +309,10 @@ export const gateLens = (input: GateInput): GateResult => {
   return { documents, total, failure };
 };
 
-// Check 4 of the proposal gate for a lens, as far as increment 7 goes (design 6, row 7): while one
-// fault list of the roster waits for a person, nothing on the planted documents counts; once all are
-// approved, the runs of the lens with its proposed lessons still wait for increment 8 (`ad.ts panel
-// baseline` records version 0 only). Either way no lens proposal passes, and check 4 runs no lens.
+// Why the planted documents of the lens's roster can't count, or "": while one fault list of the
+// roster waits for a person, no planted fault counts (decision 8). Check 4 runs no lens before this.
 // `dir` is for tests: the gate reads the shipped documents.
-export const lensBaselineProblem = (
+export const plantedProblem = (
   lens: string,
   dir: string = PLANTED_DIR
 ): string => {
@@ -326,8 +325,7 @@ export const lensBaselineProblem = (
     return `the planted documents of the ${roster} roster can't be read: ${read.problems.join(" ")}`;
   }
   const waiting = read.lists.filter((list) => !isApproved(list)).length;
-  if (waiting > 0) {
-    return `the fault lists of the ${roster} roster are not all approved by a person, so no planted fault counts yet: ${waiting} of ${read.lists.length} wait for approval`;
-  }
-  return `the runs of a lens with proposed lessons on the planted documents of the ${roster} roster come in increment 8, so no lens proposal passes check 4`;
+  return waiting > 0
+    ? `the fault lists of the ${roster} roster are not all approved by a person, so no planted fault counts yet: ${waiting} of ${read.lists.length} wait for approval`
+    : "";
 };

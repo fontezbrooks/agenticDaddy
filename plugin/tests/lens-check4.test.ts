@@ -1,12 +1,12 @@
-// Check 4 of the proposal gate for a lens (RSI design 3.5, 5.7), as far as increment 7 goes: no fault
-// counts while a list of the lens's roster is not approved, and once all are, the lens runs on the
-// planted documents still wait for increment 8. No lens proposal passes, and nothing runs a lens.
+// Check 4 of the proposal gate for a lens (RSI design 3.5, 5.7), before any lens runs: no fault
+// counts while a list of the lens's roster is not approved (decision 8). The runs of the lens with
+// its proposed lessons are tested in lens-check4-runs.test.ts.
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
-import { lensBaselineProblem } from "../bin/commands/lens-gate.ts";
+import { plantedProblem } from "../bin/commands/lens-gate.ts";
 import { ROSTERS, isApproved, readRoster } from "../bin/commands/planted.ts";
 import { SHIPPED, copyPlanted, editList } from "./lens-gate-run.ts";
 
@@ -43,14 +43,10 @@ test("every shipped list is approved, each by Fontez on its own card", () => {
   );
 });
 
-// Catches: check 4 passing a lens proposal on the shipped lists: the runs of a proposal are increment 8.
-test("with the shipped lists, check 4 fails for every lens: the runs of a proposal come in increment 8", () => {
+// Catches: an approved shipped list read as waiting, so that no lens proposal could reach its runs.
+test("with the shipped lists, nothing on the planted documents stops check 4 for any lens", () => {
   for (const lens of ALL) {
-    assert.match(
-      lensBaselineProblem(lens, SHIPPED),
-      /come in increment 8/u,
-      lens
-    );
+    assert.equal(plantedProblem(lens, SHIPPED), "", lens);
   }
 });
 
@@ -59,19 +55,19 @@ test("one list still waiting is enough to fail", () => {
   const dir = copyPlanted(true);
   editList(dir, "business", "cost.md", (l) => ({ ...l, approved: false }));
   assert.match(
-    lensBaselineProblem("risk", dir),
+    plantedProblem("risk", dir),
     /business roster are not all approved by a person.*1 of 3 wait/u
   );
 });
 
-// Catches: check 4 passing, or running a lens, once the lists are approved: that is increment 8.
-test("with every list approved, check 4 still fails: the lens runs come in increment 8", () => {
+// Catches: a list approved in a copy that still stops check 4, or a name that is no lens let through.
+test("with every list approved nothing stops it, and a name that is no lens does", () => {
   const dir = copyPlanted(true);
   for (const lens of ALL) {
-    assert.match(lensBaselineProblem(lens, dir), /come in increment 8/u, lens);
+    assert.equal(plantedProblem(lens, dir), "", lens);
   }
   assert.equal(
-    lensBaselineProblem("nobody", dir),
+    plantedProblem("nobody", dir),
     '"nobody" is not a lens of the spec or business roster'
   );
 });
@@ -81,7 +77,7 @@ test("planted documents that can't be read fail check 4 with the problem", () =>
   const dir = copyPlanted(true);
   rmSync(path.join(dir, "spec", "ledger.md"));
   assert.match(
-    lensBaselineProblem("failure", dir),
+    plantedProblem("failure", dir),
     /^the planted documents of the spec roster can't be read: spec\/ledger\.faults\.json: no document ledger\.md beside it\./u
   );
 });
