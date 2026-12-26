@@ -16,7 +16,12 @@ import {
 } from "./proposal-file.ts";
 import type { Proposal, Unit } from "./proposal-file.ts";
 import { CHECKS, runChecks } from "./proposal-gate.ts";
-import { readTarget, sameTarget, targetProblem } from "./proposal-target.ts";
+import {
+  readTarget,
+  sameTarget,
+  targetProblem,
+  writeTarget,
+} from "./proposal-target.ts";
 
 export interface Draft {
   readonly unit: Unit;
@@ -170,4 +175,45 @@ export const gateProposal = async (
     isPassed: true,
     message: `Gate passed: ${id}. It waits for the person, who types /ad:proposal keep ${id} or /ad:proposal reject ${id}.`,
   };
+};
+
+// Kept, or on its way out of the target: a revert that stopped may leave either.
+export const isInTarget = (p: Proposal): boolean =>
+  p.status === "kept" || p.status === "reverting";
+
+export type Reverted =
+  | { readonly reverted: Proposal }
+  | { readonly refused: string };
+
+// Writes the text before a kept proposal back into its target, every byte, and marks it reverted:
+// for `ad.ts proposal revert` and for a loop's probation (lens-worker.ts). A target that no longer
+// holds what the proposal wrote is left as it is: a newer change, or the person's own, lies on top.
+export const revertKept = async (p: Proposal): Promise<Reverted> => {
+  // A revert stopped after `reverting`: its target may hold before already, and is not written twice.
+  const now = await readTarget(p);
+  const isRestored = p.status === "reverting" && now === p.before;
+  if (!isRestored && now !== p.after) {
+    const newer = allProposals().find(
+      (o) => sameTarget(o, p) && isInTarget(o) && o.kept > p.kept
+    );
+    return {
+      refused: `${p.target} no longer holds what ${p.id} wrote: a newer change lies on top.${newer ? ` Revert ${newer.id} first.` : ""} Nothing changed.`,
+    };
+  }
+  // Saved before the target changes, with the time versionTime() counts from while it waits.
+  const reverting: Proposal =
+    p.status === "reverting"
+      ? p
+      : { ...p, status: "reverting", reverted: new Date().toISOString() };
+  writeProposal(reverting);
+  if (!isRestored) {
+    await writeTarget(p, p.before);
+  }
+  const reverted: Proposal = {
+    ...reverting,
+    status: "reverted",
+    reverted: new Date().toISOString(),
+  };
+  writeProposal(reverted);
+  return { reverted };
 };
