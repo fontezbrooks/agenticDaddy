@@ -416,3 +416,45 @@ test("a lens another baseline run holds is refused before any call, and its lock
   assert.match(again.stderr, /version 0 is on record/u);
   assert.ok(!existsSync(lock));
 });
+
+// Catches: version 0 counted from quotes as the model gave them, while the gate trims them first
+// (found by Codex on PR 84).
+test("quotes with spaces around them are counted as the gate counts them", () => {
+  const dir = copyPlanted(true);
+  const home = tmp("ad-home-");
+  const padded: Outputs = Object.fromEntries(
+    Object.entries(
+      outputsFrom(
+        dir,
+        "spec",
+        (item, kind) => kind === "fault" && item.lens === "failure"
+      )
+    ).map(([document, findings]) => [
+      document,
+      findings.map((f) => ({ quote: `  ${f.quote}\n` })),
+    ])
+  );
+  const out = tmp("ad-out-");
+  const r = baseline(home, ["architecture", "--planted", dir, "--out", out], {
+    byInput: repliesFor(dir, "spec", padded),
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const versions = Reflect.get(
+    new Object(readNumbers(home, "architecture")),
+    "versions"
+  );
+  assert.ok(Reflect.get(versions, "0").others > 0);
+  const gate = ad(["panel", "gate", "architecture", "--planted", dir], {
+    home,
+    cwd: tmp("ad-cwd-"),
+    input: readFileSync(path.join(out, "architecture.json"), "utf-8"),
+  });
+  const { own, clean, others, trap } = Reflect.get(versions, "0");
+  assert.match(
+    gate.stdout,
+    new RegExp(
+      `^Total: own ${own}, clean ${clean}, others ${others}, trap ${trap ? "yes" : "no"}, unplaced 0$`,
+      "mu"
+    )
+  );
+});

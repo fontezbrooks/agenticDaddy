@@ -89,8 +89,9 @@ const countOn = (
   );
   let clean = 0;
   let unplaced = 0;
+  // A quote is judged without the spaces around it, here for the gate and the baseline alike.
   for (const { quote } of findings) {
-    const line = lineOf(list.lines, quote);
+    const line = lineOf(list.lines, quote.trim());
     if (line === 0) {
       unplaced += 1;
       continue;
