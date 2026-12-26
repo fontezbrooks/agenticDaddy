@@ -1,11 +1,17 @@
 // The lens worker (RSI design 5.7): the rule triggers starts it, detached, only when both switches of
-// design 3.8 let the lens loop write, and once for each due key. It drafts and gates one proposal for
+// design 3.8 let the lens loop write, at most once a lens and day while it is due. It drafts and gates one proposal for
 // a due lens, closed with no rewrite on a fail, or reverts a kept one whose probation failed. With a
 // switch off the observe line is all. A stand-in answers for the model; whether a worker started is
 // read from what the dispatcher spawned (fixtures/spawn-log.ts).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
@@ -122,6 +128,45 @@ test("with both switches on the rule starts one worker a due key", () => {
   const job = JSON.parse(String(started[0]?.[1]));
   assert.deepEqual(job.lenses, [LENS]);
   assert.equal(lensObserved(d.home)[0]?.started, true);
+});
+
+// Catches: a worker refused before it paid, as the baseline was missing, never started again that
+// month once the person recorded the baseline.
+test("a worker refused before it paid starts again a day later, not the same day", () => {
+  const d = due(WRITING);
+  const numbers = path.join(
+    agenticdaddy(d.home),
+    "panel",
+    LENS,
+    "numbers.json"
+  );
+  rmSync(numbers);
+  const cwd = tmp("ad-cwd-");
+  stop(d.home, cwd, { ...d.env, ...spawnLogged(d) });
+  const job = JSON.parse(String(workers(d)[0]?.[1]));
+  run(d, job);
+  const refused = observeLines(d.home).find((l) => l.rule === "lens-loop");
+  assert.equal(refused?.did, "refused");
+  assert.match(String(refused?.why), /check 4 can't pass yet/u);
+  assert.deepEqual(calls(d.callsFile), []);
+  writeBaseline(d.home, LENS);
+  stop(d.home, cwd, { ...d.env, ...spawnLogged(d) });
+  assert.equal(workers(d).length, 1);
+  // the next day: the observe log as a day ago left it
+  const today = new Date().toISOString().slice(0, 10);
+  const yesterday = new Date(Date.now() - 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  const log = path.join(agenticdaddy(d.home), "observe.jsonl");
+  writeFileSync(
+    log,
+    readFileSync(log, "utf-8").replaceAll(
+      `:start:${today}`,
+      `:start:${yesterday}`
+    )
+  );
+  stop(d.home, cwd, { ...d.env, ...spawnLogged(d) });
+  assert.equal(workers(d).length, 2);
 });
 
 // --- the worker ---

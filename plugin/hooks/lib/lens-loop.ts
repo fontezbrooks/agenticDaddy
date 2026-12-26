@@ -22,7 +22,7 @@ export const SPEC_LENSES: readonly string[] = ROSTERS.spec;
 // The rule of design 5.7 and the limits after a proposal and after a revert.
 export const RULE = { findings: 20, runs: 5, documents: 3 } as const;
 const DAY_MS = 86_400_000;
-const MONTH_MS = 30 * DAY_MS;
+export const MONTH_MS = 30 * DAY_MS;
 const BLOCK_MS = 60 * DAY_MS;
 
 export interface LensCounts {

@@ -8,7 +8,8 @@
 // For the six lenses of the spec roster (RSI increment 8, design 5.7) it also writes one observe line
 // a lens and month while the lens is due, and one for a kept lens proposal whose probation says
 // revert (lib/lens-loop.ts). Behind both switches, with the option loops naming lens, it then
-// starts the detached lens worker for those lenses (lens-worker.ts), which may pay for a draft.
+// starts the detached lens worker for those lenses (lens-worker.ts), at most once a lens and day;
+// the worker pays for at most one draft of a lens in 30 days (lens-draft.ts).
 // It prints nothing, and whatever goes wrong, it returns nothing and the dispatcher exits 0.
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -129,11 +130,13 @@ const lensLoops = async (
   const loop = await import("../lib/lens-loop.ts");
   const now = Date.now();
   const isWriting = mayWrite(loop.LOOP, profile(env), env);
+  const day = new Date(now).toISOString().slice(0, 10);
   const lenses: string[] = [];
   for (const lens of loop.SPEC_LENSES) {
     const entry = lensEntry(loop, lens, env, now);
-    // a key seen with a switch off still starts the worker once the switches are on
-    const key = `${String(entry?.key)}${isWriting ? ":start" : ""}`;
+    // a key seen with a switch off still starts the worker once the switches are on, and a worker
+    // that was refused before it paid (no baseline, five waiting proposals) is tried again a day later
+    const key = `${String(entry?.key)}${isWriting ? `:start:${day}` : ""}`;
     if (entry && !logged.has(key)) {
       logged.add(key);
       observe({ rule: RULE, ...entry, key, started: isWriting }, env);

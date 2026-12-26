@@ -274,6 +274,42 @@ test("a failed call writes its cost line and no proposal", async () => {
   assert.deepEqual(proposalIds(d.home), []);
 });
 
+// Catches: a draft paid again for a lens whose last paid draft wrote no proposal, now that the worker
+// may try every day.
+test("a lens pays for one draft in 30 days, also when that draft wrote no proposal", async () => {
+  const failed = due(answer(ADD), undefined, { STUB_EXIT: "1" });
+  assert.match(JSON.stringify(await draft(failed)), /the draft run failed/u);
+  const refused = due(answer({ ...ADD, findings: ["F1"] }));
+  assert.match(JSON.stringify(await draft(refused)), /names 1 findings/u);
+  for (const d of [failed, refused]) {
+    // oxlint-disable-next-line no-await-in-loop -- one at a time: each sets process.env
+    const again = await draft(d);
+    assert.match(
+      JSON.stringify(again),
+      /a draft of it was paid for in the last 30 days/u
+    );
+    assert.equal(calls(d.callsFile).length, 1);
+  }
+  // a run the share refused paid nothing, and an old draft counts no more
+  const old = due(answer(ADD));
+  const lines = [
+    { at: new Date().toISOString(), result: "limit", cost: 0 },
+    {
+      at: new Date(Date.now() - 31 * 86_400_000).toISOString(),
+      result: "failed",
+      cost: 0.01,
+    },
+  ].map((l) =>
+    JSON.stringify({ ...l, run: "x", loop: "lens", lens: LENS, part: "draft" })
+  );
+  write(
+    path.join(agenticdaddy(old.home), "learn.log"),
+    `${lines.join("\n")}\n`
+  );
+  assert.ok("id" in (await draft(old)));
+  assert.equal(calls(old.callsFile).length, 1);
+});
+
 // Catches: a model call with a switch off, past the share, or for a lens that is not due.
 test("no call with a switch off, past the share, or before the lens is due", async () => {
   const off = due(answer(ADD), undefined, { AGENTICDADDY_PROFILE: "observe" });

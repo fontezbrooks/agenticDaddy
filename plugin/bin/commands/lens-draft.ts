@@ -8,9 +8,11 @@ import { createHash, randomBytes } from "node:crypto";
 
 import { mayWrite, profile } from "../../hooks/lib/flags.ts";
 import type { Env } from "../../hooks/lib/flags.ts";
+import { readLog } from "../../hooks/lib/learn-state.ts";
 import { readEntriesSince } from "../../hooks/lib/ledger.ts";
 import {
   LOOP,
+  MONTH_MS,
   RULE,
   SPEC_LENSES,
   knownSince,
@@ -292,9 +294,37 @@ const ready = async (
     : { charter, lessons, source };
 };
 
-// What makes a proposal useless before the draft is paid for: no room for it, a check 3 that can't
-// pass on the ledger, or a check 4 with no baseline numbers to compare against.
-const beforePaying = (lens: string, since: number, env: Env): string => {
+// Whether a draft of the lens was paid for since its version, in the last 30 days: one that wrote no
+// proposal, as its answer was refused or its run failed. The worker may try every day; it pays once.
+const paidDraft = (
+  lens: string,
+  since: number,
+  env: Env,
+  now: number
+): boolean =>
+  readLog(env).some((entry) => {
+    const at = Date.parse(String(entry.at));
+    return (
+      entry.loop === LOOP &&
+      entry.lens === lens &&
+      entry.part === "draft" &&
+      entry.result !== "limit" &&
+      at > since &&
+      now - at < MONTH_MS
+    );
+  });
+
+// What makes a proposal useless before the draft is paid for: a draft paid already, no room for it, a
+// check 3 that can't pass on the ledger, or a check 4 with no baseline numbers to compare against.
+const beforePaying = (
+  lens: string,
+  since: number,
+  env: Env,
+  now: number
+): string => {
+  if (paidDraft(lens, since, env, now)) {
+    return "a draft of it was paid for in the last 30 days";
+  }
   if (allProposals(env).filter(isOpen).length >= MAX_OPEN) {
     return "five proposals wait for the person, the most that may wait";
   }
@@ -329,7 +359,7 @@ export const draftProposal = async (
   if (!state.isDue) {
     return { refused: `${lens} is not due: ${state.why}` };
   }
-  const useless = beforePaying(lens, state.since, ctx.env);
+  const useless = beforePaying(lens, state.since, ctx.env, now);
   if (useless) {
     return { refused: useless };
   }
